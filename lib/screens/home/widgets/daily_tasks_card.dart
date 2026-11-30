@@ -50,7 +50,7 @@ class DailyTasksCard extends ConsumerWidget {
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    'Daily Tasks',
+                    'Supplements',
                     style: Theme.of(context).textTheme.labelMedium?.copyWith(
                           fontWeight: FontWeight.w700,
                           color: Colors.white.withValues(alpha: 0.6),
@@ -64,7 +64,7 @@ class DailyTasksCard extends ConsumerWidget {
               const SizedBox(height: 10),
               if (total == 0)
                 Text(
-                  'No active tasks',
+                  'No active supplements',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: Colors.white.withValues(alpha: 0.4),
                       ),

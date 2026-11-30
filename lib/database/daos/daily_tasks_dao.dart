@@ -18,6 +18,24 @@ class DailyTasksDao extends DatabaseAccessor<AppDatabase>
         ..orderBy([(t) => OrderingTerm(expression: t.sortOrder)]))
       .get();
 
+  /// Highest `daily_tasks.id` ever auto-incremented in SQLite (including rows
+  /// that were previously deleted), used to sweep orphaned OS alarms.
+  Future<int> getMaxHistoricalTaskId() async {
+    try {
+      final row = await customSelect(
+        "SELECT seq FROM sqlite_sequence WHERE name = 'daily_tasks' LIMIT 1",
+      ).getSingleOrNull();
+      final seq = row?.read<int?>('seq');
+      if (seq != null && seq > 0) return seq;
+    } catch (_) {}
+    final tasks = await getAllTasks();
+    var maxId = 0;
+    for (final t in tasks) {
+      if (t.id > maxId) maxId = t.id;
+    }
+    return maxId;
+  }
+
   Stream<List<DailyTaskCompletion>> watchTodayCompletions() {
     final today = _todayStart();
     final tomorrow = today.add(const Duration(days: 1));

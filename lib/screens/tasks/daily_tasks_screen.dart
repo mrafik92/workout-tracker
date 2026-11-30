@@ -40,18 +40,18 @@ class DailyTasksScreen extends ConsumerWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.check_circle_outline,
+                  Icon(Icons.medication_outlined,
                       size: 64, color: Colors.white.withValues(alpha: 0.3)),
                   const SizedBox(height: 16),
                   Text(
-                    'No tasks yet',
+                    'No supplements yet',
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                           color: Colors.white.withValues(alpha: 0.4),
                         ),
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Tap "Add Task" to create a daily reminder.',
+                    'Tap "Add Supplement" to build your daily stack.',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: Colors.white.withValues(alpha: 0.25),
                         ),
@@ -152,8 +152,8 @@ class DailyTasksScreen extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete Task'),
-        content: Text('Delete "${task.name}"?'),
+        title: const Text('Delete Supplement'),
+        content: Text('Delete "${task.name}" and cancel its reminders?'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -168,9 +168,9 @@ class DailyTasksScreen extends ConsumerWidget {
       ),
     );
     if (confirmed == true) {
+      await NotificationService.cancelRecurringReminder(task.id);
       await ref.read(databaseProvider).dailyTasksDao.deleteTask(task.id);
       ref.invalidate(dailyTasksProvider);
-      await NotificationService.cancelRecurringReminder(task.id);
     }
   }
 

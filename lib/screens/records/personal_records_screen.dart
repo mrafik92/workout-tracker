@@ -1088,6 +1088,16 @@ class _PersonalRecordsScreenState extends ConsumerState<PersonalRecordsScreen> {
       'Conditioning',
     ];
 
+    final primaryByExerciseId = <int, String>{
+      for (final r in filtered)
+        r.exerciseId: _primaryMuscleFor(
+          r.exerciseId,
+          r.exerciseName,
+          r.exerciseCategory,
+          muscleMap,
+        ),
+    };
+
     final byRegion = <String, List<PersonalRecordEntry>>{};
     for (final r in filtered) {
       final reg = _regionFor(
@@ -1097,6 +1107,25 @@ class _PersonalRecordsScreenState extends ConsumerState<PersonalRecordsScreen> {
         muscleMap,
       );
       (byRegion[reg] ??= []).add(r);
+    }
+
+    // Sort lifts inside each region by primary muscle group first (so Lats,
+    // Upper Back, Traps, etc. stay grouped cleanly instead of interleaving),
+    // then alphabetically by exercise name.
+    for (final list in byRegion.values) {
+      list.sort((a, b) {
+        final ma = primaryByExerciseId[a.exerciseId] ?? '';
+        final mb = primaryByExerciseId[b.exerciseId] ?? '';
+        final ia = kTrainableMuscles.indexOf(ma);
+        final ib = kTrainableMuscles.indexOf(mb);
+        final orderA = ia == -1 ? 999 : ia;
+        final orderB = ib == -1 ? 999 : ib;
+        final cmp = orderA.compareTo(orderB);
+        if (cmp != 0) return cmp;
+        return a.exerciseName
+            .toLowerCase()
+            .compareTo(b.exerciseName.toLowerCase());
+      });
     }
 
     final orderedRegions = byRegion.keys.toList()
@@ -1198,12 +1227,8 @@ class _PersonalRecordsScreenState extends ConsumerState<PersonalRecordsScreen> {
                       for (final record in filtered)
                         _LiftRecordTile(
                           record: record,
-                          primaryMuscle: _primaryMuscleFor(
-                            record.exerciseId,
-                            record.exerciseName,
-                            record.exerciseCategory,
-                            muscleMap,
-                          ),
+                          primaryMuscle:
+                              primaryByExerciseId[record.exerciseId] ?? 'Other',
                           goal: goalsMap[record.exerciseId],
                           bodyweightKg: bodyweightKg,
                           onSetGoal: () => _promptGoalForExercise(
@@ -1216,16 +1241,16 @@ class _PersonalRecordsScreenState extends ConsumerState<PersonalRecordsScreen> {
                         )
                     else
                       for (final region in orderedRegions) ...[
-                        _RegionHeader(label: region),
+                        _RegionHeader(
+                          label: region,
+                          count: byRegion[region]!.length,
+                        ),
                         for (final record in byRegion[region]!)
                           _LiftRecordTile(
                             record: record,
-                            primaryMuscle: _primaryMuscleFor(
-                              record.exerciseId,
-                              record.exerciseName,
-                              record.exerciseCategory,
-                              muscleMap,
-                            ),
+                            primaryMuscle:
+                                primaryByExerciseId[record.exerciseId] ??
+                                    'Other',
                             goal: goalsMap[record.exerciseId],
                             bodyweightKg: bodyweightKg,
                             onSetGoal: () => _promptGoalForExercise(
@@ -1773,7 +1798,8 @@ class _MilestoneCard extends StatelessWidget {
 
 class _RegionHeader extends StatelessWidget {
   final String label;
-  const _RegionHeader({required this.label});
+  final int? count;
+  const _RegionHeader({required this.label, this.count});
 
   @override
   Widget build(BuildContext context) {
@@ -1799,6 +1825,24 @@ class _RegionHeader extends StatelessWidget {
                   letterSpacing: 1.0,
                 ),
           ),
+          if (count != null) ...[
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.06),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(
+                '$count',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white.withValues(alpha: 0.5),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -1881,73 +1925,25 @@ class _LiftRecordTile extends ConsumerWidget {
                         .withValues(alpha: 0.12),
               ),
             ),
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Row 1: Exercise title (left) + PR badge & goal action (right)
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  record.exerciseName,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 15.5,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 7, vertical: 2.5),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.08),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  primaryMuscle,
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w700,
-                                    color: Colors.white.withValues(alpha: 0.68),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 5),
-                          if (record.isWeightedReps)
-                            Text(
-                              'Est. 1RM ~${_fmtW(record.estimatedOneRm)} kg'
-                              '${goal != null ? '  ·  Goal: ${_fmtW(goal!.targetWeightKg)} kg × ${goal!.targetReps}' : ''}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: goal != null
-                                    ? const Color(0xFF34D399)
-                                    : Colors.white.withValues(alpha: 0.52),
-                              ),
-                            )
-                          else if (record.isBodyweightReps)
-                            Text(
-                              'Bodyweight · Max Reps',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.white.withValues(alpha: 0.52),
-                              ),
-                            ),
-                        ],
+                      child: Text(
+                        record.exerciseName,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15.5,
+                          height: 1.2,
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 10),
                     Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 9, vertical: 5),
@@ -1989,18 +1985,99 @@ class _LiftRecordTile extends ConsumerWidget {
                     if (record.isWeightedReps) ...[
                       const SizedBox(width: 4),
                       IconButton(
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints.tightFor(
+                          width: 30,
+                          height: 30,
+                        ),
                         icon: Icon(
                           goal != null ? Icons.flag : Icons.flag_outlined,
-                          size: 19,
+                          size: 18,
                           color: goal != null
                               ? const Color(0xFF34D399)
                               : Colors.white38,
                         ),
-                        visualDensity: VisualDensity.compact,
                         tooltip: 'Set Target Goal',
                         onPressed: onSetGoal,
                       ),
                     ],
+                  ],
+                ),
+                const SizedBox(height: 8),
+                // Row 2: Fixed left-aligned Muscle Pill + 1RM / Mode / Goal metadata
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 2.5),
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: 0.10),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: accent.withValues(alpha: 0.24),
+                        ),
+                      ),
+                      child: Text(
+                        primaryMuscle,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.2,
+                          color: Colors.white.withValues(alpha: 0.85),
+                        ),
+                      ),
+                    ),
+                    if (record.isWeightedReps)
+                      Text(
+                        'Est. 1RM ~${_fmtW(record.estimatedOneRm)} kg',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white.withValues(alpha: 0.52),
+                        ),
+                      )
+                    else if (record.isBodyweightReps)
+                      Text(
+                        'Bodyweight · Max Reps',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white.withValues(alpha: 0.52),
+                        ),
+                      )
+                    else if (record.isTimed)
+                      Text(
+                        'Timed Hold',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white.withValues(alpha: 0.52),
+                        ),
+                      ),
+                    if (record.isWeightedReps && goal != null)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF34D399).withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color:
+                                const Color(0xFF34D399).withValues(alpha: 0.3),
+                          ),
+                        ),
+                        child: Text(
+                          'Goal: ${_fmtW(goal!.targetWeightKg)} kg × ${goal!.targetReps}',
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF34D399),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
                 // Spacious 3-column Working Weight Strip (5RM · 8RM · 10RM)

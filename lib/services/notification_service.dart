@@ -32,10 +32,34 @@ class NotificationService {
     icon: _androidSmallIcon,
   );
 
-  // Live workout status notification
+  // Live workout status notification (ongoing low-priority progress bar)
   static const _workoutChannelId = 'workout_session';
   static const _workoutChannelName = 'Active Workout';
   static const _workoutNotifId = 2001;
+
+  // Rest timer completion alert channel (high-priority heads-up notification so
+  // both the phone and connected smartwatches buzz & pop up when rest ends,
+  // matching supplement reminder delivery).
+  static const _restAlertChannelId = 'rest_timer_alerts';
+  static const _restAlertChannelName = 'Rest Timer';
+  static const _restAlertChannelDesc =
+      'Heads-up alert when your rest between sets finishes';
+  static const restAlertNotifId = 2002;
+
+  static const _restAlertAndroidDetails = AndroidNotificationDetails(
+    _restAlertChannelId,
+    _restAlertChannelName,
+    channelDescription: _restAlertChannelDesc,
+    importance: Importance.max,
+    priority: Priority.high,
+    playSound: true,
+    enableVibration: true,
+    autoCancel: true,
+    ongoing: false,
+    visibility: NotificationVisibility.public,
+    category: AndroidNotificationCategory.alarm,
+    icon: _androidSmallIcon,
+  );
 
   // Weigh-in reminders channel
   static const _weighInChannelId = 'weigh_in_reminders_v2';
@@ -65,10 +89,25 @@ class NotificationService {
     presentList: true,
   );
 
+  static const _restDarwinDetails = DarwinNotificationDetails(
+    presentAlert: true,
+    presentBadge: false,
+    presentSound: true,
+    presentBanner: true,
+    presentList: true,
+    interruptionLevel: InterruptionLevel.timeSensitive,
+  );
+
   static const _defaultDetails = NotificationDetails(
     android: _androidDetails,
     iOS: _darwinDetails,
     macOS: _darwinDetails,
+  );
+
+  static const _restAlertDetails = NotificationDetails(
+    android: _restAlertAndroidDetails,
+    iOS: _restDarwinDetails,
+    macOS: _restDarwinDetails,
   );
 
   static Future<void> init() async {
@@ -106,6 +145,16 @@ class NotificationService {
       );
       await androidImpl.createNotificationChannel(
         const AndroidNotificationChannel(
+          _restAlertChannelId,
+          _restAlertChannelName,
+          description: _restAlertChannelDesc,
+          importance: Importance.max,
+          playSound: true,
+          enableVibration: true,
+        ),
+      );
+      await androidImpl.createNotificationChannel(
+        const AndroidNotificationChannel(
           _weighInChannelId,
           _weighInChannelName,
           description: _weighInChannelDesc,
@@ -130,8 +179,6 @@ class NotificationService {
 
   /// Ensures OS-level notification (and, if needed, exact-alarm) permissions
   /// are requested when the user actively enables or saves a reminder.
-  /// Returns `true` if notifications are enabled (or unknown), `false` if the
-  /// user has explicitly blocked notifications in OS settings.
   static Future<bool> ensurePermissions({bool requestExactIfNeeded = true}) async {
     try {
       if (!_initialized) {
@@ -172,15 +219,13 @@ class NotificationService {
   }
 
   /// Resolves the best-matching IANA [tz.Location] for [sample] using both UTC
-  /// offset and timezone abbreviation (e.g. `'CET'`/`'CEST'` → `'Europe/...'`
-  /// rather than falling back to a non-DST zone like `'Africa/Algiers'`).
+  /// offset and timezone abbreviation.
   @visibleForTesting
   static tz.Location resolveLocalLocationFor(DateTime sample) {
     final offsetMs = sample.timeZoneOffset.inMilliseconds;
     final sampleMs = sample.millisecondsSinceEpoch;
     final tzName = sample.timeZoneName;
 
-    // 1. Direct IANA name match (if platform exposes e.g. 'Europe/Berlin')
     final direct = tz.timeZoneDatabase.locations[tzName];
     if (direct != null) return direct;
 
@@ -239,7 +284,6 @@ class NotificationService {
       if (!_initialized) {
         await init();
       }
-      // Refresh local timezone in case the user traveled since app launch.
       tz.setLocalLocation(resolveLocalLocationFor(DateTime.now()));
       final scheduled = _nextInstanceOfTime(hour, minute);
       final mode = await _resolveAndroidScheduleMode();
@@ -263,6 +307,9 @@ class NotificationService {
 
   static Future<void> cancelReminder(int id) async {
     try {
+      if (!_initialized) {
+        await init();
+      }
       await _plugin.cancel(id);
     } catch (e) {
       debugPrint('NotificationService.cancelReminder failed: $e');
@@ -273,6 +320,16 @@ class NotificationService {
   static const _weekdayStride = 10;
 
   static int flashWorkoutReminderId(int wodId) => _flashReminderBaseId + wodId;
+
+  /// Computes the exact notification IDs owned by [baseId] for [daysMask].
+  static Set<int> _notificationIdsFor(int baseId, int? daysMask) {
+    final mask = (daysMask == null || daysMask == 0) ? 0x7F : (daysMask & 0x7F);
+    if (mask == 0x7F) return {baseId};
+    return {
+      for (int i = 0; i < 7; i++)
+        if ((mask & (1 << i)) != 0) baseId * _weekdayStride + (i + 1),
+    };
+  }
 
   /// Formats a weekday bitmask (bit 0 = Mon … bit 6 = Sun) + time as a human label.
   static String formatReminderSchedule(int? daysMask, int hour, int minute) {
@@ -300,8 +357,6 @@ class NotificationService {
   }
 
   /// Schedules a daily or selected-weekdays reminder for [baseId].
-  /// [daysMask] bit 0 = Monday (weekday 1) … bit 6 = Sunday (weekday 7).
-  /// When [daysMask] is null, 0, or 0x7F (all 7 days), schedules a single daily alarm.
   static Future<String?> scheduleRecurringReminder({
     required int baseId,
     required String title,
@@ -352,8 +407,14 @@ class NotificationService {
     }
   }
 
+  /// Deregisters both the daily alarm ID ([baseId]) and all 7 weekday-specific
+  /// alarm IDs (`baseId * 10 + 1..7`) so deleting or pausing a supplement/WOD
+  /// leaves zero orphaned OS timers behind.
   static Future<void> cancelRecurringReminder(int baseId) async {
     try {
+      if (!_initialized) {
+        await init();
+      }
       await _plugin.cancel(baseId);
       for (int weekday = 1; weekday <= 7; weekday++) {
         await _plugin.cancel(baseId * _weekdayStride + weekday);
@@ -383,13 +444,24 @@ class NotificationService {
       cancelRecurringReminder(flashWorkoutReminderId(wodId));
 
   /// Re-registers all active supplement and flash workout reminders stored in
-  /// SQLite. Called automatically on app startup so reminders survive APK
-  /// updates, timezone shifts, or cleared plugin caches without requiring the
-  /// user to open and re-save each item manually.
+  /// SQLite, AND purges any orphaned OS alarms left behind by previously
+  /// deleted tasks or flash workouts.
   static Future<void> rescheduleAllSavedReminders({
     required List<DailyTask> tasks,
     required List<WodTemplate> flashWorkouts,
+    int maxHistoricalTaskId = 0,
   }) async {
+    if (!_initialized) {
+      await init();
+    }
+
+    final validIds = <int>{
+      _workoutNotifId,
+      restAlertNotifId,
+      weighInReminderId,
+    };
+    final activeTaskIds = <int>{};
+
     for (final task in tasks) {
       if (!task.isEnabled ||
           task.reminderHour == null ||
@@ -397,6 +469,8 @@ class NotificationService {
         await cancelRecurringReminder(task.id);
         continue;
       }
+      activeTaskIds.add(task.id);
+      validIds.addAll(_notificationIdsFor(task.id, task.reminderDays));
       await scheduleRecurringReminder(
         baseId: task.id,
         title: task.name,
@@ -417,6 +491,9 @@ class NotificationService {
         await cancelFlashWorkoutReminder(wod.id);
         continue;
       }
+      validIds.addAll(
+        _notificationIdsFor(flashWorkoutReminderId(wod.id), wod.reminderDays),
+      );
       await scheduleFlashWorkoutReminder(
         wodId: wod.id,
         title: wod.name,
@@ -425,11 +502,96 @@ class NotificationService {
         daysMask: wod.reminderDays,
       );
     }
+
+    // 1. Cancel any orphaned alarms reported by pendingNotificationRequests().
+    try {
+      final pending = await _plugin.pendingNotificationRequests();
+      for (final req in pending) {
+        if (!validIds.contains(req.id)) {
+          await _plugin.cancel(req.id);
+        }
+      }
+    } catch (e) {
+      debugPrint('NotificationService: pending request prune failed: $e');
+    }
+
+    // 2. Sweep historical deleted task IDs (1 .. maxHistoricalTaskId) directly
+    // in OS AlarmManager so alarms scheduled before rows were deleted in older
+    // builds are guaranteed to be deregistered too.
+    for (int id = 1; id <= maxHistoricalTaskId; id++) {
+      if (!activeTaskIds.contains(id)) {
+        await cancelRecurringReminder(id);
+      }
+    }
   }
 
-  /// Schedules the next weigh-in reminder as a rolling **one-shot**
-  /// notification (not a repeating schedule) anchored at
-  /// `anchorDate + intervalDays`.
+  // ── Rest Timer Alerts (Smartwatch + Lock-Screen Heads-Up) ─────────────────
+
+  /// Schedules an exact OS alarm for [endsAt] on the high-priority Rest Timer
+  /// channel so locked/backgrounded devices AND smartwatches buzz & pop up the
+  /// instant rest finishes.
+  static Future<void> scheduleRestTimerAlert({
+    required DateTime endsAt,
+    String title = 'Rest complete!',
+    required String body,
+  }) async {
+    try {
+      if (!_initialized) {
+        await init();
+      }
+      await _plugin.cancel(restAlertNotifId);
+      if (!endsAt.isAfter(DateTime.now())) return;
+      tz.setLocalLocation(resolveLocalLocationFor(DateTime.now()));
+      final mode = await _resolveAndroidScheduleMode();
+      await _plugin.zonedSchedule(
+        restAlertNotifId,
+        title,
+        body.isEmpty ? 'Time for your next set' : body,
+        tz.TZDateTime.from(endsAt, tz.local),
+        _restAlertDetails,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+        androidScheduleMode: mode,
+      );
+    } catch (e) {
+      debugPrint('NotificationService.scheduleRestTimerAlert failed: $e');
+    }
+  }
+
+  /// Fires the high-priority rest-complete notification immediately (used when
+  /// the countdown reaches 0 in the foreground, cancelling the scheduled backup
+  /// alarm first so smartwatches get exactly one crisp buzz + pop-up).
+  static Future<void> showRestCompleteAlert({
+    String title = 'Rest complete!',
+    required String body,
+  }) async {
+    try {
+      if (!_initialized) {
+        await init();
+      }
+      await _plugin.cancel(restAlertNotifId);
+      await _plugin.show(
+        restAlertNotifId,
+        title,
+        body.isEmpty ? 'Time for your next set' : body,
+        _restAlertDetails,
+      );
+    } catch (e) {
+      debugPrint('NotificationService.showRestCompleteAlert failed: $e');
+    }
+  }
+
+  static Future<void> cancelRestTimerAlert() async {
+    try {
+      if (!_initialized) return;
+      await _plugin.cancel(restAlertNotifId);
+    } catch (e) {
+      debugPrint('NotificationService.cancelRestTimerAlert failed: $e');
+    }
+  }
+
+  // ── Weigh-in Reminders ────────────────────────────────────────────────────
+
   static Future<String?> scheduleNextWeighInReminder({
     required DateTime anchorDate,
     required int intervalDays,
@@ -443,7 +605,6 @@ class NotificationService {
       tz.setLocalLocation(resolveLocalLocationFor(DateTime.now()));
       final due = anchorDate.add(Duration(days: intervalDays));
       final now = DateTime.now();
-      // Overdue — nudge soon (1 hour) rather than scheduling in the past.
       final fireAt = due.isAfter(now) ? due : now.add(const Duration(hours: 1));
       final mode = await _resolveAndroidScheduleMode();
 
@@ -467,7 +628,6 @@ class NotificationService {
     }
   }
 
-  /// Never throws — cancelling a reminder is a best-effort no-op cleanup step.
   static Future<void> cancelWeighInReminder() async {
     try {
       await _plugin.cancel(weighInReminderId);
@@ -477,8 +637,6 @@ class NotificationService {
   }
 
   /// Shows (or updates) a persistent workout-status notification.
-  /// [chronoMs] — epoch-ms from which the chronometer counts.
-  /// [chronoCountDown] — true = count down to [chronoMs], false = count up from it.
   static Future<void> showWorkoutStatus({
     required String title,
     required String body,
@@ -511,8 +669,14 @@ class NotificationService {
     );
   }
 
-  static Future<void> cancelWorkoutStatus() =>
-      _plugin.cancel(_workoutNotifId);
+  static Future<void> cancelWorkoutStatus() async {
+    try {
+      if (!_initialized) return;
+      await _plugin.cancel(_workoutNotifId);
+    } catch (e) {
+      debugPrint('NotificationService.cancelWorkoutStatus failed: $e');
+    }
+  }
 
   static tz.TZDateTime _nextInstanceOfTime(int hour, int minute) {
     final now = tz.TZDateTime.now(tz.local);

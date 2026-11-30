@@ -278,6 +278,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     _exerciseTicker?.cancel();
     _countdownTimer?.cancel();
     _sound.dispose();
+    NotificationService.cancelRestTimerAlert();
     NotificationService.cancelWorkoutStatus();
     super.dispose();
   }
@@ -288,7 +289,13 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       final remaining = _restEndsAt!.difference(DateTime.now()).inSeconds;
       if (remaining <= 0) {
         _restTimer?.cancel();
-        setState(() { _resting = false; _restSecondsLeft = 0; });
+        setState(() {
+          _resting = false;
+          _restEndsAt = null;
+          _restSecondsLeft = 0;
+        });
+        NotificationService.cancelRestTimerAlert();
+        _updateNotification();
         _sound.playBeep();
       } else {
         setState(() => _restSecondsLeft = remaining);
@@ -740,9 +747,15 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
 
   void _startRest(int seconds) {
     _restTimer?.cancel();
-    _restEndsAt = DateTime.now().add(Duration(seconds: seconds));
+    final endsAt = DateTime.now().add(Duration(seconds: seconds));
+    _restEndsAt = endsAt;
     setState(() { _restTotalSeconds = seconds; _restSecondsLeft = seconds; _resting = true; });
     _updateNotification();
+    NotificationService.scheduleRestTimerAlert(
+      endsAt: endsAt,
+      title: 'Rest complete!',
+      body: _getCurrentRestLabel(),
+    );
     _restTimer = Timer.periodic(const Duration(seconds: 1), (t) {
       if (!mounted) { t.cancel(); return; }
       final remaining = _restEndsAt!.difference(DateTime.now()).inSeconds;
@@ -760,7 +773,9 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
 
   void _skipRest() {
     _restTimer?.cancel();
+    NotificationService.cancelRestTimerAlert();
     setState(() { _resting = false; _restEndsAt = null; });
+    _updateNotification();
   }
 
   // ── Exercise timer ────────────────────────────────────────────────────────────
@@ -798,6 +813,10 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
 
   void _onRestComplete() {
     _sound.playBeep();
+    NotificationService.showRestCompleteAlert(
+      title: 'Rest complete!',
+      body: _getCurrentRestLabel(),
+    );
     _updateNotification();
     Future.delayed(const Duration(milliseconds: 600), () {
       if (mounted && !_resting) _maybeAutoStartCountdown();
@@ -1231,8 +1250,10 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   Future<void> _finish() async {
     if (_saving) return;
     setState(() => _saving = true);
+    _restTimer?.cancel();
     _countdownTimer?.cancel();
     _exerciseTicker?.cancel();
+    NotificationService.cancelRestTimerAlert();
     NotificationService.cancelWorkoutStatus();
     await _clearProgress();
     final db = ref.read(databaseProvider);
@@ -1769,15 +1790,20 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     final original = _sessionItems[itemIdx].wodItem;
     if (original is! StandaloneWodExercise) return;
     final origEntry = original.entry;
+    final origTe = origEntry.templateExercise;
     final fakeTe = WodTemplateExercise(
       id: -(DateTime.now().millisecondsSinceEpoch),
       wodTemplateId: widget.result.wodTemplate.id,
       exerciseId: exercise.id,
       sortOrder: itemIdx,
-      targetSets: origEntry.templateExercise.targetSets,
-      repRangeMin: origEntry.templateExercise.repRangeMin,
-      repRangeMax: origEntry.templateExercise.repRangeMax,
+      targetSets: origTe.targetSets,
+      repRangeMin: origTe.repRangeMin,
+      repRangeMax: origTe.repRangeMax,
+      notes: origTe.notes,
       restSeconds: original.restSeconds,
+      restBetweenSetsSeconds: origTe.restBetweenSetsSeconds,
+      targetRpe: origTe.targetRpe,
+      targetRir: origTe.targetRir,
       syncId: '',
       updatedAt: DateTime.now().toUtc(),
     );
@@ -1951,6 +1977,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   void _swapCircuitExercise(int itemIdx, int exIdx, Exercise newExercise) {
     final circuit = _sessionItems[itemIdx].wodItem as WodCircuit;
     final original = circuit.exercises[exIdx];
+    final origTe = original.templateExercise;
     final fakeTe = WodTemplateExercise(
       id: -(DateTime.now().millisecondsSinceEpoch),
       wodTemplateId: widget.result.wodTemplate.id,
@@ -1958,8 +1985,13 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       sortOrder: exIdx,
       groupId: circuit.groupId,
       targetSets: circuit.rounds,
-      repRangeMin: original.templateExercise.repRangeMin,
-      repRangeMax: original.templateExercise.repRangeMax,
+      repRangeMin: origTe.repRangeMin,
+      repRangeMax: origTe.repRangeMax,
+      notes: origTe.notes,
+      restSeconds: origTe.restSeconds,
+      restBetweenSetsSeconds: origTe.restBetweenSetsSeconds,
+      targetRpe: origTe.targetRpe,
+      targetRir: origTe.targetRir,
       syncId: '',
       updatedAt: DateTime.now().toUtc(),
     );
@@ -1993,20 +2025,154 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
 
   Future<void> _loadExerciseHistory(int exerciseId) async {
     final db = ref.read(databaseProvider);
-    final lastSets = await db.setsDao.getLastSetsForExerciseInWod(exerciseId, widget.result.wodTemplate.id);
+    var referenceSets = await db.setsDao.getLastSetsForExerciseInWod(
+      exerciseId,
+      widget.result.wodTemplate.id,
+    );
+    if (referenceSets.isEmpty) {
+      final anySession =
+          await db.setsDao.getLastSessionSetsForExercise(exerciseId);
+      if (anySession != null) {
+        referenceSets = anySession.sets;
+      }
+    }
+
     final pr = await db.setsDao.getPersonalRecord(exerciseId);
+    final prDuration = await db.setsDao.getPersonalRecordDuration(exerciseId);
     final bestReps = pr != null && pr > 0
         ? await db.setsDao.getBestRepsAtWeight(exerciseId, pr)
-        : 0;
-    if (mounted) setState(() {
-      _lastSets[exerciseId] = lastSets;
+        : await db.setsDao.getBestRepsAtWeight(exerciseId, 0.0);
+
+    if (!mounted) return;
+    setState(() {
+      _lastSets[exerciseId] = referenceSets;
       _prData[exerciseId] = pr;
+      _prDurationData[exerciseId] = prDuration;
       if (bestReps > 0) {
         _prBestReps[exerciseId] = bestReps;
       } else {
         _prBestReps.remove(exerciseId);
       }
+
+      // Recompute WeightSuggestion & pre-fill untouched 0/0 sets for any
+      // standalone or circuit slot using this exercise when history exists.
+      WeightSuggestion? computedForSets;
+      WodTemplateExercise? matchedTe;
+      Exercise? matchedEx;
+
+      for (int i = 0; i < _sessionItems.length; i++) {
+        final si = _sessionItems[i];
+        switch (si.wodItem) {
+          case StandaloneWodExercise(:final entry, :final restSeconds):
+            if (entry.templateExercise.exerciseId == exerciseId) {
+              final te = entry.templateExercise;
+              final suggestion = computeExerciseSuggestion(
+                mode: entry.exercise.mode,
+                lastSets: referenceSets,
+                repRangeMin: te.repRangeMin,
+                repRangeMax: te.repRangeMax,
+                targetRir: effectiveRir(te.targetRir, te.targetRpe),
+              );
+              computedForSets ??= suggestion;
+              matchedTe ??= te;
+              matchedEx ??= entry.exercise;
+              si.wodItem = StandaloneWodExercise(
+                entry: WodExerciseEntry(
+                  templateExercise: te,
+                  exercise: entry.exercise,
+                  suggestion: suggestion,
+                ),
+                restSeconds: restSeconds,
+              );
+            }
+          case WodCircuit():
+            final c = si.wodItem as WodCircuit;
+            var changed = false;
+            final updatedExercises = <WodExerciseEntry>[];
+            for (final exEntry in c.exercises) {
+              if (exEntry.templateExercise.exerciseId == exerciseId) {
+                final te = exEntry.templateExercise;
+                final suggestion = computeExerciseSuggestion(
+                  mode: exEntry.exercise.mode,
+                  lastSets: referenceSets,
+                  repRangeMin: te.repRangeMin,
+                  repRangeMax: te.repRangeMax,
+                  targetRir: effectiveRir(te.targetRir, te.targetRpe),
+                );
+                computedForSets ??= suggestion;
+                matchedTe ??= te;
+                matchedEx ??= exEntry.exercise;
+                updatedExercises.add(WodExerciseEntry(
+                  templateExercise: te,
+                  exercise: exEntry.exercise,
+                  suggestion: suggestion,
+                ));
+                changed = true;
+              } else {
+                updatedExercises.add(exEntry);
+              }
+            }
+            if (changed) {
+              si.wodItem = WodCircuit(
+                groupId: c.groupId,
+                name: c.name,
+                rounds: c.rounds,
+                restBetweenExercisesSeconds: c.restBetweenExercisesSeconds,
+                restBetweenRoundsSeconds: c.restBetweenRoundsSeconds,
+                exercises: updatedExercises,
+              );
+            }
+        }
+      }
+
+      if (referenceSets.isNotEmpty &&
+          computedForSets != null &&
+          matchedTe != null &&
+          matchedEx != null) {
+        final existingSets = _setData[exerciseId];
+        final untouched = existingSets != null &&
+            existingSets.every(
+              (s) => s.weightKg == 0 && s.reps == 0 && s.durationSeconds == 0,
+            );
+        if (untouched) {
+          final isTimed = matchedEx.isTimedMode;
+          final isBw = matchedEx.isBodyweightReps;
+          final te = matchedTe;
+          final sug = computedForSets;
+          _setData[exerciseId] = List.generate(existingSets.length, (idx) {
+            if (idx < referenceSets.length) {
+              final ls = referenceSets[idx];
+              return SetData(
+                weightKg: (isTimed || isBw) ? 0.0 : ls.weightKg,
+                reps: isTimed ? 0 : (sug.suggestedReps ?? ls.reps),
+                durationSeconds: isTimed
+                    ? (sug.suggestedDurationSeconds ??
+                        ls.durationSeconds ??
+                        te.repRangeMin)
+                    : 0,
+              );
+            }
+            if (idx == 0 && !isTimed) {
+              return SetData(
+                weightKg: isBw ? 0.0 : (sug.suggestedKg ?? 0.0),
+                reps: sug.suggestedReps ?? (te.repRangeMax * 0.8).round(),
+              );
+            }
+            if (isTimed) {
+              return SetData(
+                weightKg: 0,
+                reps: 0,
+                durationSeconds: sug.suggestedDurationSeconds ?? te.repRangeMin,
+              );
+            }
+            return SetData(weightKg: 0, reps: 0);
+          });
+        }
+      }
     });
+    if (referenceSets.isNotEmpty) {
+      await _saveProgress();
+    }
   }
 
   Future<_ProgramChangeScope?> _showProgramChangeScopeSheet({

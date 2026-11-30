@@ -123,27 +123,35 @@ Future<StartupResult> runAppStartup(ProviderContainer container) async {
   // background notification scheduling never races with test DB teardown.
   List<DailyTask> savedTasks = const [];
   List<WodTemplate> savedFlashWorkouts = const [];
+  int maxHistoricalTaskId = 0;
   try {
     savedTasks = await db.dailyTasksDao.getAllTasks();
     savedFlashWorkouts = await db.programsDao.getFlashWorkouts();
+    final prefs = await SharedPreferences.getInstance();
+    final sweptOnce = prefs.getBool('orphaned_task_alarms_swept_v1') ?? false;
+    final dbMaxId = await db.dailyTasksDao.getMaxHistoricalTaskId();
+    // On first upgrade launch, sweep at least IDs 1..30 in AlarmManager even if
+    // sqlite_sequence was empty/reset; thereafter sweep 1..dbMaxId.
+    maxHistoricalTaskId = !sweptOnce && dbMaxId < 30 ? 30 : dbMaxId;
   } catch (e) {
     debugPrint('Startup: reading saved reminders failed (non-fatal): $e');
   }
 
   // (c) Re-sync all saved supplement, flash workout, and weigh-in reminders
-  // off the critical boot path, each guarded by its own try/catch + timeout.
+  // (plus purge orphaned alarms from deleted tasks) off the critical boot path.
   unawaited(() async {
-    if (savedTasks.isNotEmpty || savedFlashWorkouts.isNotEmpty) {
-      try {
-        await NotificationService.rescheduleAllSavedReminders(
-          tasks: savedTasks,
-          flashWorkouts: savedFlashWorkouts,
-        ).timeout(_nonCriticalStepTimeout);
-      } catch (e) {
-        debugPrint(
-          'Startup: supplement/flash reminder reschedule failed (non-fatal): $e',
-        );
-      }
+    try {
+      await NotificationService.rescheduleAllSavedReminders(
+        tasks: savedTasks,
+        flashWorkouts: savedFlashWorkouts,
+        maxHistoricalTaskId: maxHistoricalTaskId,
+      ).timeout(_nonCriticalStepTimeout);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('orphaned_task_alarms_swept_v1', true);
+    } catch (e) {
+      debugPrint(
+        'Startup: supplement/flash reminder reschedule failed (non-fatal): $e',
+      );
     }
     try {
       await container

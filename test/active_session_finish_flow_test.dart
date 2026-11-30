@@ -885,6 +885,99 @@ void main() {
       expect(find.text('LAST'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'swapping Exercise A for Variation B keeps target RIR visible and computes recommended weight suggestion + sets',
+    (tester) async {
+      late Exercise variantB;
+      await _pumpActiveSession(
+        tester,
+        configure: (builder) async {
+          final exA = await builder.addStandalone(
+            'Tricep Pushdowns',
+            sets: 2,
+            repRangeMin: 8,
+            repRangeMax: 12,
+            targetRir: 2.0,
+          );
+          variantB = await builder.addLibraryExercise('V-Bar Tricep Pushdowns');
+          await builder.addVariation(exA.exercise.id, variantB.id);
+
+          // Log prior history for Variation B (30 kg x 10 @ RIR 2 -> suggest push to 11 reps)
+          final priorSession = await builder.db.sessionsDao.insertSession(
+            WorkoutSessionsCompanion.insert(
+              wodTemplateId: Value(builder.wodId),
+              date: DateTime(2026, 11, 24, 18, 0),
+              workoutName: 'QA Workout',
+            ),
+          );
+          await builder.db.setsDao.insertSet(
+            WorkoutSetsCompanion.insert(
+              sessionId: priorSession,
+              exerciseId: variantB.id,
+              setNumber: 1,
+              weightKg: 30.0,
+              reps: 10,
+              rir: const Value(2.0),
+            ),
+          );
+          await builder.db.setsDao.insertSet(
+            WorkoutSetsCompanion.insert(
+              sessionId: priorSession,
+              exerciseId: variantB.id,
+              setNumber: 2,
+              weightKg: 30.0,
+              reps: 10,
+              rir: const Value(2.0),
+            ),
+          );
+
+          return _SavedProgress(
+            wodId: builder.wodId,
+            itemIdx: 0,
+            setIdx: 0,
+            circuitExIdx: 0,
+            sets: {
+              '${exA.exercise.id}': [
+                _setJson(weight: 0, reps: 0),
+                _setJson(weight: 0, reps: 0),
+              ],
+            },
+            items: [
+              {
+                'type': 'standalone',
+                'templateExerciseId': exA.templateExercise.id,
+                'skipped': false,
+              },
+            ],
+          );
+        },
+      );
+
+      // Before swap: Target 2 RIR is visible on Exercise A
+      expect(find.text('Target 2 RIR'), findsOneWidget);
+
+      // Swap Exercise A -> Variation B
+      await tester.tap(find.byIcon(Icons.more_horiz).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Swap Exercise'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('V-Bar Tricep Pushdowns'));
+      await tester.pumpAndSettle();
+
+      // Target 2 RIR remains visible on Variation B!
+      expect(find.text('V-Bar Tricep Pushdowns'), findsOneWidget);
+      expect(find.text('Target 2 RIR'), findsOneWidget);
+
+      // Recommended weight suggestion badge & pre-filled sets (30 kg x 11 reps) appear!
+      expect(find.text('↑ REPS'), findsOneWidget);
+      expect(find.text('30 kg × 11'), findsOneWidget);
+      expect(await _savedSetsForAsync(variantB.id), [
+        {'w': 30.0, 'r': 11, 'd': 0},
+        {'w': 30.0, 'r': 11, 'd': 0},
+      ]);
+    },
+  );
 }
 
 Future<_Harness> _pumpActiveSession(
@@ -1207,6 +1300,7 @@ class _WorkoutBuilder {
     int sets = 1,
     int repRangeMin = 6,
     int repRangeMax = 10,
+    double? targetRir,
     bool isTimed = false,
   }) async {
     final entry = await _addExercise(
@@ -1215,6 +1309,7 @@ class _WorkoutBuilder {
       sets: sets,
       repRangeMin: repRangeMin,
       repRangeMax: repRangeMax,
+      targetRir: targetRir,
       isTimed: isTimed,
     );
     _items.add(StandaloneWodExercise(entry: entry, restSeconds: 0));
@@ -1275,6 +1370,7 @@ class _WorkoutBuilder {
     required int sets,
     required int repRangeMin,
     required int repRangeMax,
+    double? targetRir,
     int? groupId,
     bool isTimed = false,
   }) async {
@@ -1302,6 +1398,7 @@ class _WorkoutBuilder {
             targetSets: Value(sets),
             repRangeMin: Value(repRangeMin),
             repRangeMax: Value(repRangeMax),
+            targetRir: Value(targetRir),
             restSeconds: const Value(0),
             restBetweenSetsSeconds: const Value(0),
           ),
@@ -1317,6 +1414,7 @@ class _WorkoutBuilder {
         targetSets: sets,
         repRangeMin: repRangeMin,
         repRangeMax: repRangeMax,
+        targetRir: targetRir,
         restSeconds: 0,
         restBetweenSetsSeconds: 0,
         syncId: 'te-$templateExerciseId',

@@ -40,26 +40,13 @@ Future<List<WodItem>> buildWodItems(
         entry: WodExerciseEntry(
           templateExercise: te,
           exercise: exercise,
-          suggestion: switch (exercise.mode) {
-            ExerciseTrackingMode.timed => _computeTimedSuggestion(
-                lastSets: lastSets,
-                repRangeMin: te.repRangeMin,
-                repRangeMax: te.repRangeMax,
-              ),
-            ExerciseTrackingMode.bodyweightReps =>
-              _computeBodyweightSuggestion(
-                lastSets: lastSets,
-                repRangeMin: te.repRangeMin,
-                repRangeMax: te.repRangeMax,
-                targetRir: effectiveRir(te.targetRir, te.targetRpe),
-              ),
-            ExerciseTrackingMode.weightedReps => computeWeightSuggestion(
-                lastSets: lastSets,
-                repRangeMin: te.repRangeMin,
-                repRangeMax: te.repRangeMax,
-                targetRir: effectiveRir(te.targetRir, te.targetRpe),
-              ),
-          },
+          suggestion: computeExerciseSuggestion(
+            mode: exercise.mode,
+            lastSets: lastSets,
+            repRangeMin: te.repRangeMin,
+            repRangeMax: te.repRangeMax,
+            targetRir: effectiveRir(te.targetRir, te.targetRpe),
+          ),
         ),
         restSeconds: te.restSeconds,
       ),
@@ -78,25 +65,13 @@ Future<List<WodItem>> buildWodItems(
       entries.add(WodExerciseEntry(
         templateExercise: te,
         exercise: exercise,
-        suggestion: switch (exercise.mode) {
-          ExerciseTrackingMode.timed => _computeTimedSuggestion(
-              lastSets: lastSets,
-              repRangeMin: te.repRangeMin,
-              repRangeMax: te.repRangeMax,
-            ),
-          ExerciseTrackingMode.bodyweightReps => _computeBodyweightSuggestion(
-              lastSets: lastSets,
-              repRangeMin: te.repRangeMin,
-              repRangeMax: te.repRangeMax,
-              targetRir: effectiveRir(te.targetRir, te.targetRpe),
-            ),
-          ExerciseTrackingMode.weightedReps => computeWeightSuggestion(
-              lastSets: lastSets,
-              repRangeMin: te.repRangeMin,
-              repRangeMax: te.repRangeMax,
-              targetRir: effectiveRir(te.targetRir, te.targetRpe),
-            ),
-        },
+        suggestion: computeExerciseSuggestion(
+          mode: exercise.mode,
+          lastSets: lastSets,
+          repRangeMin: te.repRangeMin,
+          repRangeMax: te.repRangeMax,
+          targetRir: effectiveRir(te.targetRir, te.targetRpe),
+        ),
       ));
     }
     items.add((
@@ -232,6 +207,34 @@ final nextWodProvider = FutureProvider<NextWodResult?>((ref) async {
     lastSessionDate: lastSession?.date,
   );
 });
+
+WeightSuggestion computeExerciseSuggestion({
+  required ExerciseTrackingMode mode,
+  required List<WorkoutSet> lastSets,
+  required int repRangeMin,
+  required int repRangeMax,
+  double? targetRir,
+}) {
+  return switch (mode) {
+    ExerciseTrackingMode.timed => _computeTimedSuggestion(
+        lastSets: lastSets,
+        repRangeMin: repRangeMin,
+        repRangeMax: repRangeMax,
+      ),
+    ExerciseTrackingMode.bodyweightReps => _computeBodyweightSuggestion(
+        lastSets: lastSets,
+        repRangeMin: repRangeMin,
+        repRangeMax: repRangeMax,
+        targetRir: targetRir,
+      ),
+    ExerciseTrackingMode.weightedReps => computeWeightSuggestion(
+        lastSets: lastSets,
+        repRangeMin: repRangeMin,
+        repRangeMax: repRangeMax,
+        targetRir: targetRir,
+      ),
+  };
+}
 
 WeightSuggestion computeWeightSuggestion({
   required List<WorkoutSet> lastSets,

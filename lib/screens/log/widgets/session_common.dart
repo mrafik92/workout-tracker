@@ -156,6 +156,11 @@ class SuggestionBadge extends StatelessWidget {
     final String targetLabel;
     if (isTimed) {
       targetLabel = fmtSec(suggestion.suggestedDurationSeconds!);
+    } else if (suggestion.suggestedKg != null &&
+        suggestion.suggestedKg! > 0 &&
+        suggestion.suggestedReps != null) {
+      targetLabel =
+          '${fmtW(suggestion.suggestedKg!)} kg × ${suggestion.suggestedReps}';
     } else if (suggestion.suggestedReps != null) {
       targetLabel = '× ${suggestion.suggestedReps}';
     } else if (suggestion.suggestedKg != null) {
