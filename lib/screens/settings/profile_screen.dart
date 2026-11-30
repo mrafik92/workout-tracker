@@ -8,6 +8,7 @@ import '../../utils/profile_calculations.dart';
 import '../../widgets/glass_background.dart';
 import '../../widgets/glass_card.dart';
 import '../../widgets/liquid_glass_container.dart';
+import 'widgets/account_sync_card.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -351,6 +352,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               padding: EdgeInsets.fromLTRB(
                   16, 8, 16, MediaQuery.of(context).padding.bottom + 50),
               children: [
+                // ── Cloud Sync & Account ───────────────────────────────────
+                const AccountSyncCard(),
+                const SizedBox(height: 18),
                 // ── Hero ───────────────────────────────────────────────────
                 _HeroHeader(
                   name: _name.isEmpty ? 'You' : _name,

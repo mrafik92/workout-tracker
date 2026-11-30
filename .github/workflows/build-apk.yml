@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - main
+      - 'feat/**'
+      - 'fix/**'
       - bug-fixes-aug-2026
   workflow_dispatch:
 
@@ -60,13 +62,26 @@ jobs:
 
       - name: Build release APK
         timeout-minutes: 20
-        run: flutter build apk --release
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          flutter build apk --release \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
 
-      - name: Read app version
-        id: version
+      - name: Read app version & commit info
+        id: meta
         run: |
           VERSION=$(grep -E '^version:' pubspec.yaml | sed 's/version:[[:space:]]*//' | tr -d '\r')
+          TITLE=$(git log -1 --pretty=%s)
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "title=$TITLE" >> "$GITHUB_OUTPUT"
+          {
+            echo "body<<COMMIT_EOF"
+            git log -1 --pretty=%B
+            echo "COMMIT_EOF"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -79,9 +94,16 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: Workout Tracker ${{ steps.version.outputs.version }} (build ${{ github.run_number }})
+          name: "#${{ github.run_number }}: ${{ steps.meta.outputs.title }}"
+          prerelease: ${{ github.ref_name != 'main' }}
           body: |
-            Automated release APK built from `${{ github.ref_name }}` (${{ github.sha }}).
-            App version: `${{ steps.version.outputs.version }}`
+            ### ${{ steps.meta.outputs.title }}
+
+            ${{ steps.meta.outputs.body }}
+
+            ---
+            - **Branch:** `${{ github.ref_name }}`
+            - **Commit:** `${{ github.sha }}`
+            - **Version:** `${{ steps.meta.outputs.version }}`
           files: build/app/outputs/flutter-apk/app-release.apk
           fail_on_unmatched_files: true

@@ -6,12 +6,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'database/app_database.dart';
+import 'providers/auth_providers.dart';
 import 'providers/database_provider.dart';
 import 'providers/theme_provider.dart';
 import 'providers/weight_goal_providers.dart';
+import 'screens/auth/auth_landing_screen.dart';
 import 'screens/shell_screen.dart';
 import 'screens/settings/program_list_screen.dart';
 import 'services/notification_service.dart';
+import 'services/supabase_config.dart';
 import 'theme/app_theme.dart';
 
 /// A short timeout applied to non-critical native/plugin calls during
@@ -68,11 +71,16 @@ Future<StartupResult> runAppStartup(ProviderContainer container) async {
     debugPrint('Startup: audio context setup failed (non-fatal): $e');
   }
 
-  // (b) Notifications init — non-critical.
+  // (b) Notifications & Supabase init — non-critical.
   try {
     await NotificationService.init().timeout(_nonCriticalStepTimeout);
   } catch (e) {
     debugPrint('Startup: NotificationService.init failed (non-fatal): $e');
+  }
+  try {
+    await SupabaseConfig.initIfConfigured().timeout(_nonCriticalStepTimeout);
+  } catch (e) {
+    debugPrint('Startup: SupabaseConfig.init failed (non-fatal): $e');
   }
 
   // Critical: the database must open and migrate cleanly, or the app is
@@ -175,11 +183,15 @@ void main() async {
   // avoids a dark→light flash on apps that have saved light mode.
   final prefs = await SharedPreferences.getInstance();
   final initialTheme = ThemeNotifier.preload(prefs);
+  final initialContinueOffline = ContinueOfflineNotifier.preload(prefs);
 
   runApp(
     ProviderScope(
       overrides: [
         themeProvider.overrideWith(() => ThemeNotifier(initialTheme)),
+        continueOfflineProvider.overrideWith(
+          (_) => ContinueOfflineNotifier(initialContinueOffline),
+        ),
       ],
       child: const WorkoutTrackerApp(),
     ),
@@ -280,6 +292,58 @@ class _AppStartupState extends ConsumerState<_AppStartup> {
         body: Center(child: CircularProgressIndicator()),
       );
     }
-    return const ShellScreen();
+    return const _AuthGate();
+  }
+}
+
+/// Option A Auth Gate:
+/// - When Supabase is not configured at compile-time (e.g. local unit tests),
+///   renders [ShellScreen] directly.
+/// - Otherwise shows [AuthLandingScreen] until either a session exists OR the
+///   user taps "Continue offline", and mounts [syncServiceProvider] + foreground
+///   resume sync whenever [ShellScreen] is active.
+class _AuthGate extends ConsumerStatefulWidget {
+  const _AuthGate();
+
+  @override
+  ConsumerState<_AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends ConsumerState<_AuthGate>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && SupabaseConfig.isConfigured) {
+      unawaited(ref.read(syncServiceProvider).syncOnResumeIfDue());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!SupabaseConfig.isConfigured) {
+      return const ShellScreen();
+    }
+    // Keep SyncService alive across auth transitions.
+    ref.watch(syncServiceProvider);
+
+    final user = ref.watch(authUserProvider).valueOrNull;
+    final continueOffline = ref.watch(continueOfflineProvider);
+
+    if (user != null || continueOffline) {
+      return const ShellScreen();
+    }
+    return const AuthLandingScreen();
   }
 }

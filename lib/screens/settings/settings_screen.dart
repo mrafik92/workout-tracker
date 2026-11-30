@@ -14,6 +14,7 @@ import '../../widgets/liquid_glass_container.dart';
 import 'exercise_library_screen.dart';
 import 'profile_screen.dart';
 import 'program_list_screen.dart';
+import 'widgets/account_sync_card.dart';
 import '../flash/flash_workouts_screen.dart';
 import '../tasks/daily_tasks_screen.dart';
 import '../history/session_history_screen.dart';
@@ -65,6 +66,8 @@ class SettingsScreen extends ConsumerWidget {
                   glassRoute(const ProfileScreen()),
                 ),
               ),
+              const SizedBox(height: 12),
+              const AccountSyncCard(),
               const SizedBox(height: 24),
 
               // ── Training grid ───────────────────────────────────────────
