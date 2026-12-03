@@ -1,12 +1,26 @@
 import 'package:flutter/material.dart';
 import '../../../models/exercise_tracking_mode.dart';
 import '../../../models/weight_suggestion.dart';
+import '../../../widgets/ui/ui.dart';
 import '../models/session_models.dart';
 import '../session_formatters.dart';
 import 'numeric_keypad.dart';
-import 'session_common.dart';
 
-import '../../../theme/app_theme.dart';
+/// Flex of the weight and the reps / duration column, shared by every row so
+/// the columns line up (the reps field carries the ±1 stepper on the
+/// current row, so it gets the larger share).
+const int _kWeightFlex = 2;
+const int _kSecondaryFlex = 3;
+
+/// Width of the done-toggle column at the end of every row.
+const double _kToggleSlot = 44;
+
+/// One set (or circuit round) of an exercise: number, weight field, reps or
+/// duration field, done toggle. The current row is editable, its first field
+/// carries the accent focus ring and [doneControl] (a 44 [CheckCircleButton])
+/// sits at its end; other rows show their values, dimmed until done, with a
+/// read-only toggle. Done rows hand taps to [onEdit]; while the exercise is
+/// active, a long press on an upcoming row calls [onSkip].
 class SetRowItem extends StatelessWidget {
   final int setIndex;
   final bool isTimed;
@@ -21,6 +35,13 @@ class SetRowItem extends StatelessWidget {
   final VoidCallback onSkip;
   final VoidCallback? onEdit;
 
+  /// Trailing control of the current row (the done button). Null shows a
+  /// read-only toggle reflecting [isDone].
+  final Widget? doneControl;
+
+  /// Key for the editable fields of the current row.
+  final Key? inputKey;
+
   const SetRowItem({
     super.key,
     required this.setIndex,
@@ -30,6 +51,8 @@ class SetRowItem extends StatelessWidget {
     required this.canSkip, required this.data,
     this.suggestion,
     required this.onChanged, required this.onSkip, this.onEdit,
+    this.doneControl,
+    this.inputKey,
   }) : trackingMode = trackingMode ??
             (isTimed
                 ? ExerciseTrackingMode.timed
@@ -37,66 +60,128 @@ class SetRowItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = Theme.of(context).colorScheme.primary;
+    final c = context.colors;
+    final t = context.type;
+    final editable = isActive && onChanged != null;
+
+    final Widget fields;
+    if (editable) {
+      fields = SetRow(
+        key: inputKey ?? ValueKey('srinput-$setIndex'),
+        setNumber: setIndex + 1,
+        isTimed: trackingMode == ExerciseTrackingMode.timed,
+        trackingMode: trackingMode,
+        data: data,
+        suggestion: suggestion,
+        onChanged: onChanged!,
+      );
+    } else if (isSkipped) {
+      fields = SizedBox(
+        height: 44,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Text('Set skipped', style: t.meta),
+        ),
+      );
+    } else {
+      fields = _StaticFields(
+        setNumber: setIndex + 1,
+        mode: trackingMode,
+        data: data,
+        dim: !isDone,
+        onTap: onEdit,
+      );
+    }
+
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onLongPress: canSkip ? onSkip : null,
       onTap: onEdit,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 3),
+        padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
         child: Row(children: [
-          SizedBox(width: 46, child: Text('Set ${setIndex + 1}', style: TextStyle(
-            fontSize: 11,
-            fontWeight: isActive ? FontWeight.w800 : FontWeight.w500,
-            color: isActive ? accent : Colors.white.withValues(alpha: isDone ? 0.4 : 0.22),
-            decoration: isSkipped ? TextDecoration.lineThrough : null,
-          ))),
-          Icon(
-            isDone ? Icons.check_circle : Icons.radio_button_unchecked,
-            size: 13,
-            color: isSkipped ? Colors.white12 : isDone ? context.colors.success : isActive ? accent : Colors.white24,
+          SizedBox(
+            width: 24,
+            child: Text(
+              '${setIndex + 1}',
+              style: isActive
+                  ? t.body.copyWith(fontWeight: FontWeight.w700)
+                  : t.meta.copyWith(color: isDone ? c.textMuted : c.textFaint),
+            ),
           ),
-          const SizedBox(width: 8),
-          if (isActive && onChanged != null)
-            Expanded(child: SetRow(
-              key: ValueKey('srinput-$setIndex'),
-              setNumber: setIndex + 1,
-              isTimed: trackingMode == ExerciseTrackingMode.timed,
-              trackingMode: trackingMode,
-              data: data,
-              suggestion: suggestion,
-              onChanged: onChanged!,
-            ))
-          else ...[
-            if (trackingMode == ExerciseTrackingMode.weightedReps) ...[
-              Expanded(child: ReadOnlyField(
-                label: 'WEIGHT',
-                value: isSkipped || data.weightKg == 0 ? '—' : '${fmtW(data.weightKg)} kg',
-                dim: !isDone,
-              )),
-              const SizedBox(width: 6),
-            ],
-            Expanded(child: ReadOnlyField(
-              label: trackingMode == ExerciseTrackingMode.timed ? 'DURATION' : 'REPS',
-              value: isSkipped ? 'skip'
-                  : trackingMode == ExerciseTrackingMode.timed
-                      ? (data.durationSeconds > 0 ? fmtSec(data.durationSeconds) : '—')
-                      : (data.reps > 0 ? '${data.reps}' : '—'),
-              dim: !isDone,
-              strikethrough: isSkipped,
-              accent: isSkipped ? context.colors.warning : null,
-            )),
-            if (onEdit != null)
-              const Padding(
-                padding: EdgeInsets.only(left: 6),
-                child: Icon(Icons.edit, size: 12, color: Colors.white24),
-              ),
-          ],
+          const SizedBox(width: AppSpace.sm),
+          Expanded(child: fields),
+          const SizedBox(width: AppSpace.sm),
+          SizedBox(
+            width: _kToggleSlot,
+            child: Center(
+              child: doneControl ??
+                  DoneToggle(
+                    value: isDone && !isSkipped,
+                    onChanged: null,
+                    semanticLabel: 'Set ${setIndex + 1}',
+                  ),
+            ),
+          ),
         ]),
       ),
     );
   }
 }
 
+/// The read-only value fields of a row that is not being edited.
+class _StaticFields extends StatelessWidget {
+  final int setNumber;
+  final ExerciseTrackingMode mode;
+  final SetData data;
+  final bool dim;
+  final VoidCallback? onTap;
+
+  const _StaticFields({
+    required this.setNumber,
+    required this.mode,
+    required this.data,
+    required this.dim,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final secondary = mode == ExerciseTrackingMode.timed
+        ? ValueField(
+            value: data.durationSeconds > 0 ? fmtSec(data.durationSeconds) : '',
+            dim: dim,
+            onTap: onTap,
+            semanticLabel: 'Duration, set $setNumber',
+          )
+        : ValueField(
+            value: data.reps > 0 ? '${data.reps}' : '',
+            unit: 'reps',
+            dim: dim,
+            onTap: onTap,
+            semanticLabel: 'Reps, set $setNumber',
+          );
+    if (mode != ExerciseTrackingMode.weightedReps) return secondary;
+    return Row(children: [
+      Expanded(
+        flex: _kWeightFlex,
+        child: ValueField(
+          value: data.weightKg > 0 ? fmtW(data.weightKg) : '',
+          unit: 'kg',
+          dim: dim,
+          onTap: onTap,
+          semanticLabel: 'Weight, set $setNumber',
+        ),
+      ),
+      const SizedBox(width: AppSpace.sm),
+      Expanded(flex: _kSecondaryFlex, child: secondary),
+    ]);
+  }
+}
+
+/// The editable fields of the current set: weight (opens the keypad, "Next"
+/// moves on to reps), reps with ±1, or duration with ±5 s. The first field
+/// carries the accent focus ring that marks the current set.
 class SetRow extends StatefulWidget {
   final int setNumber;
   final bool isTimed;
@@ -194,296 +279,42 @@ class _SetRowState extends State<SetRow> {
   @override
   Widget build(BuildContext context) {
     final mode = widget.trackingMode;
-    final isTimed = mode == ExerciseTrackingMode.timed;
+    final n = widget.setNumber;
     final showWeight = mode == ExerciseTrackingMode.weightedReps;
-    final dur = widget.data.durationSeconds;
-    final sug = widget.suggestion;
-    final sugType = sug?.type ?? SuggestionType.noHistory;
 
-    Color? weightTint;
-    String? weightCue;
+    final secondary = mode == ExerciseTrackingMode.timed
+        ? ValueField(
+            value: fmtSec(widget.data.durationSeconds),
+            focused: true,
+            semanticLabel: 'Duration, set $n',
+            onTap: _editDuration,
+            onDecrement: () => _handleDuration(-5),
+            onIncrement: () => _handleDuration(5),
+          )
+        : ValueField(
+            value: '${widget.data.reps}',
+            unit: 'reps',
+            focused: !showWeight,
+            semanticLabel: 'Reps, set $n',
+            onTap: _editReps,
+            onDecrement: () => _handleReps(-1),
+            onIncrement: () => _handleReps(1),
+          );
 
-    Color? repsTint;
-    String? repsCue;
-
-    if (!isTimed) {
-      switch (sugType) {
-        case SuggestionType.increase:
-          final emerald = context.colors.success;
-          weightTint = emerald;
-          final bumped = sug?.suggestedKg != null &&
-              widget.data.weightKg > sug!.suggestedKg!;
-          weightCue = bumped ? '✓' : '↑';
-        case SuggestionType.decrease:
-          final amber = context.colors.gold;
-          weightTint = amber;
-          final dropped = sug?.suggestedKg != null &&
-              widget.data.weightKg < sug!.suggestedKg!;
-          weightCue = dropped ? '✓' : '↓';
-        case SuggestionType.increaseReps:
-          repsTint = context.colors.accent;
-          repsCue = '↑';
-        case SuggestionType.maintain:
-          repsTint = context.colors.accentAlt;
-          repsCue = '=';
-        case SuggestionType.noHistory:
-          break;
-      }
-    } else {
-      switch (sugType) {
-        case SuggestionType.increase:
-          repsTint = context.colors.success;
-          repsCue = '↑';
-        case SuggestionType.decrease:
-          repsTint = context.colors.gold;
-          repsCue = '↓';
-        case SuggestionType.maintain:
-        case SuggestionType.increaseReps:
-          repsTint = context.colors.accentAlt;
-          repsCue = '=';
-        case SuggestionType.noHistory:
-          break;
-      }
-    }
-
+    if (!showWeight) return secondary;
     return Row(children: [
-      if (showWeight) ...[
-        Expanded(
-          child: TappableWeightField(
-            label: '${fmtW(widget.data.weightKg)} kg',
-            tintColor: weightTint,
-            cueText: weightCue,
-            onTap: _editWeight,
-          ),
-        ),
-        const SizedBox(width: 8),
-      ],
       Expanded(
-        child: isTimed
-            ? StepperField(
-                label: fmtSec(dur),
-                tintColor: repsTint,
-                cueText: repsCue,
-                onDecrement: () => _handleDuration(-5),
-                onIncrement: () => _handleDuration(5),
-                onTapValue: _editDuration,
-              )
-            : StepperField(
-                label: '${widget.data.reps}',
-                tintColor: repsTint,
-                cueText: repsCue,
-                onDecrement: () => _handleReps(-1),
-                onIncrement: () => _handleReps(1),
-                onTapValue: _editReps,
-              ),
+        flex: _kWeightFlex,
+        child: ValueField(
+          value: fmtW(widget.data.weightKg),
+          unit: 'kg',
+          focused: true,
+          semanticLabel: 'Weight, set $n',
+          onTap: _editWeight,
+        ),
       ),
+      const SizedBox(width: AppSpace.sm),
+      Expanded(flex: _kSecondaryFlex, child: secondary),
     ]);
   }
-}
-
-class TappableWeightField extends StatelessWidget {
-  final String label;
-  final Color? tintColor;
-  final String? cueText;
-  final VoidCallback onTap;
-
-  const TappableWeightField({
-    super.key,
-    required this.label,
-    this.tintColor,
-    this.cueText,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final surface = Theme.of(context)
-        .colorScheme
-        .surfaceContainerHighest
-        .withValues(alpha: 0.5);
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        height: 36,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: BoxDecoration(
-          color: tintColor != null
-              ? tintColor!.withValues(alpha: 0.14)
-              : surface,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: tintColor != null
-                ? tintColor!.withValues(alpha: 0.45)
-                : Colors.white.withValues(alpha: 0.12),
-            width: tintColor != null ? 1.2 : 1.0,
-          ),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              'KG',
-              style: TextStyle(
-                fontSize: 9.5,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.5,
-                color: (tintColor ?? Colors.white).withValues(alpha: 0.55),
-              ),
-            ),
-            Flexible(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Flexible(
-                    child: Text(
-                      label,
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 15,
-                      ),
-                    ),
-                  ),
-                  if (cueText != null && tintColor != null) ...[
-                    const SizedBox(width: 4),
-                    Text(
-                      cueText!,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w900,
-                        color: tintColor,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            Icon(
-              Icons.edit_outlined,
-              size: 13,
-              color: (tintColor ?? Colors.white).withValues(alpha: 0.42),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class StepperField extends StatelessWidget {
-  final String label;
-  final Color? tintColor;
-  final String? cueText;
-  final Color? incrementHighlightColor;
-  final Color? decrementHighlightColor;
-  final VoidCallback onDecrement;
-  final VoidCallback onIncrement;
-  final VoidCallback onTapValue;
-
-  const StepperField({super.key,
-    required this.label,
-    this.tintColor,
-    this.cueText,
-    this.incrementHighlightColor,
-    this.decrementHighlightColor,
-    required this.onDecrement, required this.onIncrement,
-    required this.onTapValue,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(children: [
-      StepBtn(
-        icon: Icons.remove,
-        onTap: onDecrement,
-        highlightColor: decrementHighlightColor,
-      ),
-      Expanded(
-        child: GestureDetector(
-          onTap: onTapValue,
-          child: Container(
-            height: 36,
-            margin: const EdgeInsets.symmetric(horizontal: 4),
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            decoration: tintColor != null
-                ? BoxDecoration(
-                    color: tintColor!.withValues(alpha: 0.13),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: context.colors.outline(tintColor!.withValues(alpha: 0.42)),
-                    ),
-                  )
-                : null,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Flexible(
-                  child: Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 15,
-                    ),
-                  ),
-                ),
-                if (cueText != null && tintColor != null) ...[
-                  const SizedBox(width: 3),
-                  Text(
-                    cueText!,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w900,
-                      color: tintColor,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
-      StepBtn(
-        icon: Icons.add,
-        onTap: onIncrement,
-        highlightColor: incrementHighlightColor,
-      ),
-    ]);
-  }
-}
-
-class StepBtn extends StatelessWidget {
-  final IconData icon;
-  final VoidCallback onTap;
-  final Color? highlightColor;
-  const StepBtn({
-    super.key,
-    required this.icon,
-    required this.onTap,
-    this.highlightColor,
-  });
-
-  @override
-  Widget build(BuildContext context) => IconButton(
-    icon: Icon(icon, size: 16),
-    onPressed: onTap,
-    style: IconButton.styleFrom(
-      minimumSize: const Size(36, 36),
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      foregroundColor: highlightColor,
-      backgroundColor: highlightColor != null
-          ? highlightColor!.withValues(alpha: 0.2)
-          : Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
-      side: highlightColor != null
-          ? BorderSide(color: highlightColor!.withValues(alpha: 0.45))
-          : null,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-    ),
-  );
 }

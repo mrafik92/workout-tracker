@@ -19,7 +19,7 @@ import '../../providers/home_providers.dart';
 import '../../providers/next_workout_provider.dart';
 import '../../providers/program_providers.dart';
 import '../../widgets/celebration_overlay.dart';
-import '../../widgets/glass_background.dart';
+import '../../widgets/ui/ui.dart';
 import 'models/session_models.dart';
 import 'audio/session_sound_player.dart';
 import 'session_formatters.dart';
@@ -36,7 +36,6 @@ import 'widgets/rest_pill.dart';
 import 'widgets/resume_prompt_overlay.dart';
 import 'widgets/countdown_overlay.dart';
 
-import '../../theme/app_theme.dart';
 enum _ProgramChangeScope { temporary, permanent }
 
 class _ProgramOrderItem {
@@ -2544,165 +2543,189 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
         ? 0.0
         : _allExercisesDone ? 1.0 : _currentItemIdx / totalItems;
 
+    final c = context.colors;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final headerMeta = () {
+      final prefix = widget.result.isFlashWorkout
+          ? 'Flash workout'
+          : 'Week ${widget.result.weekNumberInProgram}';
+      if (_loading || _sessionItems.isEmpty) return prefix;
+      final circuit = _currentCircuit;
+      if (circuit != null) {
+        final name = (circuit.name != null && circuit.name!.isNotEmpty) ? circuit.name! : 'Circuit';
+        return '$prefix · $name · Round ${_currentSetIdx + 1}/${circuit.rounds}';
+      }
+      final ts = _currentEntry.templateExercise.targetSets;
+      return '$prefix · Set ${_currentSetIdx + 1}/$ts';
+    }();
+
     return Scaffold(
-      appBar: AppBar(
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(widget.result.wodTemplate.name),
-          Text(
-            () {
-              final prefix = widget.result.isFlashWorkout
-                  ? 'Flash Workout'
-                  : 'Week ${widget.result.weekNumberInProgram}';
-              if (_loading || _sessionItems.isEmpty) return prefix;
-              final circuit = _currentCircuit;
-              if (circuit != null) {
-                final name = (circuit.name != null && circuit.name!.isNotEmpty) ? circuit.name! : 'Circuit';
-                return '$prefix · $name · Round ${_currentSetIdx + 1}/${circuit.rounds}';
-              }
-              final ts = _currentEntry.templateExercise.targetSets;
-              return '$prefix · Set ${_currentSetIdx + 1}/$ts';
-            }(),
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ]),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(4),
-          child: LinearProgressIndicator(
-            value: progressValue,
-            minHeight: 4,
-            backgroundColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.12),
-          ),
-        ),
-        actions: [
-          TextButton.icon(
-            onPressed: _saving || _loading ? null : _reviewAndFinish,
-            icon: _saving
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.flag_outlined, size: 20),
-            label: const Text('Finish'),
-          ),
-          const SizedBox(width: 4),
-        ],
-      ),
-      body: Stack(
+      backgroundColor: c.background,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Positioned.fill(child: GlassBackground()),
-          if (_loading)
-            const Center(child: CircularProgressIndicator())
-          else
-            ReorderableListView.builder(
-              padding: EdgeInsets.fromLTRB(16, _resting ? 72 : 8, 16, 24),
-              buildDefaultDragHandles: false,
-              onReorder: _onReorder,
-              itemCount: _sessionItems.length,
-              itemBuilder: (_, itemIdx) {
-                final state = _cardStateFor(itemIdx);
-                final si = _sessionItems[itemIdx];
-                return Padding(
-                  key: ValueKey(si.id),
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: switch (si.wodItem) {
-                    StandaloneWodExercise(:final entry) => ExerciseCard(
-                        entry: entry,
-                        cardState: state,
-                        itemIndex: itemIdx,
-                        dragIndex: state == CardState.completed ? null : itemIdx,
-                        setData: _setData[entry.templateExercise.exerciseId] ?? [],
-                        currentSetIdx: itemIdx == _currentItemIdx ? _currentSetIdx : si.savedSetIdx,
-                        lastSets: _lastSets[entry.templateExercise.exerciseId] ?? [],
-                        prKg: _prData[entry.templateExercise.exerciseId],
-                        prDurationSeconds: _prDurationData[entry.templateExercise.exerciseId],
-                        skippedSets: si.skippedSets,
-                        isAdHoc: si.isAdHoc,
-                        historyTabs: _swapHistory[si.id] ?? const [],
-                        infoIconKey: _infoIconKeys.putIfAbsent(si.id, () => GlobalKey()),
-                        timedRunning: itemIdx == _currentItemIdx ? _timedRunning : false,
-                        timedElapsed: itemIdx == _currentItemIdx ? _timedElapsed : 0,
-                        timedStopped: itemIdx == _currentItemIdx ? _timedStopped : false,
-                        historyExpanded: _historyExpanded[entry.templateExercise.exerciseId] ?? false,
-                        onToggleHistory: () => setState(() {
-                          final id = entry.templateExercise.exerciseId;
-                          _historyExpanded[id] = !(_historyExpanded[id] ?? false);
-                        }),
-                        onSetDataChanged: (setIdx, data) => _onSetChanged(entry.templateExercise.exerciseId, setIdx, data),
-                        onDoneSet: itemIdx == _currentItemIdx ? _onDoneSet : null,
-                        onStartTimer: itemIdx == _currentItemIdx ? _startExerciseTimer : null,
-                        onStopTimer: itemIdx == _currentItemIdx ? _stopExerciseTimer : null,
-                        onSkipSet: (setIdx) => _skipSet(itemIdx, setIdx),
-                        onEditSet: (setIdx) => _editSet(context, itemIdx, setIdx),
-                        onShowActions: () => _showExerciseActions(context, itemIdx),
+          ScreenHeader.pushed(
+            title: widget.result.wodTemplate.name,
+            meta: headerMeta,
+            trailing: _saving
+                ? SizedBox.square(
+                    dimension: 44,
+                    child: Center(
+                      child: SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: c.accent),
                       ),
-                    WodCircuit() => CircuitCard(
-                        circuit: si.wodItem as WodCircuit,
-                        cardState: state,
-                        itemIndex: itemIdx,
-                        dragIndex: state == CardState.completed ? null : itemIdx,
-                        currentItemIdx: _currentItemIdx,
-                        currentSetIdx: _currentSetIdx,
-                        currentCircuitExIdx: _circuitExerciseIdx,
-                        setData: _setData,
-                        lastSets: _lastSets,
-                        prData: _prData,
-                        prDurationData: _prDurationData,
-                        historyTabsByExerciseId: _circuitVariationHistory,
-                        historyExpanded: _historyExpanded,
-                        onToggleHistory: (exerciseId) => setState(() {
-                          _historyExpanded[exerciseId] = !(_historyExpanded[exerciseId] ?? false);
-                        }),
-                        onSetDataChanged: _onSetChanged,
-                        onDoneSet: itemIdx == _currentItemIdx ? _onDoneSet : null,
-                        onStartTimer: itemIdx == _currentItemIdx ? _startExerciseTimer : null,
-                        onStopTimer: itemIdx == _currentItemIdx ? _stopExerciseTimer : null,
-                        onShowCircuitActions: () => _showCircuitActions(context, itemIdx),
-                        onShowExerciseActions: (exIdx) => _showCircuitExerciseActions(context, itemIdx, exIdx),
-                        onEditRound: (exIdx, round) => _editCircuitRound(context, itemIdx, exIdx, round),
-                        timedRunning: itemIdx == _currentItemIdx ? _timedRunning : false,
-                        timedElapsed: itemIdx == _currentItemIdx ? _timedElapsed : 0,
-                        timedStopped: itemIdx == _currentItemIdx ? _timedStopped : false,
-                      ),
-                  },
-                );
-              },
+                    ),
+                  )
+                : TextAction(
+                    label: 'Finish',
+                    large: true,
+                    onPressed: _loading ? null : _reviewAndFinish,
+                  ),
+          ),
+          // Workout progress (exercises done / total).
+          Padding(
+            padding: const EdgeInsets.fromLTRB(AppSpace.gutter, 0, AppSpace.gutter, AppSpace.sm),
+            child: ProgressBar(value: progressValue),
+          ),
+          // Rest timer: slides in above the list while resting.
+          AnimatedSize(
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOut,
+            alignment: Alignment.topCenter,
+            child: (_resting && !_loading && _sessionItems.isNotEmpty)
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.xs, AppSpace.gutter, AppSpace.xs),
+                    child: RestPill(
+                      secondsLeft: _restSecondsLeft,
+                      totalSeconds: _restTotalSeconds,
+                      nextLabel: _restNextLabel(),
+                      onSkip: _skipRest,
+                    ),
+                  )
+                : const SizedBox(width: double.infinity),
+          ),
+          Expanded(
+            child: Stack(
+              children: [
+                if (_loading)
+                  const Center(child: CircularProgressIndicator())
+                else
+                  ReorderableListView.builder(
+                    padding: EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.sm, AppSpace.gutter, AppSpace.xl + bottomInset),
+                    buildDefaultDragHandles: false,
+                    onReorder: _onReorder,
+                    proxyDecorator: (child, _, _) => Material(type: MaterialType.transparency, child: child),
+                    footer: _sessionItems.isEmpty
+                        ? null
+                        : Padding(
+                            key: const ValueKey('finish-workout'),
+                            padding: const EdgeInsets.only(top: AppSpace.md),
+                            child: PrimaryButton(
+                              label: 'Finish workout',
+                              onPressed: _saving ? null : _reviewAndFinish,
+                            ),
+                          ),
+                    itemCount: _sessionItems.length,
+                    itemBuilder: (_, itemIdx) {
+                      final state = _cardStateFor(itemIdx);
+                      final si = _sessionItems[itemIdx];
+                      return Padding(
+                        key: ValueKey(si.id),
+                        padding: const EdgeInsets.only(bottom: AppSpace.cardGap),
+                        child: switch (si.wodItem) {
+                          StandaloneWodExercise(:final entry) => ExerciseCard(
+                              entry: entry,
+                              cardState: state,
+                              itemIndex: itemIdx,
+                              dragIndex: state == CardState.completed ? null : itemIdx,
+                              setData: _setData[entry.templateExercise.exerciseId] ?? [],
+                              currentSetIdx: itemIdx == _currentItemIdx ? _currentSetIdx : si.savedSetIdx,
+                              lastSets: _lastSets[entry.templateExercise.exerciseId] ?? [],
+                              prKg: _prData[entry.templateExercise.exerciseId],
+                              prDurationSeconds: _prDurationData[entry.templateExercise.exerciseId],
+                              skippedSets: si.skippedSets,
+                              isAdHoc: si.isAdHoc,
+                              historyTabs: _swapHistory[si.id] ?? const [],
+                              infoIconKey: _infoIconKeys.putIfAbsent(si.id, () => GlobalKey()),
+                              timedRunning: itemIdx == _currentItemIdx ? _timedRunning : false,
+                              timedElapsed: itemIdx == _currentItemIdx ? _timedElapsed : 0,
+                              timedStopped: itemIdx == _currentItemIdx ? _timedStopped : false,
+                              historyExpanded: _historyExpanded[entry.templateExercise.exerciseId] ?? false,
+                              onToggleHistory: () => setState(() {
+                                final id = entry.templateExercise.exerciseId;
+                                _historyExpanded[id] = !(_historyExpanded[id] ?? false);
+                              }),
+                              onSetDataChanged: (setIdx, data) => _onSetChanged(entry.templateExercise.exerciseId, setIdx, data),
+                              onDoneSet: itemIdx == _currentItemIdx ? _onDoneSet : null,
+                              onStartTimer: itemIdx == _currentItemIdx ? _startExerciseTimer : null,
+                              onStopTimer: itemIdx == _currentItemIdx ? _stopExerciseTimer : null,
+                              onSkipSet: (setIdx) => _skipSet(itemIdx, setIdx),
+                              onEditSet: (setIdx) => _editSet(context, itemIdx, setIdx),
+                              onShowActions: () => _showExerciseActions(context, itemIdx),
+                            ),
+                          WodCircuit() => CircuitCard(
+                              circuit: si.wodItem as WodCircuit,
+                              cardState: state,
+                              itemIndex: itemIdx,
+                              dragIndex: state == CardState.completed ? null : itemIdx,
+                              currentItemIdx: _currentItemIdx,
+                              currentSetIdx: _currentSetIdx,
+                              currentCircuitExIdx: _circuitExerciseIdx,
+                              setData: _setData,
+                              lastSets: _lastSets,
+                              prData: _prData,
+                              prDurationData: _prDurationData,
+                              historyTabsByExerciseId: _circuitVariationHistory,
+                              historyExpanded: _historyExpanded,
+                              onToggleHistory: (exerciseId) => setState(() {
+                                _historyExpanded[exerciseId] = !(_historyExpanded[exerciseId] ?? false);
+                              }),
+                              onSetDataChanged: _onSetChanged,
+                              onDoneSet: itemIdx == _currentItemIdx ? _onDoneSet : null,
+                              onStartTimer: itemIdx == _currentItemIdx ? _startExerciseTimer : null,
+                              onStopTimer: itemIdx == _currentItemIdx ? _stopExerciseTimer : null,
+                              onShowCircuitActions: () => _showCircuitActions(context, itemIdx),
+                              onShowExerciseActions: (exIdx) => _showCircuitExerciseActions(context, itemIdx, exIdx),
+                              onEditRound: (exIdx, round) => _editCircuitRound(context, itemIdx, exIdx, round),
+                              timedRunning: itemIdx == _currentItemIdx ? _timedRunning : false,
+                              timedElapsed: itemIdx == _currentItemIdx ? _timedElapsed : 0,
+                              timedStopped: itemIdx == _currentItemIdx ? _timedStopped : false,
+                            ),
+                        },
+                      );
+                    },
+                  ),
+                if (_showResumePrompt && !_loading)
+                  ResumePromptOverlay(
+                    savedAtMs: _savedAtMs,
+                    onResume: _resumeWorkout,
+                    onRestart: _restartWorkout,
+                    onDiscard: _discardWorkout,
+                  ),
+                if (_countingDown && !_loading && _sessionItems.isNotEmpty)
+                  CountdownOverlay(
+                    secondsLeft: _countdownLeft,
+                    exerciseName: _currentEntry.exercise.name,
+                    setLabel: _circuitContext ?? 'Set ${_currentSetIdx + 1} / ${_currentEntry.templateExercise.targetSets}',
+                    circuitNextLabel: _circuitNextLabel,
+                  ),
+              ],
             ),
-          if (!_loading && _sessionItems.isNotEmpty)
-            AnimatedPositioned(
-              duration: const Duration(milliseconds: 280),
-              curve: Curves.easeOut,
-              top: _resting ? 8 : -80,
-              left: 16,
-              right: 16,
-              child: AnimatedOpacity(
-                duration: const Duration(milliseconds: 220),
-                opacity: _resting ? 1.0 : 0.0,
-                child: RestPill(
-                  secondsLeft: _restSecondsLeft,
-                  totalSeconds: _restTotalSeconds,
-                  currentLabel: 'Next: ${_getCurrentRestLabel()}',
-                  nextLabel: '',
-                  onSkip: _skipRest,
-                ),
-              ),
-            ),
-          if (_showResumePrompt && !_loading)
-            ResumePromptOverlay(
-              savedAtMs: _savedAtMs,
-              onResume: _resumeWorkout,
-              onRestart: _restartWorkout,
-              onDiscard: _discardWorkout,
-            ),
-          if (_countingDown && !_loading && _sessionItems.isNotEmpty)
-            CountdownOverlay(
-              secondsLeft: _countdownLeft,
-              exerciseName: _currentEntry.exercise.name,
-              setLabel: _circuitContext ?? 'Set ${_currentSetIdx + 1} / ${_currentEntry.templateExercise.targetSets}',
-              circuitNextLabel: _circuitNextLabel,
-            ),
+          ),
         ],
       ),
     );
+  }
+
+  /// "Next: Barbell Row · set 3" (circuits: "Next: Circuit · Round 2 / 3")
+  /// for the rest timer.
+  String _restNextLabel() {
+    if (_sessionItems.isEmpty || _currentItemIdx >= _sessionItems.length) return '';
+    final circuitContext = _circuitContext;
+    if (circuitContext != null) return 'Next: $circuitContext';
+    final entry = _currentEntry;
+    return 'Next: ${entry.exercise.name} · set ${_currentSetIdx + 1}';
   }
 }
 

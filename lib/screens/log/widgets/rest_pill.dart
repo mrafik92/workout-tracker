@@ -1,82 +1,57 @@
 import 'package:flutter/material.dart';
+import '../../../widgets/ui/ui.dart';
 import '../session_formatters.dart';
 
+/// The rest timer at the top of the workout: a [RingTimer] counting down,
+/// "Rest" with what comes next ("Next: Barbell Row · set 3"), and "Skip".
 class RestPill extends StatelessWidget {
   final int secondsLeft;
   final int totalSeconds;
+
+  /// Title next to the ring ("Rest").
   final String currentLabel;
+
+  /// What comes after the rest ("Next: Barbell Row · set 3"). Empty hides it.
   final String nextLabel;
   final VoidCallback onSkip;
 
-  const RestPill({super.key, 
+  const RestPill({super.key,
     required this.secondsLeft,
     required this.totalSeconds,
-    required this.currentLabel,
+    this.currentLabel = 'Rest',
     required this.nextLabel,
     required this.onSkip,
   });
 
   @override
   Widget build(BuildContext context) {
-    final accent = Theme.of(context).colorScheme.tertiary;
+    final t = context.type;
     final progress = totalSeconds > 0 ? secondsLeft / totalSeconds : 0.0;
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.82),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
-      ),
+    return AppCard(
       child: Row(children: [
-        SizedBox(
-          width: 36, height: 36,
-          child: Stack(alignment: Alignment.center, children: [
-            CircularProgressIndicator(
-              value: progress,
-              strokeWidth: 2.5,
-              backgroundColor: Colors.white12,
-              color: accent,
-            ),
-            Text(
-              fmtSec(secondsLeft),
-              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: accent),
-            ),
-          ]),
-        ),
-        const SizedBox(width: 10),
+        RingTimer(progress: progress, label: fmtSec(secondsLeft)),
+        const SizedBox(width: AppSpace.lg),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                currentLabel,
-                style: const TextStyle(fontSize: 12, color: Colors.white, fontWeight: FontWeight.w600),
-                overflow: TextOverflow.ellipsis,
-              ),
+              Text(currentLabel, style: t.headline),
               if (nextLabel.isNotEmpty) ...[
                 const SizedBox(height: 2),
                 Text(
                   nextLabel,
-                  style: const TextStyle(fontSize: 10, color: Colors.white38, fontWeight: FontWeight.w500),
+                  style: t.meta,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
               ],
             ],
           ),
         ),
-        TextButton.icon(
-          onPressed: onSkip,
-          icon: const Icon(Icons.skip_next, size: 14),
-          label: const Text('Skip', style: TextStyle(fontSize: 12)),
-          style: TextButton.styleFrom(
-            foregroundColor: Colors.white54,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            minimumSize: Size.zero,
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-        ),
+        const SizedBox(width: AppSpace.sm),
+        TextAction(label: 'Skip', onPressed: onSkip),
       ]),
     );
   }

@@ -1,53 +1,12 @@
 import 'package:flutter/material.dart';
 import '../../../models/weight_suggestion.dart';
+import '../../../widgets/ui/ui.dart';
 import '../session_formatters.dart';
 
-import '../../../theme/app_theme.dart';
 // ─── Shared leaf widgets for the active-session cards ───────────────────────────
 
-class StatusBadge extends StatelessWidget {
-  final String label;
-  final Color color;
-  const StatusBadge({super.key, required this.label, required this.color});
-
-  @override
-  Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.only(bottom: 3),
-    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-    decoration: BoxDecoration(
-      color: color.withValues(alpha: 0.18),
-      borderRadius: BorderRadius.circular(5),
-    ),
-    child: Text(label, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: color, letterSpacing: 0.5)),
-  );
-}
-
-class ReadOnlyField extends StatelessWidget {
-  final String label;
-  final String value;
-  final bool dim;
-  final bool strikethrough;
-  final Color? accent;
-  const ReadOnlyField({super.key, required this.label, required this.value, this.dim = false, this.strikethrough = false, this.accent});
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-    decoration: BoxDecoration(
-      color: Colors.white.withValues(alpha: dim ? 0.03 : 0.07),
-      borderRadius: BorderRadius.circular(8),
-    ),
-    child: Column(children: [
-      Text(label, style: TextStyle(fontSize: 8, color: Colors.white.withValues(alpha: 0.35), letterSpacing: 0.3)),
-      Text(value, style: TextStyle(
-        fontSize: 14, fontWeight: FontWeight.w700,
-        color: accent ?? Colors.white.withValues(alpha: dim ? 0.3 : 0.9),
-        decoration: strikethrough ? TextDecoration.lineThrough : null,
-      )),
-    ]),
-  );
-}
-
+/// One row of an exercise or circuit action menu ("Swap exercise",
+/// "Remove"). Pass `colors.danger` as [color] for destructive rows.
 class ActionTile extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -57,17 +16,20 @@ class ActionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = color ?? Colors.white;
+    final c = context.colors;
+    final fg = color ?? c.text;
     return ListTile(
-      leading: Icon(icon, color: c, size: 20),
-      title: Text(label, style: TextStyle(color: c, fontSize: 14, fontWeight: FontWeight.w600)),
+      leading: Icon(icon, color: color ?? c.textMuted, size: 20),
+      title: Text(label, style: context.type.body.copyWith(color: fg)),
       onTap: onTap,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-      dense: true,
+      minTileHeight: AppSpace.rowMin,
+      contentPadding: const EdgeInsets.symmetric(horizontal: AppSpace.xs),
     );
   }
 }
 
+/// The start / stop control under a timed set: "Start timer" before, the
+/// running time and "Stop" while it runs, the logged time once stopped.
 class TimedSetInput extends StatelessWidget {
   final bool running;
   final int elapsed;
@@ -77,7 +39,7 @@ class TimedSetInput extends StatelessWidget {
   final VoidCallback onStart;
   final VoidCallback onStop;
 
-  const TimedSetInput({super.key, 
+  const TimedSetInput({super.key,
     required this.running, required this.elapsed, required this.stopped,
     required this.target, this.isCircuit = false,
     required this.onStart, required this.onStop,
@@ -85,132 +47,87 @@ class TimedSetInput extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(children: [
-      if (stopped)
-        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(Icons.check_circle, color: context.colors.success, size: 20),
-          const SizedBox(width: 8),
-          Text(fmtSec(elapsed), style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
-          const SizedBox(width: 4),
-          Text('logged', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.white.withValues(alpha: 0.38))),
-        ])
-      else if (running)
-        Column(children: [
-          Text(fmtSec(elapsed), style: const TextStyle(fontSize: 48, fontWeight: FontWeight.w300, color: Colors.white)),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: onStop,
-            icon: const Icon(Icons.stop_circle_outlined),
-            label: const Text('Stop'),
-            style: OutlinedButton.styleFrom(foregroundColor: context.colors.danger, side: BorderSide(color: context.colors.danger)),
-          ),
-        ])
-      else
-        Column(children: [
-          Text('Target: ${fmtSec(target)}', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.white.withValues(alpha: 0.45))),
-          const SizedBox(height: 10),
-          SizedBox(width: double.infinity, child: OutlinedButton.icon(
-            onPressed: onStart,
-            icon: const Icon(Icons.play_circle_outlined),
-            label: Text(isCircuit ? 'Start Circuit' : 'Start Timer'),
-          )),
+    final c = context.colors;
+    final t = context.type;
+    if (stopped) {
+      return SizedBox(
+        height: 48,
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(Icons.check_rounded, color: c.success, size: 20),
+          const SizedBox(width: AppSpace.sm),
+          Text(fmtSec(elapsed), style: t.statSmall),
+          const SizedBox(width: AppSpace.xs),
+          Text('logged', style: t.meta),
         ]),
-    ]);
+      );
+    }
+    if (running) {
+      return Column(children: [
+        Text(fmtSec(elapsed), style: t.stat),
+        Text('Target ${fmtSec(target)}', style: t.meta),
+        const SizedBox(height: AppSpace.md),
+        SecondaryButton.destructive(
+          label: 'Stop',
+          icon: Icons.stop_rounded,
+          onPressed: onStop,
+        ),
+      ]);
+    }
+    return SecondaryButton(
+      label: isCircuit ? 'Start circuit · ${fmtSec(target)}' : 'Start timer · ${fmtSec(target)}',
+      icon: Icons.play_arrow_rounded,
+      onPressed: onStart,
+    );
   }
 }
 
-class SuggestionBadge extends StatelessWidget {
+/// The plain-text form of a progression suggestion, or null when there is
+/// nothing to suggest: "Suggested: 80 kg × 8 · add weight".
+String? suggestionText(WeightSuggestion suggestion) {
+  if (suggestion.type == SuggestionType.noHistory) return null;
+  final isTimed = suggestion.suggestedDurationSeconds != null;
+
+  final String target;
+  if (isTimed) {
+    target = fmtSec(suggestion.suggestedDurationSeconds!);
+  } else if (suggestion.suggestedKg != null &&
+      suggestion.suggestedKg! > 0 &&
+      suggestion.suggestedReps != null) {
+    target = '${fmtW(suggestion.suggestedKg!)} kg × ${suggestion.suggestedReps}';
+  } else if (suggestion.suggestedReps != null) {
+    target = '${suggestion.suggestedReps} reps';
+  } else if (suggestion.suggestedKg != null) {
+    target = '${fmtW(suggestion.suggestedKg!)} kg';
+  } else {
+    target = '';
+  }
+
+  final hint = switch (suggestion.type) {
+    SuggestionType.increase => isTimed ? 'go longer' : 'add weight',
+    SuggestionType.increaseReps => 'add reps',
+    SuggestionType.maintain => 'hold',
+    SuggestionType.decrease => isTimed ? 'go shorter' : 'go lighter',
+    SuggestionType.noHistory => '',
+  };
+  return target.isEmpty ? 'Suggested: $hint' : 'Suggested: $target · $hint';
+}
+
+/// The suggestion line under the set rows, in `accent` (data). Renders
+/// nothing when there is no suggestion.
+class SuggestionLine extends StatelessWidget {
   final WeightSuggestion suggestion;
-  const SuggestionBadge({super.key, required this.suggestion});
+  const SuggestionLine({super.key, required this.suggestion});
 
   @override
   Widget build(BuildContext context) {
-    if (suggestion.type == SuggestionType.noHistory) {
-      return const SizedBox.shrink();
-    }
-
-    final isTimed = suggestion.suggestedDurationSeconds != null;
-    final Color accent;
-    final Color bgTint;
-    final String tagLabel;
-
-    switch (suggestion.type) {
-      case SuggestionType.increase:
-        accent = context.colors.success;
-        bgTint = context.colors.wash(context.colors.success);
-        tagLabel = isTimed ? '↑ TIME' : '↑ WEIGHT';
-      case SuggestionType.increaseReps:
-        accent = context.colors.accent;
-        bgTint = context.colors.wash(context.colors.accent);
-        tagLabel = '↑ REPS';
-      case SuggestionType.maintain:
-      case SuggestionType.noHistory:
-        accent = context.colors.accentAlt;
-        bgTint = context.colors.wash(context.colors.accentAlt);
-        tagLabel = 'HOLD';
-      case SuggestionType.decrease:
-        accent = context.colors.gold;
-        bgTint = context.colors.wash(context.colors.gold);
-        tagLabel = isTimed ? '↓ TIME' : '↓ WEIGHT';
-    }
-
-    final String targetLabel;
-    if (isTimed) {
-      targetLabel = fmtSec(suggestion.suggestedDurationSeconds!);
-    } else if (suggestion.suggestedKg != null &&
-        suggestion.suggestedKg! > 0 &&
-        suggestion.suggestedReps != null) {
-      targetLabel =
-          '${fmtW(suggestion.suggestedKg!)} kg × ${suggestion.suggestedReps}';
-    } else if (suggestion.suggestedReps != null) {
-      targetLabel = '× ${suggestion.suggestedReps}';
-    } else if (suggestion.suggestedKg != null) {
-      targetLabel = '${fmtW(suggestion.suggestedKg!)} kg';
-    } else {
-      targetLabel = '';
-    }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-      decoration: BoxDecoration(
-        color: bgTint.withValues(alpha: 0.55),
-        borderRadius: BorderRadius.circular(9),
-        border: Border.all(color: accent.withValues(alpha: 0.38)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.22),
-              borderRadius: BorderRadius.circular(5),
-            ),
-            child: Text(
-              tagLabel,
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w900,
-                color: accent,
-                letterSpacing: 0.4,
-              ),
-            ),
-          ),
-          if (targetLabel.isNotEmpty) ...[
-            const SizedBox(width: 6),
-            Padding(
-              padding: const EdgeInsets.only(right: 2),
-              child: Text(
-                targetLabel,
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: Colors.white,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-          ],
-        ],
+    final text = suggestionText(suggestion);
+    if (text == null) return const SizedBox.shrink();
+    final c = context.colors;
+    return Text(
+      text,
+      style: context.type.body.copyWith(
+        color: c.accent,
+        fontWeight: FontWeight.w600,
       ),
     );
   }

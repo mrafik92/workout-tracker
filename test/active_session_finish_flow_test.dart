@@ -16,6 +16,8 @@ import 'package:workout_tracker/screens/log/active_session_screen.dart';
 import 'package:workout_tracker/screens/log/widgets/history_chip_row.dart';
 import 'package:workout_tracker/screens/log/widgets/check_circle_button.dart';
 import 'package:workout_tracker/screens/log/widgets/circuit_card.dart';
+import 'package:workout_tracker/screens/log/widgets/set_row.dart';
+import 'package:workout_tracker/widgets/ui/ui.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -96,12 +98,7 @@ void main() {
         },
       );
 
-      await tester.tap(
-        find.descendant(
-          of: find.byType(CheckCircleButton),
-          matching: find.byIcon(Icons.check),
-        ),
-      );
+      await tester.tap(find.byType(CheckCircleButton));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 450));
       await tester.pump(const Duration(milliseconds: 200));
@@ -614,14 +611,14 @@ void main() {
       expect(
         find.descendant(
           of: _circuitExerciseSection('Barbell Row'),
-          matching: find.byIcon(Icons.edit),
+          matching: find.byKey(const ValueKey('round-edit-0')),
         ),
         findsOneWidget,
       );
       expect(
         find.descendant(
           of: _circuitExerciseSection('Hollow Hold'),
-          matching: find.byIcon(Icons.edit),
+          matching: find.byKey(const ValueKey('round-edit-0')),
         ),
         findsOneWidget,
       );
@@ -684,7 +681,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('90 kg'), findsOneWidget);
       expect(
-        _readOnlyValueInSection('Barbell Row', 'REPS', '6'),
+        _readOnlyValueInSection('Barbell Row', '6', 'reps'),
         findsOneWidget,
       );
 
@@ -696,7 +693,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        _readOnlyValueInSection('Hollow Hold', 'DURATION', '0:45'),
+        _readOnlyValueInSection('Hollow Hold', '0:45', null),
         findsOneWidget,
       );
       expect(find.text('NEW PR!'), findsNothing);
@@ -851,17 +848,17 @@ void main() {
 
       // Card still shows Exercise A without swapping
       expect(find.text('Tricep Pushdowns'), findsOneWidget);
-      expect(find.text('Last'), findsOneWidget);
+      expect(find.textContaining('Last'), findsOneWidget);
 
-      // Tap "Last" directly — NO swap required!
-      await tester.tap(find.text('Last'));
+      // Tap the "Last" line directly — NO swap required!
+      await tester.tap(find.textContaining('Last'));
       await tester.pumpAndSettle();
 
       // Both variations appear, with Rope Tricep Pushdowns (most recent) first + LAST badge
       final historyRow = find.byType(HistoryChipRow);
       expect(find.text('Rope Tricep Pushdowns · 25 Nov'), findsOneWidget);
       expect(find.text('Tricep Pushdowns · 18 Nov'), findsOneWidget);
-      expect(find.text('LAST'), findsOneWidget);
+      expect(find.text('Last done: Rope Tricep Pushdowns'), findsOneWidget);
       expect(
         find.descendant(of: historyRow, matching: find.text('27.5 kg')),
         findsOneWidget,
@@ -882,7 +879,7 @@ void main() {
         find.descendant(of: historyRow, matching: find.text('27.5 kg')),
         findsNothing,
       );
-      expect(find.text('LAST'), findsOneWidget);
+      expect(find.text('Last done: Rope Tricep Pushdowns'), findsOneWidget);
     },
   );
 
@@ -955,7 +952,7 @@ void main() {
       );
 
       // Before swap: Target 2 RIR is visible on Exercise A
-      expect(find.text('Target 2 RIR'), findsOneWidget);
+      expect(find.textContaining('target RIR 2'), findsOneWidget);
 
       // Swap Exercise A -> Variation B
       await tester.tap(find.byIcon(Icons.more_horiz).first);
@@ -967,11 +964,10 @@ void main() {
 
       // Target 2 RIR remains visible on Variation B!
       expect(find.text('V-Bar Tricep Pushdowns'), findsOneWidget);
-      expect(find.text('Target 2 RIR'), findsOneWidget);
+      expect(find.textContaining('target RIR 2'), findsOneWidget);
 
       // Recommended weight suggestion badge & pre-filled sets (30 kg x 11 reps) appear!
-      expect(find.text('↑ REPS'), findsOneWidget);
-      expect(find.text('30 kg × 11'), findsOneWidget);
+      expect(find.text('Suggested: 30 kg × 11 · add reps'), findsOneWidget);
       expect(await _savedSetsForAsync(variantB.id), [
         {'w': 30.0, 'r': 11, 'd': 0},
         {'w': 30.0, 'r': 11, 'd': 0},
@@ -1014,7 +1010,7 @@ Future<_Harness> _pumpActiveSession(
 }
 
 Future<void> _openReview(WidgetTester tester) async {
-  await tester.tap(find.widgetWithText(TextButton, 'Finish'));
+  await tester.tap(find.widgetWithText(TextAction, 'Finish'));
   await tester.pumpAndSettle();
 }
 
@@ -1087,30 +1083,30 @@ Finder _circuitExerciseSection(String exerciseName) => find.ancestor(
   matching: find.byType(CircuitExerciseSection),
 );
 
+/// The current exercise of a circuit is the one with the editable row.
 Finder _sectionHasNowBadge(String exerciseName) => find.descendant(
   of: _circuitExerciseSection(exerciseName),
-  matching: find.text('▶ NOW'),
+  matching: find.byType(SetRow),
 );
 
 Finder _roundLabelInSection(String exerciseName, int roundNumber) =>
     find.descendant(
-      of: _circuitExerciseSection(exerciseName),
-      matching: find.text('Round $roundNumber'),
+      of: find.descendant(
+        of: _circuitExerciseSection(exerciseName),
+        matching: find.byKey(ValueKey('round-row-${roundNumber - 1}')),
+      ),
+      matching: find.text('$roundNumber'),
     );
 
 Finder _readOnlyValueInSection(
   String exerciseName,
-  String label,
   String value,
+  String? unit,
 ) => find.descendant(
   of: _circuitExerciseSection(exerciseName),
-  matching: find.ancestor(
-    of: find.text(value),
-    matching: find.byWidgetPredicate(
-      (widget) =>
-          widget is Column &&
-          widget.children.any((child) => child is Text && child.data == label),
-    ),
+  matching: find.byWidgetPredicate(
+    (widget) =>
+        widget is ValueField && widget.value == value && widget.unit == unit,
   ),
 );
 

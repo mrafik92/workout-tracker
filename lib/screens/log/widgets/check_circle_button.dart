@@ -1,75 +1,40 @@
-import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../../theme/app_theme.dart';
+import '../../../widgets/ui/ui.dart';
+
+/// The "mark this set done" control at the end of the current set row: a 44
+/// [DoneToggle]. A tap turns it green with a haptic, then calls [onDone]
+/// once the fill has landed (same ~0.57 s beat as before), so the row reads
+/// as done before the cursor moves on. Further taps are ignored.
 class CheckCircleButton extends StatefulWidget {
   final VoidCallback onDone;
-  const CheckCircleButton({super.key, required this.onDone});
+  final String? semanticLabel;
+  const CheckCircleButton({super.key, required this.onDone, this.semanticLabel});
 
   @override
   State<CheckCircleButton> createState() => _CheckCircleButtonState();
 }
 
-class _CheckCircleButtonState extends State<CheckCircleButton> with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl;
+class _CheckCircleButtonState extends State<CheckCircleButton> {
   bool _triggered = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(duration: const Duration(milliseconds: 420), vsync: this);
-  }
-
-  @override
-  void dispose() { _ctrl.dispose(); super.dispose(); }
 
   void _tap() {
     if (_triggered) return;
-    _triggered = true;
+    setState(() => _triggered = true);
     HapticFeedback.mediumImpact();
-    _ctrl.forward().then((_) {
-      Future.delayed(const Duration(milliseconds: 150), () {
-        if (mounted) widget.onDone();
-      });
+    Future.delayed(const Duration(milliseconds: 570), () {
+      if (mounted) widget.onDone();
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    return Column(mainAxisSize: MainAxisSize.min, children: [
-      GestureDetector(
-        onTap: _tap,
-        child: AnimatedBuilder(
-          animation: _ctrl,
-          builder: (context, _) {
-            final v = _ctrl.value;
-            final fill = Curves.easeOutCubic.transform(v);
-            final scale = 1.0 + 0.12 * sin(v * pi);
-            return Transform.scale(
-              scale: scale,
-              child: Container(
-                width: 68, height: 68,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Color.lerp(Colors.transparent, context.colors.success, fill),
-                  border: Border.all(color: Color.lerp(Colors.white30, context.colors.success, fill)!, width: 2.5),
-                  boxShadow: v > 0.05 ? [BoxShadow(color: context.colors.success.withValues(alpha: fill * 0.4), blurRadius: 14, spreadRadius: 2)] : null,
-                ),
-                child: Icon(Icons.check, color: Color.lerp(Colors.white30, Colors.white, fill), size: 28),
-              ),
-            );
-          },
-        ),
-      ),
-      const SizedBox(height: 6),
-      AnimatedBuilder(
-        animation: _ctrl,
-        builder: (context, _) => Opacity(
-          opacity: (1.0 - _ctrl.value).clamp(0.0, 1.0),
-          child: Text('Done Set', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.white38)),
-        ),
-      ),
-    ]);
+    return DoneToggle(
+      value: _triggered,
+      size: 44,
+      semanticLabel: widget.semanticLabel ?? 'Mark set done',
+      onChanged: (_) => _tap(),
+    );
   }
 }

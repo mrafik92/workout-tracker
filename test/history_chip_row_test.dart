@@ -73,16 +73,16 @@ void main() {
       ),
     ]));
 
-    // Most recent variation is shown first with LAST highlight badge
-    expect(find.text('LAST'), findsOneWidget);
+    // Most recent variation is shown first and named as the one done last
+    expect(find.text('Last done: Rope Tricep Pushdowns'), findsOneWidget);
     expect(find.text('Rope Tricep Pushdowns · 25 Nov'), findsOneWidget);
     expect(find.text('27.5 kg'), findsOneWidget);
     expect(find.text('× 12 reps'), findsOneWidget);
 
-    // Switching to bodyweight tab keeps LAST badge on tab 0 and formats reps without weight
+    // Switching to the bodyweight tab keeps the "last done" line and formats reps without weight
     await tester.tap(find.text('Bench Dips · 18 Nov'));
     await tester.pump();
-    expect(find.text('LAST'), findsOneWidget);
+    expect(find.text('Last done: Rope Tricep Pushdowns'), findsOneWidget);
     expect(find.text('15 reps'), findsOneWidget);
     expect(find.text('0 kg'), findsNothing);
   });
