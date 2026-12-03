@@ -2,10 +2,11 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../models/weekly_pr_entry.dart';
 import '../../../providers/home_providers.dart';
-import '../../../widgets/liquid_glass_container.dart';
+import '../../../widgets/ui/ui.dart';
 
-import '../../../theme/app_theme.dart';
+/// Today's "PRs this week" card. Hidden when there are none.
 class WeeklyPRCard extends ConsumerWidget {
   const WeeklyPRCard({super.key});
 
@@ -17,101 +18,69 @@ class WeeklyPRCard extends ConsumerWidget {
       error: (_, _) => const SizedBox.shrink(),
       data: (prs) {
         if (prs.isEmpty) return const SizedBox.shrink();
-        final isDark = Theme.of(context).brightness == Brightness.dark;
-        return LiquidGlassContainer(
-          borderRadius: 18,
-          blurSigma: 10,
-          tintColor: isDark
-              ? Colors.white.withValues(alpha: 0.07)
-              : Colors.white.withValues(alpha: 0.80),
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Badge
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
-                decoration: BoxDecoration(
-                  color: context.colors.gold.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                      color: context.colors.outline(context.colors.gold.withValues(alpha: 0.30))),
-                ),
-                child: Text(
-                  '🏆 ${prs.length} PR${prs.length == 1 ? '' : 's'} this week',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: context.colors.gold,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              // PR rows
-              ...prs.asMap().entries.map((entry) {
-                final i = entry.key;
-                final pr = entry.value;
-                return Column(
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 6,
-                          height: 6,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: context.colors.gold,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            pr.exerciseName,
-                            style: const TextStyle(
-                                fontSize: 12.5, fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                        Text(
-                          '${pr.weightKg.truncateToDouble() == pr.weightKg ? pr.weightKg.toInt() : pr.weightKg} kg × ${pr.reps}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.white.withValues(alpha: 0.45),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 7, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: context.colors.gold
-                                .withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            'PR',
-                            style: TextStyle(
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w700,
-                              color: context.colors.gold,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (i < prs.length - 1)
-                      Container(
-                        height: 1,
-                        margin: const EdgeInsets.symmetric(vertical: 7),
-                        color: Colors.white.withValues(alpha: 0.05),
-                      ),
-                  ],
-                );
-              }),
-            ],
-          ),
-        );
+        return AppCard(child: WeeklyPRList(prs: prs));
       },
     );
   }
 }
+
+/// The card's content: a gold count badge and plain name / set rows. Shows
+/// [collapsedCount] rows, then "Show all N" expands the list in place.
+class WeeklyPRList extends StatefulWidget {
+  const WeeklyPRList({super.key, required this.prs, this.collapsedCount = 3});
+
+  final List<WeeklyPREntry> prs;
+  final int collapsedCount;
+
+  @override
+  State<WeeklyPRList> createState() => _WeeklyPRListState();
+}
+
+class _WeeklyPRListState extends State<WeeklyPRList> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.type;
+    final prs = widget.prs;
+    final canCollapse = prs.length > widget.collapsedCount;
+    final shown = _expanded || !canCollapse
+        ? prs
+        : prs.take(widget.collapsedCount).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: AppSpace.sm,
+      children: [
+        CardHeader(
+          label: 'PRs this week',
+          trailing: StatusBadge.pr(label: '${prs.length}'),
+        ),
+        for (final pr in shown)
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  pr.exerciseName,
+                  style: t.body,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: AppSpace.md),
+              Text('${_kg(pr.weightKg)} kg × ${pr.reps}', style: t.meta),
+            ],
+          ),
+        if (canCollapse)
+          TextAction(
+            label: _expanded ? 'Show less' : 'Show all ${prs.length}',
+            dense: true,
+            onPressed: () => setState(() => _expanded = !_expanded),
+          ),
+      ],
+    );
+  }
+}
+
+String _kg(double v) =>
+    v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);

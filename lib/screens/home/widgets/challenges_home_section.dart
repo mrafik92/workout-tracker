@@ -1,245 +1,78 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../models/exercise_tracking_mode.dart';
 import '../../../providers/challenges_providers.dart';
 import '../../../widgets/glass_route.dart';
+import '../../../widgets/ui/ui.dart';
 import '../../challenges/challenge_attempt_sheet.dart';
 import '../../challenges/challenge_detail_screen.dart';
 import '../../challenges/create_challenge_flow.dart';
 
-import '../../../theme/app_theme.dart';
-class ChallengesHomeSection extends ConsumerStatefulWidget {
+/// Today's "Challenges" card: active personal challenges as rows (tap one
+/// for its detail, "Attempt" to log a try), "New" in the header, and the
+/// completed ones behind a link. Empty: an inline prompt to start one.
+class ChallengesHomeSection extends ConsumerWidget {
   const ChallengesHomeSection({super.key});
 
   @override
-  ConsumerState<ChallengesHomeSection> createState() =>
-      _ChallengesHomeSectionState();
-}
-
-class _ChallengesHomeSectionState extends ConsumerState<ChallengesHomeSection> {
-  final _scrollCtrl = ScrollController();
-  int _pageIndex = 0;
-
-  List<Color> get _cardColors => context.colors.cardHues;
-
-  @override
-  void dispose() {
-    _scrollCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final activeAsync = ref.watch(activeChallengesProvider);
-    final completedAsync = ref.watch(completedChallengesProvider);
-
-    final active = activeAsync.valueOrNull ?? const <ChallengeViewData>[];
+  Widget build(BuildContext context, WidgetRef ref) {
+    final active =
+        ref.watch(activeChallengesProvider).valueOrNull ??
+        const <ChallengeViewData>[];
     final completed =
-        completedAsync.valueOrNull ?? const <ChallengeViewData>[];
+        ref.watch(completedChallengesProvider).valueOrNull ??
+        const <ChallengeViewData>[];
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // ── Prominent Section Header with Bottom Divider ─────────────────────
-        Container(
-          padding: const EdgeInsets.only(bottom: 8),
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(
-                color: Colors.transparent,
-              ),
+    void create() => showCreateChallengeFlow(context, ref);
+
+    if (active.isEmpty) {
+      return AppCard(
+        onTap: create,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: AppSpace.sm,
+          children: [
+            CardHeader(
+              label: 'Challenges',
+              trailing: completed.isEmpty
+                  ? null
+                  : TextAction(
+                      label: '${completed.length} completed',
+                      onPressed: () => _showCompletedSheet(context, completed),
+                    ),
             ),
-          ),
-          child: Row(
-            children: [
-              const Text(
-                'CHALLENGES',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.9,
-                  color: Colors.white54,
-                ),
-              ),
-              const Spacer(),
-              if (completed.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(right: 10),
-                  child: GestureDetector(
-                    onTap: () => _showCompletedSheet(context, completed),
-                    child: Text(
-                      'Done (${completed.length})',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white.withValues(alpha: 0.55),
-                      ),
-                    ),
-                  ),
-                ),
-              GestureDetector(
-                onTap: () => showCreateChallengeFlow(context, ref),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(99),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.30),
-                    ),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.add_rounded, size: 14, color: Colors.white),
-                      SizedBox(width: 3),
-                      Text(
-                        'New',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
+            EmptyState.inline(
+              icon: Icons.flag_outlined,
+              title: 'Start a personal challenge',
+              message: 'Like 20 pull-ups or a 2:00 hang',
+              action: TextAction(label: 'New', onPressed: create),
+            ),
+          ],
         ),
-        const SizedBox(height: 12),
+      );
+    }
 
-        if (active.isEmpty)
-          GestureDetector(
-            onTap: () => showCreateChallengeFlow(context, ref),
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              decoration: BoxDecoration(
-                color: context.colors.pillOutlines
-                    ? Colors.white.withValues(alpha: 0.05)
-                    : Theme.of(context).colorScheme.surface,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: context.colors
-                      .outline(Colors.white.withValues(alpha: 0.11)),
-                ),
-              ),
-              child: Row(
-                children: [
-                  const Text('🏁', style: TextStyle(fontSize: 20)),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Start a Personal Challenge',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        Text(
-                          'Track ad-hoc goals like Dead Hang 2:00 or 20 Pull-ups',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.white.withValues(alpha: 0.55),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Icon(Icons.chevron_right_rounded,
-                      size: 20, color: Colors.white.withValues(alpha: 0.45)),
-                ],
-              ),
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          CardHeader(
+            label: 'Challenges',
+            trailing: TextAction(
+              label: 'New',
+              icon: Icons.add_rounded,
+              onPressed: create,
             ),
-          )
-        else if (active.length <= 2)
-          Row(
-            children: [
-              for (int i = 0; i < active.length; i++) ...[
-                if (i > 0) const SizedBox(width: 10),
-                Expanded(
-                  child: _NeonRingChallengeCard(
-                    data: active[i],
-                    accentColor: _cardColors[i % _cardColors.length],
-                  ),
-                ),
-              ],
-            ],
-          )
-        else
-          // Option B: Peek Horizontal Scroll (~44% card width) + Indicator Dots
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final cardWidth = (constraints.maxWidth - 16) * 0.44;
-              final dotCount = (active.length - 1).clamp(2, 6);
-              return Column(
-                children: [
-                  NotificationListener<ScrollNotification>(
-                    onNotification: (n) {
-                      if (n is ScrollUpdateNotification &&
-                          _scrollCtrl.hasClients &&
-                          _scrollCtrl.position.maxScrollExtent > 0) {
-                        final ratio = (_scrollCtrl.offset /
-                                _scrollCtrl.position.maxScrollExtent)
-                            .clamp(0.0, 1.0);
-                        final nextIdx =
-                            (ratio * (dotCount - 1)).round();
-                        if (nextIdx != _pageIndex) {
-                          setState(() => _pageIndex = nextIdx);
-                        }
-                      }
-                      return false;
-                    },
-                    child: SingleChildScrollView(
-                      controller: _scrollCtrl,
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          for (int i = 0; i < active.length; i++) ...[
-                            if (i > 0) const SizedBox(width: 10),
-                            SizedBox(
-                              width: cardWidth,
-                              child: _NeonRingChallengeCard(
-                                data: active[i],
-                                accentColor:
-                                    _cardColors[i % _cardColors.length],
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      for (int d = 0; d < dotCount; d++)
-                        AnimatedContainer(
-                          duration: const Duration(milliseconds: 200),
-                          margin: const EdgeInsets.symmetric(horizontal: 3),
-                          width: d == _pageIndex ? 18 : 6,
-                          height: 6,
-                          decoration: BoxDecoration(
-                            color: d == _pageIndex
-                                ? context.colors.accent
-                                : Colors.white.withValues(alpha: 0.22),
-                            borderRadius: BorderRadius.circular(99),
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              );
-            },
           ),
-      ],
+          const SizedBox(height: AppSpace.xs),
+          for (final c in active) ChallengeRow(data: c),
+          if (completed.isNotEmpty)
+            TextAction(
+              label: 'Show ${completed.length} completed',
+              dense: true,
+              onPressed: () => _showCompletedSheet(context, completed),
+            ),
+        ],
+      ),
     );
   }
 
@@ -247,52 +80,27 @@ class _ChallengesHomeSectionState extends ConsumerState<ChallengesHomeSection> {
     BuildContext context,
     List<ChallengeViewData> completed,
   ) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: context.colors.sheet,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+    showAppSheet<void>(
+      context,
+      builder: (ctx) => AppSheet(
+        title: 'Completed challenges',
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Center(
-              child: Container(
-                width: 38,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Colors.white24,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
-            const Text(
-              '🏅 Completed Challenges',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 10),
             for (final c in completed)
-              ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 6),
-                leading: const Text('🏅', style: TextStyle(fontSize: 22)),
-                title: Text(c.exercise.name,
-                    style: const TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: Text('Goal hit: ${c.targetLabel} · Best: ${c.bestLabel}',
-                    style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.white.withValues(alpha: 0.6))),
-                trailing: const Icon(Icons.chevron_right_rounded, size: 18),
+              ListRow(
+                icon: Icons.emoji_events_outlined,
+                title: c.exercise.name,
+                subtitle: 'Goal ${c.targetLabel} · best ${c.bestLabel}',
                 onTap: () {
                   Navigator.pop(ctx);
                   Navigator.of(context).push(
-                    glassRoute(ChallengeDetailScreen(
-                      challengeId: c.challenge.id,
-                      accentColor: context.colors.success,
-                    )),
+                    glassRoute(
+                      ChallengeDetailScreen(
+                        challengeId: c.challenge.id,
+                        accentColor: context.colors.success,
+                      ),
+                    ),
                   );
                 },
               ),
@@ -303,163 +111,46 @@ class _ChallengesHomeSectionState extends ConsumerState<ChallengesHomeSection> {
   }
 }
 
-class _NeonRingChallengeCard extends ConsumerWidget {
-  final ChallengeViewData data;
-  final Color accentColor;
+/// One active challenge: a small progress ring, name, progress line, and an
+/// "Attempt" action. Tapping the row opens the challenge.
+class ChallengeRow extends ConsumerWidget {
+  const ChallengeRow({super.key, required this.data});
 
-  const _NeonRingChallengeCard({
-    required this.data,
-    required this.accentColor,
-  });
+  final ChallengeViewData data;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isTimed = data.mode == ExerciseTrackingMode.timed;
-    final flat = !context.colors.pillOutlines;
+    final c = context.colors;
+    final subtitle = [
+      data.compactProgressLabel,
+      '${data.progressPct}%',
+      if (data.conqueredCount > 0) 'conquered ${data.conqueredCount}×',
+    ].join(' · ');
 
-    return GestureDetector(
-      onTap: () => Navigator.of(context).push(
-        glassRoute(ChallengeDetailScreen(
-          challengeId: data.challenge.id,
-          accentColor: accentColor,
-        )),
+    return ListRow(
+      leading: SizedBox.square(
+        dimension: 36,
+        child: CircularProgressIndicator(
+          value: data.progressFraction.clamp(0.0, 1.0),
+          strokeWidth: 4,
+          backgroundColor: c.surfaceHigh,
+          valueColor: AlwaysStoppedAnimation<Color>(c.accent),
+          strokeCap: StrokeCap.round,
+        ),
       ),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-        decoration: BoxDecoration(
-          color: flat ? context.colors.tintedSurface(accentColor) : null,
-          gradient: flat
-              ? null
-              : LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    accentColor.withValues(alpha: 0.22),
-                    accentColor.withValues(alpha: 0.06),
-                  ],
-                ),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: context.colors.outline(accentColor.withValues(alpha: 0.44)),
+      title: data.exercise.name,
+      subtitle: subtitle,
+      onTap: () => Navigator.of(context).push(
+        glassRoute(
+          ChallengeDetailScreen(
+            challengeId: data.challenge.id,
+            accentColor: c.accent,
           ),
-          boxShadow: [
-            BoxShadow(
-              color: accentColor.withValues(alpha: flat ? 0 : 0.12),
-              blurRadius: 16,
-              offset: const Offset(0, 6),
-            ),
-          ],
         ),
-        child: Stack(
-          children: [
-            if (data.conqueredCount > 0)
-              Positioned(
-                top: 0,
-                right: 0,
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: context.colors.gold.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(99),
-                    border: Border.all(
-                      color: context.colors.outline(context.colors.gold.withValues(alpha: 0.45)),
-                    ),
-                  ),
-                  child: Text(
-                    data.conqueredCount == 1
-                        ? '🏅'
-                        : '🏅×${data.conqueredCount}',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      color: context.colors.gold,
-                    ),
-                  ),
-                ),
-              ),
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const SizedBox(height: 2),
-                SizedBox(
-                  width: 56,
-                  height: 56,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      SizedBox(
-                        width: 52,
-                        height: 52,
-                        child: CircularProgressIndicator(
-                          value: data.progressFraction,
-                          strokeWidth: 4.5,
-                          backgroundColor: Colors.white.withValues(alpha: 0.10),
-                          valueColor:
-                              AlwaysStoppedAnimation<Color>(accentColor),
-                          strokeCap: StrokeCap.round,
-                        ),
-                      ),
-                      Text(
-                        '${data.progressPct}%',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w900,
-                          color: accentColor,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  data.exercise.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  data.compactProgressLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.white.withValues(alpha: 0.72),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                GestureDetector(
-                  onTap: () => showChallengeAttemptSheet(context, ref, data),
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(vertical: 7),
-                    decoration: BoxDecoration(
-                      color: accentColor,
-                      borderRadius: BorderRadius.circular(11),
-                    ),
-                    child: Text(
-                      isTimed ? '⏱ Attempt' : '+ Attempt',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w900,
-                        color: context.colors.onSolid,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
+      ),
+      trailing: TextAction(
+        label: 'Attempt',
+        onPressed: () => showChallengeAttemptSheet(context, ref, data),
       ),
     );
   }

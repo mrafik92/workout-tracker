@@ -4,12 +4,15 @@ import '../../../database/app_database.dart';
 import '../../../providers/daily_tasks_providers.dart';
 import '../../../providers/database_provider.dart';
 import '../../../services/notification_service.dart';
+import '../../../utils/task_icons.dart';
 import '../../../widgets/celebration_overlay.dart';
 import '../../../widgets/glass_route.dart';
-import '../../../widgets/liquid_glass_container.dart';
+import '../../../widgets/ui/ui.dart';
 import '../../tasks/daily_tasks_screen.dart';
 
-import '../../../theme/app_theme.dart';
+/// Today's "Supplements" card: today's enabled daily tasks as rows with a
+/// [DoneToggle]. Tap a row (or its toggle) to mark it taken; tap its icon
+/// (a tooltip says "Consistency") for the consistency sheet.
 class SupplementsHomeCard extends ConsumerWidget {
   final List<DailyTask> tasks;
   const SupplementsHomeCard({super.key, required this.tasks});
@@ -20,157 +23,60 @@ class SupplementsHomeCard extends ConsumerWidget {
     final takenCount = tasks.where((t) => completions.contains(t.id)).length;
     final total = tasks.length;
     final allDone = total > 0 && takenCount == total;
-    final progress = total == 0 ? 0.0 : takenCount / total;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // ── Prominent Section Header ─────────────────────────────────────────
-        Container(
-          padding: const EdgeInsets.only(bottom: 8),
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(
-                color: Colors.transparent,
-              ),
+    Future<void> takeAll() async {
+      final dao = ref.read(databaseProvider).dailyTasksDao;
+      for (final t in tasks) {
+        if (!completions.contains(t.id)) {
+          await dao.setCompletion(t.id, true);
+        }
+      }
+      if (context.mounted) showTaskDoneFlash(context);
+    }
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          CardHeader(
+            label: 'Supplements',
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('$takenCount / $total', style: context.type.meta),
+                const SizedBox(width: AppSpace.md),
+                TextAction(
+                  label: 'Manage',
+                  onPressed: () => Navigator.of(
+                    context,
+                  ).push(glassRoute(const DailyTasksScreen())),
+                ),
+              ],
             ),
           ),
-          child: Row(
-            children: [
-              const Text(
-                'SUPPLEMENTS',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.9,
-                  color: Colors.white54,
-                ),
-              ),
-              const Spacer(),
-              GestureDetector(
-                onTap: () => Navigator.of(context).push(
-                  glassRoute(const DailyTasksScreen()),
-                ),
-                child: Text(
-                  'Manage',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: context.colors.accent,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // ── Stack Card ───────────────────────────────────────────────────────
-        LiquidGlassContainer(
-          borderRadius: 20,
-          blurSigma: 10,
-          tintColor: isDark
-              ? Colors.white.withValues(alpha: 0.06)
-              : Colors.white.withValues(alpha: 0.80),
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+          const SizedBox(height: AppSpace.xs),
+          // Up to four rows show; the list scrolls beyond that.
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 4 * 56.0),
+            child: SingleChildScrollView(
+              physics: tasks.length > 4
+                  ? const BouncingScrollPhysics()
+                  : const NeverScrollableScrollPhysics(),
+              child: Column(
                 children: [
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: context.colors.success.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(99),
-                      border: Border.all(
-                        color: context.colors.outline(context.colors.success.withValues(alpha: 0.35)),
-                      ),
-                    ),
-                    child: Text(
-                      '$takenCount / $total taken',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        color: context.colors.success,
-                      ),
-                    ),
-                  ),
-                  const Spacer(),
-                  if (!allDone)
-                    GestureDetector(
-                      onTap: () async {
-                        final dao = ref.read(databaseProvider).dailyTasksDao;
-                        for (final t in tasks) {
-                          if (!completions.contains(t.id)) {
-                            await dao.setCompletion(t.id, true);
-                          }
-                        }
-                        if (context.mounted) showTaskDoneFlash(context);
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color:
-                              context.colors.accent.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(99),
-                          border: Border.all(
-                            color:
-                                context.colors.outline(context.colors.accent.withValues(alpha: 0.35)),
-                          ),
-                        ),
-                        child: Text(
-                          '✓ Take All',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            color: context.colors.accent,
-                          ),
-                        ),
-                      ),
+                  for (final task in tasks)
+                    _SupplementRow(
+                      task: task,
+                      isDone: completions.contains(task.id),
                     ),
                 ],
               ),
-              const SizedBox(height: 9),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(99),
-                child: LinearProgressIndicator(
-                  value: progress,
-                  minHeight: 5,
-                  backgroundColor: Colors.white.withValues(alpha: 0.08),
-                  valueColor:
-                      AlwaysStoppedAnimation<Color>(context.colors.success),
-                ),
-              ),
-              const SizedBox(height: 10),
-
-              // Max 4 visible rows; scrollable beyond 4
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 244),
-                child: SingleChildScrollView(
-                  physics: tasks.length > 4
-                      ? const BouncingScrollPhysics()
-                      : const NeverScrollableScrollPhysics(),
-                  child: Column(
-                    children: [
-                      for (int i = 0; i < tasks.length; i++) ...[
-                        if (i > 0) const SizedBox(height: 7),
-                        _SupplementRow(
-                          task: tasks[i],
-                          isDone: completions.contains(tasks[i].id),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
-      ],
+          if (!allDone)
+            TextAction(label: 'Take all', dense: true, onPressed: takeAll),
+        ],
+      ),
     );
   }
 }
@@ -184,12 +90,13 @@ class _SupplementRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final stats = ref.watch(taskConsistencyStatsProvider(task.id)).valueOrNull;
-    final subtitleParts = <String>[];
-    if (task.dose != null && task.dose!.trim().isNotEmpty) {
-      subtitleParts.add(task.dose!.trim());
-    }
+    final subtitleParts = <String>[
+      if (task.dose != null && task.dose!.trim().isNotEmpty) task.dose!.trim(),
+      if (task.timing != null && task.timing!.trim().isNotEmpty)
+        task.timing!.trim(),
+    ];
     if (stats != null) {
-      subtitleParts.add('${stats.last7Count}/7 this week');
+      subtitleParts.add('${stats.last7Count} / 7 this week');
     } else if (task.reminderHour != null && task.reminderMinute != null) {
       subtitleParts.add(
         NotificationService.formatReminderSchedule(
@@ -200,134 +107,39 @@ class _SupplementRow extends ConsumerWidget {
       );
     }
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () async {
-        final dao = ref.read(databaseProvider).dailyTasksDao;
-        final next = !isDone;
-        await dao.setCompletion(task.id, next);
-        if (next && context.mounted) {
-          showTaskDoneFlash(context);
-        }
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: BoxDecoration(
-          color: isDone
-              ? context.colors.success.withValues(alpha: 0.08)
-              : Colors.white.withValues(alpha: 0.04),
-          borderRadius: BorderRadius.circular(13),
-          border: Border.all(
-            color: isDone
-                ? context.colors
-                    .outline(context.colors.success.withValues(alpha: 0.28))
-                : Colors.white.withValues(alpha: 0.07),
-          ),
+    Future<void> toggle(bool next) async {
+      await ref
+          .read(databaseProvider)
+          .dailyTasksDao
+          .setCompletion(task.id, next);
+      if (next && context.mounted) showTaskDoneFlash(context);
+    }
+
+    return ListRow(
+      leading: Tooltip(
+        message: 'Consistency',
+        child: InkWell(
+          onTap: () => showSupplementConsistencySheet(context, task),
+          borderRadius: BorderRadius.circular(AppRadius.tile),
+          child: IconTile(icon: resolveTaskIcon(task.iconName).icon),
         ),
-        child: Row(
-          children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              width: 22,
-              height: 22,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: isDone ? context.colors.success : Colors.transparent,
-                border: Border.all(
-                  color: isDone
-                      ? context.colors.success
-                      : Colors.white.withValues(alpha: 0.30),
-                  width: 2,
-                ),
-              ),
-              child: isDone
-                  ? Icon(Icons.check, size: 14, color: context.colors.onSolid)
-                  : null,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    task.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                      color: isDone
-                          ? Colors.white.withValues(alpha: 0.45)
-                          : Colors.white,
-                      decoration: isDone ? TextDecoration.lineThrough : null,
-                      decorationColor: Colors.white.withValues(alpha: 0.35),
-                    ),
-                  ),
-                  if (subtitleParts.isNotEmpty)
-                    Text(
-                      subtitleParts.join(' · '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        color: Colors.white.withValues(alpha: 0.48),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            if (task.timing != null && task.timing!.trim().isNotEmpty) ...[
-              const SizedBox(width: 6),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.07),
-                  borderRadius: BorderRadius.circular(7),
-                ),
-                child: Text(
-                  task.timing!.trim(),
-                  style: TextStyle(
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white.withValues(alpha: 0.72),
-                  ),
-                ),
-              ),
-            ],
-            const SizedBox(width: 6),
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => showSupplementConsistencySheet(context, task),
-              child: Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.06),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(
-                  Icons.bar_chart_rounded,
-                  size: 16,
-                  color: Colors.white.withValues(alpha: 0.7),
-                ),
-              ),
-            ),
-          ],
-        ),
+      ),
+      title: task.name,
+      subtitle: subtitleParts.isEmpty ? null : subtitleParts.join(' · '),
+      done: isDone,
+      onTap: () => toggle(!isDone),
+      trailing: DoneToggle(
+        value: isDone,
+        semanticLabel: task.name,
+        onChanged: toggle,
       ),
     );
   }
 }
 
 void showSupplementConsistencySheet(BuildContext context, DailyTask task) {
-  showModalBottomSheet<void>(
-    context: context,
-    backgroundColor: context.colors.sheet,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-    ),
+  showAppSheet<void>(
+    context,
     builder: (_) => _SupplementConsistencySheet(task: task),
   );
 }
@@ -340,8 +152,9 @@ class _SupplementConsistencySheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final statsAsync = ref.watch(taskConsistencyStatsProvider(task.id));
-    final stats = statsAsync.valueOrNull;
+    final t = context.type;
+    final c = context.colors;
+    final stats = ref.watch(taskConsistencyStatsProvider(task.id)).valueOrNull;
 
     final streak = stats?.streak ?? 0;
     final last7 = stats?.last7Count ?? 0;
@@ -359,277 +172,107 @@ class _SupplementConsistencySheet extends ConsumerWidget {
         task.timing!.trim(),
     ];
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+    return AppSheet(
+      title: task.name,
+      trailing: TextAction(
+        label: 'Manage',
+        onPressed: () {
+          Navigator.pop(context);
+          Navigator.of(context).push(glassRoute(const DailyTasksScreen()));
+        },
+      ),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Center(
-            child: Container(
-              width: 38,
-              height: 4,
-              decoration: BoxDecoration(
-                color: Colors.white24,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
+          if (metaParts.isNotEmpty) ...[
+            Text(metaParts.join(' · '), style: t.meta),
+            const SizedBox(height: AppSpace.lg),
+          ],
           Row(
             children: [
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '💊 ${task.name}',
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    if (metaParts.isNotEmpty)
-                      Text(
-                        metaParts.join(' · '),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.white.withValues(alpha: 0.55),
-                        ),
-                      ),
-                  ],
+                child: StatBlock(
+                  label: 'Streak',
+                  value: '$streak',
+                  unit: streak == 1 ? 'day' : 'days',
+                  small: true,
                 ),
               ),
-              TextButton(
-                onPressed: () {
-                  Navigator.pop(context);
-                  Navigator.of(context).push(
-                    glassRoute(const DailyTasksScreen()),
-                  );
-                },
-                child: const Text('Manage'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-
-          // ── 3 Stat Tiles ─────────────────────────────────────────────────
-          Row(
-            children: [
-              _StatTile(
-                label: 'STREAK',
-                value: '$streak day${streak == 1 ? '' : 's'}',
-                color: context.colors.success,
-              ),
-              const SizedBox(width: 8),
-              _StatTile(
-                label: 'LAST 7D',
-                value: '$last7 / 7',
-                color: context.colors.accent,
-              ),
-              const SizedBox(width: 8),
-              _StatTile(
-                label: '30-DAY',
-                value: '$pct30%',
-                color: context.colors.gold,
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-
-          // ── Interactive THIS WEEK Pills (tap to check missed days) ───────
-          Row(
-            children: [
-              Text(
-                'THIS WEEK',
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.9,
-                  color: Colors.white.withValues(alpha: 0.5),
+              Expanded(
+                child: StatBlock(
+                  label: 'Last 7 days',
+                  value: '$last7 / 7',
+                  small: true,
                 ),
               ),
-              const Spacer(),
-              Text(
-                'Tap any day to edit',
-                style: TextStyle(
-                  fontSize: 10.5,
-                  color: Colors.white.withValues(alpha: 0.4),
+              Expanded(
+                child: StatBlock(
+                  label: '30 days',
+                  value: '$pct30',
+                  unit: '%',
+                  small: true,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpace.xl),
           Row(
             children: [
-              for (int i = 0; i < 7; i++) ...[
-                if (i > 0) const SizedBox(width: 6),
-                Expanded(
-                  child: Builder(builder: (context) {
+              Expanded(child: Text('This week', style: t.meta)),
+              Text('Tap a day to edit', style: t.meta),
+            ],
+          ),
+          const SizedBox(height: AppSpace.sm),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              for (int i = 0; i < 7; i++)
+                Builder(
+                  builder: (context) {
                     final dayDate = monday.add(Duration(days: i));
                     final isFuture = dayDate.isAfter(today);
                     final isToday = dayDate == today;
                     final hit = thisWeek[i];
-
-                    return GestureDetector(
-                      onTap: isFuture
-                          ? null
-                          : () async {
-                              await ref
-                                  .read(databaseProvider)
-                                  .dailyTasksDao
-                                  .setCompletionForDate(
-                                    task.id,
-                                    dayDate,
-                                    !hit,
-                                  );
-                            },
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 160),
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        decoration: BoxDecoration(
-                          color: hit
-                              ? context.colors.success.withValues(alpha: 0.18)
-                              : Colors.white.withValues(alpha: 0.04),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: isToday
-                                ? context.colors.accent
-                                : hit
-                                    ? context.colors.success
-                                        .withValues(alpha: 0.45)
-                                    : Colors.white.withValues(alpha: 0.08),
-                            width: isToday ? 1.5 : 1.0,
-                          ),
+                    return Column(
+                      children: [
+                        Text(
+                          _dayLetters[i],
+                          style: isToday
+                              ? t.meta.copyWith(
+                                  color: c.text,
+                                  fontWeight: FontWeight.w700,
+                                )
+                              : isFuture
+                              ? t.meta.copyWith(color: c.textFaint)
+                              : t.meta,
                         ),
-                        child: Column(
-                          children: [
-                            Text(
-                              _dayLetters[i],
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w800,
-                                color: isFuture
-                                    ? Colors.white.withValues(alpha: 0.22)
-                                    : hit
-                                        ? context.colors.success
-                                        : Colors.white.withValues(alpha: 0.65),
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              hit ? '✓' : '·',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w900,
-                                color: isFuture
-                                    ? Colors.white.withValues(alpha: 0.15)
-                                    : hit
-                                        ? context.colors.success
-                                        : Colors.white.withValues(alpha: 0.35),
-                              ),
-                            ),
-                          ],
+                        const SizedBox(height: AppSpace.xs),
+                        DoneToggle(
+                          value: hit,
+                          semanticLabel: 'Day ${i + 1}',
+                          onChanged: isFuture
+                              ? null
+                              : (v) => ref
+                                    .read(databaseProvider)
+                                    .dailyTasksDao
+                                    .setCompletionForDate(task.id, dayDate, v),
                         ),
-                      ),
+                      ],
                     );
-                  }),
+                  },
                 ),
-              ],
             ],
           ),
-          const SizedBox(height: 16),
-
-          // ── Style B Ultra-Minimal 30-Day Adherence Bar ───────────────────
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.04),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
-            ),
-            child: Column(
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      '30-Day Adherence',
-                      style:
-                          TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                    ),
-                    Text(
-                      '$last30 / 30 days',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: context.colors.success,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(99),
-                  child: LinearProgressIndicator(
-                    value: (last30 / 30.0).clamp(0.0, 1.0),
-                    minHeight: 7,
-                    backgroundColor: Colors.white.withValues(alpha: 0.08),
-                    valueColor: AlwaysStoppedAnimation<Color>(
-                        context.colors.success),
-                  ),
-                ),
-              ],
-            ),
+          const SizedBox(height: AppSpace.xl),
+          Row(
+            children: [
+              Expanded(child: Text('30-day adherence', style: t.meta)),
+              Text('$last30 / 30 days', style: t.meta.copyWith(color: c.text)),
+            ],
           ),
+          const SizedBox(height: AppSpace.sm),
+          ProgressBar.complete(value: last30 / 30.0),
         ],
-      ),
-    );
-  }
-}
-
-class _StatTile extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color color;
-  const _StatTile({
-    required this.label,
-    required this.value,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.04),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-        ),
-        child: Column(
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 9,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.7,
-                color: Colors.white.withValues(alpha: 0.5),
-              ),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w900,
-                color: color,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

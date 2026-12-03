@@ -318,7 +318,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('FLASH WORKOUTS'), findsNothing);
+    expect(find.text('Flash workouts'), findsNothing);
     expect(find.text('Manage'), findsNothing);
     expect(find.text('+ Create'), findsNothing);
 
@@ -331,7 +331,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('FLASH WORKOUTS'), findsOneWidget);
+    expect(find.text('Flash workouts'), findsOneWidget);
     expect(find.text('Quick Abs'), findsOneWidget);
     expect(find.text('Manage'), findsNothing);
 
