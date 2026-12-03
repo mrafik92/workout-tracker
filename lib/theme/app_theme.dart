@@ -115,6 +115,35 @@ class AppColors extends ThemeExtension<AppColors> {
   /// dark sets one neutral so the accent stays the only colour.
   final Color? decorativeIcon;
 
+  // ── UI rework tokens (docs/specs/2026-12-03-ui-rework-design.md §3.1) ──
+
+  /// Screen. Flat, nothing painted on it.
+  final Color background;
+
+  /// Cards and the tab bar base.
+  final Color surface;
+
+  /// Insets inside a card: fields, values, tiles, secondary buttons, tracks.
+  final Color surfaceHigh;
+
+  /// Bottom sheets and dialogs built from the kit. Dark matches [sheet];
+  /// light is a plain neutral while the legacy light [sheet] stays navy for
+  /// the screens that still use it.
+  final Color sheetSurface;
+
+  /// Titles, values, body text.
+  final Color text;
+
+  /// Labels, metadata, subtitles, inactive tabs.
+  final Color textMuted;
+
+  /// Placeholders, disabled, axis labels. Never for information the user
+  /// must read.
+  final Color textFaint;
+
+  /// Hairlines inside lists. Prefer spacing.
+  final Color divider;
+
   const AppColors({
     required this.accent,
     required this.accentStrong,
@@ -141,6 +170,14 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.chartBarPast,
     required this.pillOutlines,
     required this.decorativeIcon,
+    required this.background,
+    required this.surface,
+    required this.surfaceHigh,
+    required this.sheetSurface,
+    required this.text,
+    required this.textMuted,
+    required this.textFaint,
+    required this.divider,
   });
 
   // Charcoal greys used by the dark theme.
@@ -149,7 +186,7 @@ class AppColors extends ThemeExtension<AppColors> {
   static const darkSurfaceHigh = Color(0xFF333339);
   static const darkText = Color(0xFFEEEEF1);
   static const darkTextMuted = Color(0xFF9D9EA5);
-
+  static const darkTextFaint = Color(0xFF6F7077);
 
   static const dark = AppColors(
     accent: Color(0xFF7FBCF0),
@@ -177,6 +214,14 @@ class AppColors extends ThemeExtension<AppColors> {
     chartBarPast: Color(0xFF7FBCF0),
     pillOutlines: false,
     decorativeIcon: Color(0xFFAEAFB6),
+    background: darkBackground,
+    surface: darkSurface,
+    surfaceHigh: darkSurfaceHigh,
+    sheetSurface: Color(0xFF222226),
+    text: darkText,
+    textMuted: darkTextMuted,
+    textFaint: darkTextFaint,
+    divider: Color(0x0FFFFFFF), // white at 6%
   );
 
   static const light = AppColors(
@@ -205,11 +250,47 @@ class AppColors extends ThemeExtension<AppColors> {
     chartBarPast: Color(0xFF818CF8),
     pillOutlines: true,
     decorativeIcon: null,
+    // Plain neutral light set (spec §6). The rest of light is legacy until
+    // the light-theme ticket.
+    background: Color(0xFFF4F4F6),
+    surface: Color(0xFFFFFFFF),
+    surfaceHigh: Color(0xFFE9E9EE),
+    sheetSurface: Color(0xFFFFFFFF),
+    text: Color(0xFF1C1C20),
+    textMuted: Color(0xFF66676E),
+    textFaint: Color(0xFF9A9BA2),
+    divider: Color(0x14000000), // black at 8%
   );
 
-  /// A quiet background wash of [color] for a tinted card or pill.
+  /// A tinted fill: [color] at about 15% over [surface]. The only way to
+  /// tint a badge, tile or row; never a border.
   Color wash(Color color, [double amount = 0.16]) =>
-      Color.alphaBlend(color.withValues(alpha: amount), sheet);
+      Color.alphaBlend(color.withValues(alpha: amount), surface);
+
+  /// Fill behind the selected tab-bar item (white at 12% in dark).
+  Color get selectedFill => text.withValues(alpha: 0.12);
+
+  /// The one soft shadow allowed in the app: under the floating tab bar.
+  Color get tabBarShadow => const Color(0x59000000);
+
+  /// The hero card's corner glow (the other allowed exception).
+  Color get heroCornerGlow => accent.withValues(alpha: 0.24);
+
+  /// Accent pushed back toward the track: earlier periods beside the
+  /// current one in a small bar chart.
+  Color get accentDim => Color.lerp(accent, surfaceHigh, 0.55)!;
+
+  /// Transparent [surface], the outer stop of the hero glow.
+  Color get surfaceClear => surface.withValues(alpha: 0);
+
+  /// Transparent [background], the start of the fade under the tab bar.
+  Color get backgroundClear => background.withValues(alpha: 0);
+
+  /// Ripple and pressed overlay on kit controls.
+  Color get pressedOverlay => text.withValues(alpha: 0.08);
+
+  /// Modal barrier behind sheets and dialogs.
+  Color get scrim => const Color(0x99000000);
 
   /// Outline colour for a tinted pill: [color] where outlines are on,
   /// invisible (but still occupying its width) where they are off.
@@ -276,6 +357,14 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? chartBarPast,
     bool? pillOutlines,
     Color? decorativeIcon,
+    Color? background,
+    Color? surface,
+    Color? surfaceHigh,
+    Color? sheetSurface,
+    Color? text,
+    Color? textMuted,
+    Color? textFaint,
+    Color? divider,
   }) =>
       AppColors(
         accent: accent ?? this.accent,
@@ -303,6 +392,14 @@ class AppColors extends ThemeExtension<AppColors> {
         chartBarPast: chartBarPast ?? this.chartBarPast,
         pillOutlines: pillOutlines ?? this.pillOutlines,
         decorativeIcon: decorativeIcon ?? this.decorativeIcon,
+        background: background ?? this.background,
+        surface: surface ?? this.surface,
+        surfaceHigh: surfaceHigh ?? this.surfaceHigh,
+        sheetSurface: sheetSurface ?? this.sheetSurface,
+        text: text ?? this.text,
+        textMuted: textMuted ?? this.textMuted,
+        textFaint: textFaint ?? this.textFaint,
+        divider: divider ?? this.divider,
       );
 
   @override
@@ -335,9 +432,210 @@ class AppColors extends ThemeExtension<AppColors> {
       chartBarPast: mix(chartBarPast, other.chartBarPast),
       pillOutlines: t < 0.5 ? pillOutlines : other.pillOutlines,
       decorativeIcon: t < 0.5 ? decorativeIcon : other.decorativeIcon,
+      background: mix(background, other.background),
+      surface: mix(surface, other.surface),
+      surfaceHigh: mix(surfaceHigh, other.surfaceHigh),
+      sheetSurface: mix(sheetSurface, other.sheetSurface),
+      text: mix(text, other.text),
+      textMuted: mix(textMuted, other.textMuted),
+      textFaint: mix(textFaint, other.textFaint),
+      divider: mix(divider, other.divider),
     );
   }
 }
+
+// ─── Type scale ───────────────────────────────────────────────────────────────
+//
+// Spec §3.2. Inter everywhere, tabular figures on every style so numbers
+// line up. No other sizes: build text from these and nothing else.
+
+@immutable
+class AppTypography extends ThemeExtension<AppTypography> {
+  /// 28 / 800, tracking -0.4. Title of a tab root ("Today").
+  final TextStyle display;
+
+  /// 20 / 700. Title of a pushed screen, hero card title.
+  final TextStyle title;
+
+  /// 17 / 700. Card title, exercise name, sheet title.
+  final TextStyle headline;
+
+  /// 15 / 500. Rows, values in fields.
+  final TextStyle body;
+
+  /// 13 / 500, muted. Card labels, metadata, subtitles.
+  final TextStyle meta;
+
+  /// 11 / 600, tracking +0.8, muted. Write it in caps (the kit's
+  /// [GroupLabel] does). Hero eyebrow and list-group labels only.
+  final TextStyle eyebrow;
+
+  /// 28 / 800. The one headline number of a card.
+  final TextStyle stat;
+
+  /// 20 / 700. Secondary numbers.
+  final TextStyle statSmall;
+
+  /// 15 / 700. Buttons.
+  final TextStyle button;
+
+  /// 13 / 600, accent. Text actions and links.
+  final TextStyle link;
+
+  /// 12 / 700. Status badge label (colour set by the badge).
+  final TextStyle badge;
+
+  /// 11 / 500, faint. Chart axis labels.
+  final TextStyle axis;
+
+  const AppTypography({
+    required this.display,
+    required this.title,
+    required this.headline,
+    required this.body,
+    required this.meta,
+    required this.eyebrow,
+    required this.stat,
+    required this.statSmall,
+    required this.button,
+    required this.link,
+    required this.badge,
+    required this.axis,
+  });
+
+  /// Builds the scale on top of [base] (the font) in the colours of [c].
+  factory AppTypography.from(AppColors c, [TextStyle base = const TextStyle()]) {
+    final b = base.copyWith(
+      fontFeatures: const [FontFeature.tabularFigures()],
+      color: c.text,
+      letterSpacing: 0,
+      decoration: TextDecoration.none,
+    );
+    return AppTypography(
+      display: b.copyWith(
+          fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: -0.4, height: 1.15),
+      title: b.copyWith(fontSize: 20, fontWeight: FontWeight.w700, height: 1.2),
+      headline: b.copyWith(fontSize: 17, fontWeight: FontWeight.w700, height: 1.25),
+      body: b.copyWith(fontSize: 15, fontWeight: FontWeight.w500, height: 1.3),
+      meta: b.copyWith(
+          fontSize: 13, fontWeight: FontWeight.w500, height: 1.3, color: c.textMuted),
+      eyebrow: b.copyWith(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.8,
+          height: 1.3,
+          color: c.textMuted),
+      stat: b.copyWith(
+          fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: -0.3, height: 1.1),
+      statSmall: b.copyWith(fontSize: 20, fontWeight: FontWeight.w700, height: 1.2),
+      button: b.copyWith(fontSize: 15, fontWeight: FontWeight.w700, height: 1.2),
+      link: b.copyWith(
+          fontSize: 13, fontWeight: FontWeight.w600, height: 1.3, color: c.accent),
+      badge: b.copyWith(fontSize: 12, fontWeight: FontWeight.w700, height: 1.25),
+      axis: b.copyWith(
+          fontSize: 11, fontWeight: FontWeight.w500, height: 1.2, color: c.textFaint),
+    );
+  }
+
+  @override
+  AppTypography copyWith({
+    TextStyle? display,
+    TextStyle? title,
+    TextStyle? headline,
+    TextStyle? body,
+    TextStyle? meta,
+    TextStyle? eyebrow,
+    TextStyle? stat,
+    TextStyle? statSmall,
+    TextStyle? button,
+    TextStyle? link,
+    TextStyle? badge,
+    TextStyle? axis,
+  }) =>
+      AppTypography(
+        display: display ?? this.display,
+        title: title ?? this.title,
+        headline: headline ?? this.headline,
+        body: body ?? this.body,
+        meta: meta ?? this.meta,
+        eyebrow: eyebrow ?? this.eyebrow,
+        stat: stat ?? this.stat,
+        statSmall: statSmall ?? this.statSmall,
+        button: button ?? this.button,
+        link: link ?? this.link,
+        badge: badge ?? this.badge,
+        axis: axis ?? this.axis,
+      );
+
+  @override
+  AppTypography lerp(AppTypography? other, double t) {
+    if (other == null) return this;
+    TextStyle mix(TextStyle a, TextStyle b) => TextStyle.lerp(a, b, t)!;
+    return AppTypography(
+      display: mix(display, other.display),
+      title: mix(title, other.title),
+      headline: mix(headline, other.headline),
+      body: mix(body, other.body),
+      meta: mix(meta, other.meta),
+      eyebrow: mix(eyebrow, other.eyebrow),
+      stat: mix(stat, other.stat),
+      statSmall: mix(statSmall, other.statSmall),
+      button: mix(button, other.button),
+      link: mix(link, other.link),
+      badge: mix(badge, other.badge),
+      axis: mix(axis, other.axis),
+    );
+  }
+}
+
+// ─── Space and shape ──────────────────────────────────────────────────────────
+//
+// Spec §3.3. Grid of 4; these are the only gaps.
+
+abstract final class AppSpace {
+  static const double xs = 4;
+  static const double sm = 8;
+  static const double md = 12;
+  static const double lg = 16;
+  static const double xl = 24;
+
+  /// Left/right margin of every screen.
+  static const double gutter = 16;
+
+  /// Inner padding of a card or sheet.
+  static const double card = 16;
+
+  /// Vertical gap between two cards.
+  static const double cardGap = 12;
+
+  /// Minimum height of a tappable row.
+  static const double rowMin = 48;
+}
+
+abstract final class AppRadius {
+  /// Cards.
+  static const double card = 20;
+
+  /// Fields, segmented tracks, snack bars.
+  static const double control = 12;
+
+  /// Primary and secondary buttons.
+  static const double button = 14;
+
+  /// Icon tiles, done toggles and choices.
+  static const double tile = 10;
+
+  /// Selected segment, small insets.
+  static const double small = 8;
+
+  /// Top corners of a bottom sheet.
+  static const double sheet = 24;
+
+  /// Full rounding: tab bar and status badges only.
+  static const double full = 999;
+}
+
+// ─── Context access ───────────────────────────────────────────────────────────
 
 extension AppColorsContext on BuildContext {
   /// The semantic colour tokens for the current theme. Falls back to the
@@ -349,6 +647,12 @@ extension AppColorsContext on BuildContext {
             ? AppColors.dark
             : AppColors.light);
   }
+
+  /// The type scale for the current theme (`context.type.headline`). Falls
+  /// back to a font-less scale in the current colours outside the app theme.
+  AppTypography get type =>
+      Theme.of(this).extension<AppTypography>() ??
+      AppTypography.from(colors);
 }
 
 // ─── Theme builder ────────────────────────────────────────────────────────────
@@ -415,11 +719,9 @@ class AppThemeData {
 
     final colorScheme = isDark ? _darkScheme() : _lightScheme(palette);
 
-    final scaffoldBg =
-        isDark ? AppColors.darkBackground : const Color(0xFFDCEDFF);
-    final appBarBg = isDark
-        ? AppColors.darkBackground.withValues(alpha: 0.8)
-        : const Color(0xCCDCEDFF);
+    final scaffoldBg = colors.background;
+    // Opaque, so content never shows under the status bar.
+    final appBarBg = colors.background;
     final titleColor =
         isDark ? AppColors.darkText : const Color(0xFF0F172A);
     // Selected tab: white in dark (the accent is kept for data), brand in light.
@@ -429,11 +731,30 @@ class AppThemeData {
     final baseText = GoogleFonts.interTextTheme(
       ThemeData(brightness: brightness).textTheme,
     );
+    final type = AppTypography.from(
+      colors,
+      TextStyle(
+        fontFamily: baseText.bodyMedium?.fontFamily,
+        fontFamilyFallback: baseText.bodyMedium?.fontFamilyFallback,
+      ),
+    );
+
+    final controlShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppRadius.control),
+    );
+    final buttonShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppRadius.button),
+    );
+    OutlineInputBorder inputBorder([BorderSide side = BorderSide.none]) =>
+        OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.control),
+          borderSide: side,
+        );
 
     return ThemeData(
       colorScheme: colorScheme,
       useMaterial3: true,
-      extensions: [colors],
+      extensions: [colors, type],
       textTheme: isDark
           ? baseText.apply(
               bodyColor: colorScheme.onSurface,
@@ -455,38 +776,152 @@ class AppThemeData {
           ),
         ),
       ),
+
+      // ── Buttons ───────────────────────────────────────────────────────────
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: colors.cta,
           foregroundColor: colors.onCta,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          disabledBackgroundColor: colors.surfaceHigh,
+          disabledForegroundColor: colors.textFaint,
+          textStyle: type.button,
+          shape: buttonShape,
+          elevation: 0,
           minimumSize: const Size.fromHeight(48),
         ),
       ),
-      bottomSheetTheme: isDark
-          ? BottomSheetThemeData(
-              backgroundColor: colors.sheet,
-              modalBackgroundColor: colors.sheet,
-              surfaceTintColor: Colors.transparent,
-            )
-          : null,
-      dialogTheme: isDark
-          ? const DialogThemeData(
-              backgroundColor: Color(0xFF2D2D32),
-              surfaceTintColor: Colors.transparent,
-            )
-          : null,
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: colors.accent,
+          disabledForegroundColor: colors.textFaint,
+          textStyle: type.button.copyWith(fontWeight: FontWeight.w600),
+          shape: controlShape,
+          minimumSize: const Size(44, 44),
+        ),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(
+          foregroundColor: colors.text,
+          disabledForegroundColor: colors.textFaint,
+        ),
+      ),
+
+      // ── Selection controls ────────────────────────────────────────────────
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((s) {
+          if (s.contains(WidgetState.disabled)) return colors.textFaint;
+          return s.contains(WidgetState.selected)
+              ? colors.onCta
+              : colors.textMuted;
+        }),
+        trackColor: WidgetStateProperty.resolveWith((s) =>
+            s.contains(WidgetState.selected) ? colors.cta : colors.surfaceHigh),
+        trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+        thumbIcon: const WidgetStatePropertyAll(null),
+      ),
+
+      // ── Fields ────────────────────────────────────────────────────────────
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: colors.surfaceHigh,
+        hintStyle: type.body.copyWith(color: colors.textFaint),
+        labelStyle: type.body.copyWith(color: colors.textMuted),
+        floatingLabelStyle: type.meta,
+        helperStyle: type.meta,
+        errorStyle: type.meta.copyWith(color: colors.danger),
+        prefixIconColor: colors.textMuted,
+        suffixIconColor: colors.textMuted,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        border: inputBorder(),
+        enabledBorder: inputBorder(),
+        disabledBorder: inputBorder(),
+        focusedBorder: inputBorder(BorderSide(color: colors.accent, width: 1.5)),
+        errorBorder: inputBorder(BorderSide(color: colors.danger, width: 1.5)),
+        focusedErrorBorder:
+            inputBorder(BorderSide(color: colors.danger, width: 1.5)),
+        isDense: true,
+      ),
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: colors.accent,
+        selectionHandleColor: colors.accent,
+        selectionColor: colors.wash(colors.accent, 0.35),
+      ),
+
+      // ── Surfaces ──────────────────────────────────────────────────────────
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: isDark ? colors.sheet : null,
+        modalBackgroundColor: isDark ? colors.sheet : null,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        modalElevation: 0,
+        dragHandleColor: colors.textFaint,
+        dragHandleSize: const Size(36, 4),
+        shape: const RoundedRectangleBorder(
+          borderRadius:
+              BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: isDark ? colors.sheetSurface : null,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+        ),
+        titleTextStyle: type.headline,
+        contentTextStyle: type.body.copyWith(color: colors.textMuted),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: colors.surfaceHigh,
+        contentTextStyle: type.body,
+        actionTextColor: colors.accent,
+        closeIconColor: colors.textMuted,
+        elevation: 0,
+        insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        shape: controlShape,
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: isDark ? colors.sheetSurface : null,
+        surfaceTintColor: Colors.transparent,
+        textStyle: type.body,
+        shape: controlShape,
+      ),
+      dividerTheme: DividerThemeData(
+        color: colors.divider,
+        thickness: 1,
+        space: 1,
+      ),
+      listTileTheme: ListTileThemeData(
+        iconColor: colors.textMuted,
+        titleTextStyle: type.body,
+        subtitleTextStyle: type.meta,
+        leadingAndTrailingTextStyle: type.meta,
+        minTileHeight: AppSpace.rowMin,
+        contentPadding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+        shape: controlShape,
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: colors.accent,
+        linearTrackColor: colors.surfaceHigh,
+        circularTrackColor: Colors.transparent,
+        linearMinHeight: 6,
+        borderRadius: BorderRadius.circular(3),
+      ),
+
       appBarTheme: AppBarTheme(
         elevation: 0,
         scrolledUnderElevation: 0,
         backgroundColor: appBarBg,
         surfaceTintColor: Colors.transparent,
-        titleTextStyle: TextStyle(
-          color: titleColor,
-          fontSize: 18,
-          fontWeight: FontWeight.w600,
-        ),
+        titleTextStyle: isDark
+            ? type.title
+            : TextStyle(
+                color: titleColor,
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+              ),
         iconTheme: IconThemeData(color: titleColor),
       ),
       navigationBarTheme: NavigationBarThemeData(
@@ -521,38 +956,6 @@ class AppThemeData {
                 : Colors.black.withValues(alpha: 0.45),
           );
         }),
-      ),
-      dividerTheme: DividerThemeData(
-        color: isDark
-            ? Colors.white.withValues(alpha: 0.08)
-            : Colors.black.withValues(alpha: 0.08),
-      ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: colorScheme.surface,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.12)
-                : Colors.black.withValues(alpha: 0.12),
-          ),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.12)
-                : Colors.black.withValues(alpha: 0.12),
-          ),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(
-            color: isDark ? colors.accent : palette.secondary,
-          ),
-        ),
-        isDense: true,
       ),
     );
   }
