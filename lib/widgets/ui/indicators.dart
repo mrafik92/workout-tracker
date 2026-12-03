@@ -1,0 +1,279 @@
+import 'package:flutter/material.dart';
+
+import '../../theme/app_theme.dart';
+
+/// Which meaning colour a [StatusBadge] carries. There is no neutral or
+/// accent badge: plain facts are muted text, not pills.
+enum BadgeTone { gold, success, danger }
+
+/// A status that carries a meaning colour: "★ PR" (gold), "Done" (green),
+/// "Missed" (red). Full radius, `wash(color)` fill, coloured 12 / 700 text.
+/// At most one per card header or row. Weeks, counts and targets are never
+/// badges.
+class StatusBadge extends StatelessWidget {
+  const StatusBadge({
+    super.key,
+    required this.label,
+    required this.tone,
+    this.star = false,
+  });
+
+  /// A gold personal-record badge: "★ PR", or "★ 5" for a count of PRs.
+  const StatusBadge.pr({super.key, this.label = 'PR'})
+    : tone = BadgeTone.gold,
+      star = true;
+
+  final String label;
+  final BadgeTone tone;
+
+  /// Lead with a star (personal records).
+  final bool star;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final color = switch (tone) {
+      BadgeTone.gold => c.gold,
+      BadgeTone.success => c.success,
+      BadgeTone.danger => c.danger,
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: c.wash(color),
+        borderRadius: BorderRadius.circular(AppRadius.full),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (star) ...[
+            Icon(Icons.star_rounded, size: 14, color: color),
+            const SizedBox(width: 3),
+          ],
+          Text(label, style: context.type.badge.copyWith(color: color)),
+        ],
+      ),
+    );
+  }
+}
+
+/// A change against a previous value: "▲ 6.2%" in `success` or "▼ 3%" in
+/// `danger`, 13 / 700, no container. Pass the magnitude without a sign; the
+/// arrow says which way. [neutral] ("= 0 held") is muted.
+class Delta extends StatelessWidget {
+  const Delta.up(this.label, {super.key}) : direction = AxisDirection.up;
+  const Delta.down(this.label, {super.key}) : direction = AxisDirection.down;
+
+  /// No change: muted, no arrow.
+  const Delta.neutral(this.label, {super.key}) : direction = null;
+
+  /// Picks the direction from [change] and formats its magnitude with
+  /// [decimals] and [suffix]: `Delta.of(6.2, suffix: '%')` → "▲ 6.2%".
+  factory Delta.of(
+    num change, {
+    String suffix = '',
+    int decimals = 1,
+    Key? key,
+  }) {
+    final mag = change.abs();
+    var s = mag.toStringAsFixed(decimals);
+    if (s.contains('.')) s = s.replaceFirst(RegExp(r'\.?0+$'), '');
+    final label = '$s$suffix';
+    if (change > 0) return Delta.up(label, key: key);
+    if (change < 0) return Delta.down(label, key: key);
+    return Delta.neutral(label, key: key);
+  }
+
+  final String label;
+  final AxisDirection? direction;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final (color, arrow) = switch (direction) {
+      AxisDirection.up => (c.success, '▲ '),
+      AxisDirection.down => (c.danger, '▼ '),
+      _ => (c.textMuted, ''),
+    };
+    return Text(
+      '$arrow$label',
+      maxLines: 1,
+      style: context.type.meta.copyWith(
+        color: color,
+        fontWeight: FontWeight.w700,
+      ),
+    );
+  }
+}
+
+/// A thin bar for how far along something is. Height 6, radius 3,
+/// `surfaceHigh` track. Fill is `accent` for data (a goal, a phase) or
+/// `success` for completion ([ProgressBar.complete]: tasks done, sets done).
+class ProgressBar extends StatelessWidget {
+  const ProgressBar({super.key, required this.value}) : complete = false;
+
+  const ProgressBar.complete({super.key, required this.value})
+    : complete = true;
+
+  /// 0–1; values outside are clamped.
+  final double value;
+  final bool complete;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final v = value.isNaN ? 0.0 : value.clamp(0.0, 1.0);
+    return Semantics(
+      value: '${(v * 100).round()}%',
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(3),
+        child: SizedBox(
+          height: 6,
+          width: double.infinity,
+          child: ColoredBox(
+            color: c.surfaceHigh,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: v),
+              duration: const Duration(milliseconds: 400),
+              curve: Curves.easeOutCubic,
+              builder: (context, t, _) => FractionallySizedBox(
+                alignment: Alignment.centerLeft,
+                widthFactor: t,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: complete ? c.success : c.accent,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A labelled number: `meta` [label] over a `stat` [value] with its [unit]
+/// in muted text ("Volume this week" / "18.4 t"). [small] uses `statSmall`
+/// for secondary numbers. [caption] adds a `meta` line underneath
+/// ("13 weight up · 0 reps up · 0 held").
+class StatBlock extends StatelessWidget {
+  const StatBlock({
+    super.key,
+    this.label,
+    required this.value,
+    this.unit,
+    this.caption,
+    this.small = false,
+  });
+
+  final String? label;
+  final String value;
+  final String? unit;
+  final String? caption;
+  final bool small;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.type;
+    final numStyle = small ? t.statSmall : t.stat;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (label != null) ...[
+          Text(label!, style: t.meta),
+          const SizedBox(height: 2),
+        ],
+        Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(text: value, style: numStyle),
+              if (unit != null) TextSpan(text: ' $unit', style: t.meta),
+            ],
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        if (caption != null) ...[
+          const SizedBox(height: AppSpace.xs),
+          Text(caption!, style: t.meta),
+        ],
+      ],
+    );
+  }
+}
+
+/// The rest timer ring: 4 stroke, `accent` arc on a `surfaceHigh` track,
+/// the time inside in `statSmall`. [progress] is the remaining fraction
+/// (1 → full ring at the start of the rest).
+class RingTimer extends StatelessWidget {
+  const RingTimer({
+    super.key,
+    required this.progress,
+    required this.label,
+    this.size = 64,
+  });
+
+  final double progress;
+
+  /// The time to show ("1:12").
+  final String label;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final style = context.type.statSmall;
+    return SizedBox.square(
+      dimension: size,
+      child: CustomPaint(
+        painter: _RingPainter(
+          progress: progress.isNaN ? 0 : progress.clamp(0.0, 1.0),
+          track: c.surfaceHigh,
+          fill: c.accent,
+        ),
+        child: Center(child: Text(label, style: style)),
+      ),
+    );
+  }
+}
+
+class _RingPainter extends CustomPainter {
+  const _RingPainter({
+    required this.progress,
+    required this.track,
+    required this.fill,
+  });
+
+  final double progress;
+  final Color track;
+  final Color fill;
+
+  static const _stroke = 4.0;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = (Offset.zero & size).deflate(_stroke / 2);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = _stroke;
+    canvas.drawArc(rect, 0, 6.283185307179586, false, paint..color = track);
+    if (progress > 0) {
+      canvas.drawArc(
+        rect,
+        -1.5707963267948966,
+        6.283185307179586 * progress,
+        false,
+        paint
+          ..color = fill
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter old) =>
+      old.progress != progress || old.track != track || old.fill != fill;
+}

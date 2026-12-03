@@ -1,0 +1,224 @@
+import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter/material.dart';
+
+import '../../theme/app_theme.dart';
+
+/// Shared styling for `fl_chart` so every chart reads as one system:
+/// bars radius 6 in `accent` (empty or future bars `surfaceHigh`), lines
+/// 2.5 in `accent` with no fill and no dots, no grid, no border, axis text
+/// 11 in `textFaint`.
+///
+/// ```dart
+/// final s = AppChartStyle.of(context);
+/// BarChart(BarChartData(
+///   barGroups: [for (final (i, v) in values.indexed) s.barGroup(i, v)],
+///   titlesData: s.titles(bottom: (i) => days[i]),
+///   gridData: s.grid, borderData: s.border, barTouchData: s.noBarTouch,
+/// ));
+/// ```
+class AppChartStyle {
+  const AppChartStyle._(this.colors, this.axisText);
+
+  factory AppChartStyle.of(BuildContext context) =>
+      AppChartStyle._(context.colors, context.type.axis);
+
+  final AppColors colors;
+
+  /// 11 / 500 in `textFaint`.
+  final TextStyle axisText;
+
+  static const double barRadius = 6;
+  static const double lineWidth = 2.5;
+
+  /// Data colour for bars and lines.
+  Color get data => colors.accent;
+
+  /// Empty, future or zero bars.
+  Color get empty => colors.surfaceHigh;
+
+  /// One bar. [empty] draws the `surfaceHigh` placeholder bar (zero or future
+  /// periods): pass a small [y] so it still shows as a stub.
+  BarChartRodData bar(double y, {bool empty = false, double width = 18}) =>
+      BarChartRodData(
+        toY: y,
+        width: width,
+        color: empty ? this.empty : data,
+        borderRadius: BorderRadius.circular(barRadius),
+      );
+
+  /// A bar group at [x] holding a single [bar].
+  BarChartGroupData barGroup(
+    int x,
+    double y, {
+    bool empty = false,
+    double width = 18,
+  }) => BarChartGroupData(
+    x: x,
+    barRods: [bar(y, empty: empty, width: width)],
+  );
+
+  /// A data line: 2.5 `accent`, gently curved, no dots, no fill.
+  LineChartBarData line(List<FlSpot> spots, {bool curved = true}) =>
+      LineChartBarData(
+        spots: spots,
+        isCurved: curved,
+        curveSmoothness: 0.2,
+        preventCurveOverShooting: true,
+        color: data,
+        barWidth: lineWidth,
+        isStrokeCapRound: true,
+        isStrokeJoinRound: true,
+        dotData: const FlDotData(show: false),
+        belowBarData: BarAreaData(show: false),
+      );
+
+  /// No grid lines.
+  FlGridData get grid => const FlGridData(show: false);
+
+  /// No chart border.
+  FlBorderData get border => FlBorderData(show: false);
+
+  /// Disables bar tooltips (most in-card charts are glanceable only).
+  BarTouchData get noBarTouch => BarTouchData(enabled: false);
+
+  /// Disables line tooltips.
+  LineTouchData get noLineTouch => const LineTouchData(enabled: false);
+
+  /// Axis titles: only the sides you pass get labels, in [axisText].
+  /// [bottom] and [left] map an axis value to its label ('' to skip one).
+  FlTitlesData titles({
+    String Function(int value)? bottom,
+    String Function(double value)? left,
+    double leftReserved = 32,
+  }) {
+    const off = AxisTitles(sideTitles: SideTitles(showTitles: false));
+    return FlTitlesData(
+      topTitles: off,
+      rightTitles: off,
+      bottomTitles: bottom == null
+          ? off
+          : AxisTitles(
+              sideTitles: SideTitles(
+                showTitles: true,
+                reservedSize: 22,
+                interval: 1,
+                getTitlesWidget: (v, meta) => SideTitleWidget(
+                  meta: meta,
+                  space: 6,
+                  child: Text(bottom(v.toInt()), style: axisText),
+                ),
+              ),
+            ),
+      leftTitles: left == null
+          ? off
+          : AxisTitles(
+              sideTitles: SideTitles(
+                showTitles: true,
+                reservedSize: leftReserved,
+                getTitlesWidget: (v, meta) => SideTitleWidget(
+                  meta: meta,
+                  space: 6,
+                  child: Text(left(v), style: axisText),
+                ),
+              ),
+            ),
+    );
+  }
+}
+
+/// A small bar chart without axes for a card ("Volume this week").
+/// Bars with a null or zero value draw as `surfaceHigh` stubs. [dimmed]
+/// indices are shown at reduced emphasis (earlier weeks beside the current
+/// one).
+class MiniBars extends StatelessWidget {
+  const MiniBars({
+    super.key,
+    required this.values,
+    this.height = 48,
+    this.dimmed = const {},
+  });
+
+  final List<double?> values;
+  final double height;
+  final Set<int> dimmed;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final max = values.fold<double>(0, (m, v) => v != null && v > m ? v : m);
+    return SizedBox(
+      height: height,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          for (var i = 0; i < values.length; i++) ...[
+            if (i > 0) const SizedBox(width: 6),
+            Expanded(
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(
+                  end: (values[i] ?? 0) <= 0 || max == 0
+                      ? 0
+                      : (values[i]! / max),
+                ),
+                duration: const Duration(milliseconds: 400),
+                curve: Curves.easeOutCubic,
+                builder: (context, f, _) {
+                  final empty = (values[i] ?? 0) <= 0;
+                  return Container(
+                    height: empty ? 12 : (height * f).clamp(12.0, height),
+                    decoration: BoxDecoration(
+                      color: empty
+                          ? c.surfaceHigh
+                          : (dimmed.contains(i) ? c.accentDim : c.accent),
+                      borderRadius: BorderRadius.circular(
+                        AppChartStyle.barRadius,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// A line without axes or grid for a card (weight trend, e1RM trend):
+/// 2.5 `accent`, no fill.
+class Sparkline extends StatelessWidget {
+  const Sparkline({super.key, required this.values, this.height = 56});
+
+  final List<double> values;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppChartStyle.of(context);
+    if (values.length < 2) return SizedBox(height: height);
+    final lo = values.reduce((a, b) => a < b ? a : b);
+    final hi = values.reduce((a, b) => a > b ? a : b);
+    final pad = hi == lo ? 1.0 : (hi - lo) * 0.12;
+    return SizedBox(
+      height: height,
+      child: LineChart(
+        LineChartData(
+          minY: lo - pad,
+          maxY: hi + pad,
+          lineBarsData: [
+            s.line([
+              for (var i = 0; i < values.length; i++)
+                FlSpot(i.toDouble(), values[i]),
+            ]),
+          ],
+          titlesData: s.titles(),
+          gridData: s.grid,
+          borderData: s.border,
+          lineTouchData: s.noLineTouch,
+        ),
+        duration: Duration.zero,
+      ),
+    );
+  }
+}

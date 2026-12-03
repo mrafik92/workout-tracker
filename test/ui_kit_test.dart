@@ -1,0 +1,522 @@
+// Widget tests for the UI rework kit (lib/widgets/ui/). Every component is
+// pumped in the dark and the light theme and its callbacks are exercised.
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/screens/debug/ui_gallery_screen.dart';
+import 'package:workout_tracker/theme/app_theme.dart';
+import 'package:workout_tracker/widgets/ui/ui.dart';
+
+ThemeData _theme(String name) => name == 'dark'
+    ? AppThemeData.dark(AppPaletteLibrary.defaultPalette)
+    : AppThemeData.light(AppPaletteLibrary.defaultPalette);
+
+Widget _host(ThemeData theme, Widget child) => MaterialApp(
+  theme: theme,
+  home: Scaffold(
+    body: SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: child,
+    ),
+  ),
+);
+
+void main() {
+  for (final name in ['dark', 'light']) {
+    group('$name theme', () {
+      testWidgets('tokens are reachable from a BuildContext', (tester) async {
+        final theme = _theme(name);
+        late AppColors colors;
+        late AppTypography type;
+        await tester.pumpWidget(
+          _host(
+            theme,
+            Builder(
+              builder: (context) {
+                colors = context.colors;
+                type = context.type;
+                return const SizedBox();
+              },
+            ),
+          ),
+        );
+        expect(colors.text, isNot(colors.background));
+        expect(type.display.fontSize, 28);
+        expect(type.display.fontWeight, FontWeight.w800);
+        expect(type.title.fontSize, 20);
+        expect(type.headline.fontSize, 17);
+        expect(type.body.fontSize, 15);
+        expect(type.meta.fontSize, 13);
+        expect(type.meta.color, colors.textMuted);
+        expect(type.eyebrow.fontSize, 11);
+        expect(type.stat.fontSize, 28);
+        expect(type.statSmall.fontSize, 20);
+        expect(type.button.fontWeight, FontWeight.w700);
+        expect(
+          type.stat.fontFeatures,
+          contains(const FontFeature.tabularFigures()),
+        );
+        if (name == 'dark') {
+          expect(colors.background, const Color(0xFF1C1C20));
+          expect(colors.surface, const Color(0xFF26262B));
+          expect(colors.surfaceHigh, const Color(0xFF333339));
+          expect(colors.text, const Color(0xFFEEEEF1));
+          expect(colors.textMuted, const Color(0xFF9D9EA5));
+          expect(colors.textFaint, const Color(0xFF6F7077));
+          expect(theme.scaffoldBackgroundColor, colors.background);
+        }
+      });
+
+      testWidgets('AppCard, hero and rows', (tester) async {
+        final theme = _theme(name);
+        var taps = 0;
+        await tester.pumpWidget(
+          _host(
+            theme,
+            Column(
+              children: [
+                AppCard(
+                  onTap: () => taps++,
+                  child: const Text('Volume this week'),
+                ),
+                const AppCard.hero(child: Text('Pull Day A')),
+                AppCard.rows(
+                  children: [
+                    ListRow(
+                      title: 'Programs',
+                      icon: Icons.fitness_center,
+                      onTap: () => taps++,
+                    ),
+                    const ListRow(title: 'Exercises', value: '181'),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+        await tester.tap(find.text('Volume this week'));
+        await tester.tap(find.text('Programs'));
+        expect(taps, 2);
+        expect(find.byType(Divider), findsOneWidget);
+        expect(find.text('181'), findsOneWidget);
+        expect(find.byIcon(Icons.chevron_right_rounded), findsOneWidget);
+      });
+
+      testWidgets('CardHeader with value, delta, badge and action', (
+        tester,
+      ) async {
+        final theme = _theme(name);
+        var switched = false;
+        await tester.pumpWidget(
+          _host(
+            theme,
+            Column(
+              children: [
+                const CardHeader(label: 'Supplements', value: '2 / 3'),
+                const CardHeader(
+                  label: 'Volume this week',
+                  trailing: Delta.up('6.2%'),
+                ),
+                const CardHeader(
+                  label: 'PRs this week',
+                  trailing: StatusBadge.pr(label: '5'),
+                ),
+                CardHeader(
+                  label: 'Next workout',
+                  eyebrow: true,
+                  trailing: TextAction(
+                    label: 'Switch',
+                    onPressed: () => switched = true,
+                  ),
+                ),
+                const GroupLabel('Training'),
+              ],
+            ),
+          ),
+        );
+        expect(find.text('2 / 3'), findsOneWidget);
+        expect(find.text('▲ 6.2%'), findsOneWidget);
+        expect(find.text('NEXT WORKOUT'), findsOneWidget);
+        expect(find.text('TRAINING'), findsOneWidget);
+        expect(find.byIcon(Icons.star_rounded), findsOneWidget);
+        await tester.tap(find.text('Switch'));
+        expect(switched, isTrue);
+        // A header action is dense so the header keeps one line.
+        expect(
+          tester
+              .getSize(
+                find.ancestor(
+                  of: find.text('Switch'),
+                  matching: find.byType(InkWell),
+                ),
+              )
+              .height,
+          32,
+        );
+      });
+
+      testWidgets('buttons fire and respect disabled', (tester) async {
+        final theme = _theme(name);
+        final pressed = <String>[];
+        await tester.pumpWidget(
+          _host(
+            theme,
+            Column(
+              children: [
+                PrimaryButton(
+                  label: 'Start workout',
+                  onPressed: () => pressed.add('primary'),
+                ),
+                PrimaryButton(
+                  label: 'Finish',
+                  icon: Icons.check,
+                  onPressed: () => pressed.add('icon'),
+                ),
+                const PrimaryButton(label: 'Save goal', onPressed: null),
+                SecondaryButton(
+                  label: 'Add set',
+                  onPressed: () => pressed.add('secondary'),
+                ),
+                SecondaryButton.destructive(
+                  label: 'Delete session',
+                  onPressed: () => pressed.add('delete'),
+                ),
+                TextAction(
+                  label: 'Show all 5',
+                  onPressed: () => pressed.add('text'),
+                ),
+                IconAction(
+                  icon: Icons.person,
+                  tooltip: 'Profile',
+                  onPressed: () => pressed.add('iconAction'),
+                ),
+              ],
+            ),
+          ),
+        );
+        for (final l in [
+          'Start workout',
+          'Finish',
+          'Save goal',
+          'Add set',
+          'Delete session',
+          'Show all 5',
+        ]) {
+          await tester.tap(find.text(l));
+        }
+        await tester.tap(find.byTooltip('Profile'));
+        expect(pressed, [
+          'primary',
+          'icon',
+          'secondary',
+          'delete',
+          'text',
+          'iconAction',
+        ]);
+        expect(
+          tester
+              .getSize(find.widgetWithText(FilledButton, 'Start workout'))
+              .height,
+          48,
+        );
+        expect(
+          tester
+              .getSize(
+                find.ancestor(
+                  of: find.text('Show all 5'),
+                  matching: find.byType(InkWell),
+                ),
+              )
+              .height,
+          44,
+        );
+      });
+
+      testWidgets('ValueField, DoneToggle and IconTile', (tester) async {
+        final theme = _theme(name);
+        var tapped = 0;
+        bool? done;
+        await tester.pumpWidget(
+          _host(
+            theme,
+            Column(
+              children: [
+                ValueField(
+                  value: '80',
+                  unit: 'kg',
+                  focused: true,
+                  onTap: () => tapped++,
+                ),
+                const ValueField(value: '', unit: 'reps'),
+                DoneToggle(value: false, onChanged: (v) => done = v),
+                const IconTile(icon: Icons.bolt, active: true),
+                const IconTile(icon: Icons.person, circle: true),
+              ],
+            ),
+          ),
+        );
+        expect(find.text('80 kg'), findsOneWidget);
+        expect(find.text('–'), findsOneWidget);
+        await tester.tap(find.text('80 kg'));
+        expect(tapped, 1);
+        await tester.tap(find.byType(DoneToggle));
+        expect(done, isTrue);
+        expect(tester.getSize(find.byType(DoneToggle)), const Size(36, 36));
+      });
+
+      testWidgets('Delta.of picks direction and formats', (tester) async {
+        final theme = _theme(name);
+        await tester.pumpWidget(
+          _host(
+            theme,
+            Column(
+              children: [
+                Delta.of(2.5, suffix: ' kg'),
+                Delta.of(-3, suffix: '%'),
+                Delta.of(0, suffix: ' kg'),
+                const StatusBadge(label: 'Done', tone: BadgeTone.success),
+                const StatusBadge(label: 'Missed', tone: BadgeTone.danger),
+              ],
+            ),
+          ),
+        );
+        expect(find.text('▲ 2.5 kg'), findsOneWidget);
+        expect(find.text('▼ 3%'), findsOneWidget);
+        expect(find.text('0 kg'), findsOneWidget);
+      });
+
+      testWidgets('Segmented and Choice report selection', (tester) async {
+        final theme = _theme(name);
+        String? segment;
+        bool? chest;
+        await tester.pumpWidget(
+          _host(
+            theme,
+            Column(
+              children: [
+                Segmented<String>(
+                  options: const [
+                    SegmentOption('volume', 'Volume'),
+                    SegmentOption('strength', 'Strength'),
+                  ],
+                  selected: 'volume',
+                  onChanged: (v) => segment = v,
+                ),
+                Choice(
+                  label: 'Chest',
+                  selected: false,
+                  onSelected: (v) => chest = v,
+                ),
+                const Choice(label: 'Back', selected: true, onSelected: null),
+              ],
+            ),
+          ),
+        );
+        await tester.tap(find.text('Volume'));
+        expect(
+          segment,
+          isNull,
+          reason: 'tapping the selected segment is a no-op',
+        );
+        await tester.tap(find.text('Strength'));
+        expect(segment, 'strength');
+        await tester.tap(find.text('Chest'));
+        expect(chest, isTrue);
+        await tester.tap(find.text('Back')); // disabled: no throw, no callback
+        expect(tester.getSize(find.byType(Segmented<String>)).height, 40);
+      });
+
+      testWidgets('ProgressBar, StatBlock, RingTimer, charts', (tester) async {
+        final theme = _theme(name);
+        await tester.pumpWidget(
+          _host(
+            theme,
+            const Column(
+              children: [
+                ProgressBar(value: 0.5),
+                ProgressBar.complete(value: 2), // clamped
+                StatBlock(
+                  label: 'Volume this week',
+                  value: '18.4',
+                  unit: 't',
+                  caption: '4 sessions',
+                ),
+                RingTimer(progress: 0.6, label: '1:12'),
+                MiniBars(values: [6, 7, null, 5]),
+                Sparkline(values: [80, 81, 79.5, 82]),
+              ],
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('1:12'), findsOneWidget);
+        expect(find.text('Volume this week'), findsOneWidget);
+        expect(find.text('4 sessions'), findsOneWidget);
+        expect(tester.getSize(find.byType(ProgressBar).first).height, 6);
+      });
+
+      testWidgets('ScreenHeader root and pushed', (tester) async {
+        final theme = _theme(name);
+        var finished = false;
+        var back = false;
+        await tester.pumpWidget(
+          _host(
+            theme,
+            Column(
+              children: [
+                ScreenHeader(
+                  meta: 'Thursday, 3 December',
+                  title: 'Today',
+                  trailing: IconAction(
+                    icon: Icons.person,
+                    tooltip: 'Profile',
+                    onPressed: () {},
+                  ),
+                ),
+                ScreenHeader.pushed(
+                  title: 'Pull Day A',
+                  meta: 'Week 4 · 24:10',
+                  onBack: () => back = true,
+                  trailing: TextAction(
+                    label: 'Finish',
+                    large: true,
+                    onPressed: () => finished = true,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+        await tester.tap(find.byTooltip('Back'));
+        await tester.tap(find.text('Finish'));
+        expect(back, isTrue);
+        expect(finished, isTrue);
+        expect(find.text('Today'), findsOneWidget);
+      });
+
+      testWidgets('AppTabBar selects', (tester) async {
+        final theme = _theme(name);
+        int? selected;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: Scaffold(
+              extendBody: true,
+              body: const SizedBox(),
+              bottomNavigationBar: AppTabBar(
+                items: const [
+                  AppTabItem('Today'),
+                  AppTabItem('Progress'),
+                  AppTabItem('Hub'),
+                ],
+                selectedIndex: 0,
+                onSelected: (i) => selected = i,
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Hub'));
+        expect(selected, 2);
+      });
+
+      testWidgets('showAppSheet returns the primary result', (tester) async {
+        final theme = _theme(name);
+        String? result;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: TextButton(
+                    onPressed: () async {
+                      result = await showAppSheet<String>(
+                        context,
+                        builder: (ctx) => AppSheet(
+                          title: 'Log weigh-in',
+                          primary: PrimaryButton(
+                            label: 'Save',
+                            onPressed: () => Navigator.pop(ctx, 'saved'),
+                          ),
+                          child: const Text('Last: 82.0 kg'),
+                        ),
+                      );
+                    },
+                    child: const Text('open'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+        expect(find.text('Log weigh-in'), findsOneWidget);
+        await tester.tap(find.text('Save'));
+        await tester.pumpAndSettle();
+        expect(result, 'saved');
+      });
+
+      testWidgets('EmptyState shows its action', (tester) async {
+        final theme = _theme(name);
+        var started = false;
+        await tester.pumpWidget(
+          _host(
+            theme,
+            EmptyState(
+              icon: Icons.history,
+              title: 'No sessions yet',
+              message: 'Finish a workout to see it here.',
+              action: TextAction(
+                label: 'Start a workout',
+                onPressed: () => started = true,
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Start a workout'));
+        expect(started, isTrue);
+      });
+
+      testWidgets(
+        'gallery renders every section and previews the other theme',
+        (tester) async {
+          final theme = _theme(name);
+          tester.view.physicalSize = const Size(1080, 1920);
+          tester.view.devicePixelRatio = 2.625;
+          addTearDown(tester.view.reset);
+          await tester.pumpWidget(
+            MaterialApp(theme: theme, home: const UiGalleryScreen()),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Component gallery'), findsOneWidget);
+          final list = find.byType(Scrollable).first;
+          for (final label in [
+            'TODAY CARDS',
+            'DURING A WORKOUT',
+            'HUB ROWS',
+            'BUTTONS',
+            'CHOICES',
+            'EMPTY STATE',
+            'SHEETS AND STOCK WIDGETS',
+          ]) {
+            await tester.scrollUntilVisible(
+              find.text(label),
+              400,
+              scrollable: list,
+            );
+            expect(find.text(label), findsOneWidget);
+          }
+          expect(tester.takeException(), isNull);
+          await tester.tap(find.text(name == 'dark' ? 'Light' : 'Dark'));
+          // The stock spinner sample animates forever: pump, don't settle.
+          await tester.pump(const Duration(milliseconds: 500));
+          expect(
+            find.text('UI kit · ${name == 'dark' ? 'light' : 'dark'}'),
+            findsOneWidget,
+          );
+        },
+      );
+    });
+  }
+}
