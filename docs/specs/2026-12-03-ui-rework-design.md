@@ -111,6 +111,7 @@ Build these once in `lib/widgets/ui/` and use them everywhere. Each takes data i
 | `StatusBadge` | Full radius, `wash(color)` fill, coloured 12 / 700 text. Gold "★ PR", green, red only. |
 | `Delta` | "▲ 6.2%" in `success` or "▼ 3%" in `danger`, 13 / 700, no container. |
 | `Segmented` | `surfaceHigh` track, radius 12, height 40. Selected: `cta` fill with `onCta` text. Others `textMuted`. |
+| `Choice` | A selectable option in a wrap (filters, muscle pickers, weekdays). `surfaceHigh`, radius 10, height 36, `body` text. Selected: `cta` fill with `onCta` text. This is a control, not a metadata pill. |
 | `ProgressBar` | Height 6, radius 3, `surfaceHigh` track. Fill `accent` for data, `success` for completion. |
 | `StatBlock` | `meta` label over a `stat` number with its unit. |
 | `ListRow` | Optional `IconTile`, `body` title, `meta` subtitle, trailing value or chevron. No box per row. |
