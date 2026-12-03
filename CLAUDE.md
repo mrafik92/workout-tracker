@@ -10,8 +10,8 @@ predate schema v20 and are partly stale. **The code is the source of truth.**
 ## Toolchain & commands
 
 - Flutter **3.41.5 stable** (pinned in `.github/actions/setup-flutter/action.yml`), Dart 3.11.3. Use exactly
-  this version so the regenerated `*.g.dart` files match. Android builds need **JDK 17**: Gradle 8.14 can't run
-  on newer JDKs.
+  this version so the regenerated `*.g.dart` files match. Android builds need **JDK 17 or 21** (CI uses 17).
+  Gradle 8.14 can't run on JDK 27+, so set `JAVA_HOME` explicitly if the default JDK is newer.
 - Run these in this order after any change to a table, DAO, or `@DriftDatabase`:
 
 ```sh
