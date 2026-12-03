@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/ui/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../database/app_database.dart';
 import '../../database/daos/sessions_dao.dart';
@@ -19,7 +20,6 @@ import '../../widgets/liquid_glass_container.dart';
 import '../history/session_detail_screen.dart';
 import 'exercise_history_screen.dart';
 
-import '../../theme/app_theme.dart';
 class PersonalRecordsScreen extends ConsumerStatefulWidget {
   const PersonalRecordsScreen({super.key});
 
@@ -481,13 +481,10 @@ class _PersonalRecordsScreenState extends ConsumerState<PersonalRecordsScreen> {
         milestonePrefsAsync.valueOrNull ?? const MilestonePrefs();
     final muscleMap = muscleMapAsync.valueOrNull ?? const {};
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Progress & Goals'),
-        actions: [
-          if (_selectedSegment == 0 || _selectedSegment == 2)
-            IconButton(
-              icon: const Icon(Icons.flag_rounded),
+    final Widget? headerAction = (_selectedSegment == 0 ||
+            _selectedSegment == 2)
+        ? IconAction(
+              icon: Icons.flag_rounded,
               tooltip: 'Add Lift Goal',
               onPressed: () => _showPickExerciseSheet(
                 context,
@@ -505,9 +502,9 @@ class _PersonalRecordsScreenState extends ConsumerState<PersonalRecordsScreen> {
                 ),
               ),
             )
-          else if (_selectedSegment == 1)
-            IconButton(
-              icon: const Icon(Icons.add_rounded),
+        : _selectedSegment == 1
+            ? IconAction(
+              icon: Icons.add_rounded,
               tooltip: 'Add Lift to Milestones',
               onPressed: () => _showPickExerciseSheet(
                 context,
@@ -521,14 +518,16 @@ class _PersonalRecordsScreenState extends ConsumerState<PersonalRecordsScreen> {
                   ref.invalidate(milestonePrefsProvider);
                 },
               ),
-            ),
-        ],
-      ),
+            )
+            : null;
+
+    return Scaffold(
       body: Stack(
         children: [
           const Positioned.fill(child: GlassBackground()),
           Column(
             children: [
+              ScreenHeader(title: 'Progress & Goals', trailing: headerAction),
               // ── 4-Segment Switcher ──────────────────────────────────────────
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
@@ -539,7 +538,10 @@ class _PersonalRecordsScreenState extends ConsumerState<PersonalRecordsScreen> {
               ),
 
               Expanded(
-                child: switch (_selectedSegment) {
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeTop: true,
+                  child: switch (_selectedSegment) {
                   0 => _buildGoalsTab(
                       context,
                       records: records,
@@ -570,6 +572,7 @@ class _PersonalRecordsScreenState extends ConsumerState<PersonalRecordsScreen> {
                     ),
                   _ => const _EmbeddedSessionHistoryTab(),
                 },
+                ),
               ),
             ],
           ),

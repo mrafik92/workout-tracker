@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../database/app_database.dart';
@@ -11,6 +12,8 @@ import '../../utils/profile_calculations.dart';
 import '../../widgets/glass_background.dart';
 import '../../widgets/glass_route.dart';
 import '../../widgets/liquid_glass_container.dart';
+import '../../widgets/ui/ui.dart';
+import '../debug/ui_gallery_screen.dart';
 import 'exercise_library_screen.dart';
 import 'profile_screen.dart';
 import 'program_list_screen.dart';
@@ -46,17 +49,19 @@ class SettingsScreen extends ConsumerWidget {
     }
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Hub'),
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-      ),
       body: Stack(
         children: [
           const Positioned.fill(child: GlassBackground()),
-          ListView(
+          Column(
+            children: [
+              const ScreenHeader(title: 'Hub'),
+              Expanded(
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeTop: true,
+                  child: ListView(
             padding: EdgeInsets.fromLTRB(
-                16, 8, 16, MediaQuery.of(context).padding.bottom + 50),
+                16, 4, 16, MediaQuery.of(context).padding.bottom + 50),
             children: [
               // ── Profile hero ────────────────────────────────────────────
               _ProfileHeroCard(
@@ -142,6 +147,28 @@ class SettingsScreen extends ConsumerWidget {
               const SizedBox(height: 8),
               _DangerCard(
                 onTap: () => _confirmClearHistory(context, ref),
+              ),
+
+              // ── Developer (debug builds only) ───────────────────────────
+              if (kDebugMode) ...[
+                const SizedBox(height: 24),
+                const GroupLabel('Developer'),
+                AppCard.rows(
+                  children: [
+                    ListRow(
+                      icon: Icons.widgets_outlined,
+                      title: 'Component gallery',
+                      subtitle: 'Every UI kit component, in every state',
+                      onTap: () => Navigator.of(context).push(
+                        glassRoute(const UiGalleryScreen()),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+                ),
               ),
             ],
           ),
