@@ -6,18 +6,19 @@ A Flutter app for structured, progressive-overload training. Dark "Liquid Glass"
 
 ## Navigation
 
-Four-tab bottom nav shell (`ShellScreen`):
+Three-tab floating pill bottom bar (`ShellScreen`):
 
 | Tab | Screen |
 |-----|--------|
-| Home | Dashboard with cards |
-| History | Session log |
-| Records | Personal records |
-| Profile | Settings |
+| Today | `HomeScreen`: dashboard cards |
+| Progress | `PersonalRecordsScreen`: Progress & Goals hub |
+| Hub | `SettingsScreen`: programs, session history, exercise library, flash workouts, weight hub, daily tasks, profile |
 
 ---
 
 ## Database Schema (Drift / SQLite)
+
+> ⚠️ Partly stale. This section predates schema v20. The current version is in `lib/database/app_database.dart`, and the tables are in `lib/database/tables/`. Since then: `trackingMode` replaced `isTimed`, `rir` replaced `rpe`, and the app gained muscles/variations/notes, challenges, flash workouts, sync columns, and `user_exercise_settings`. See `CLAUDE.md`.
 
 ### `programs`
 | Column | Type | Notes |
