@@ -529,6 +529,10 @@ class AppDatabase extends _$AppDatabase {
                     'ALTER TABLE wod_templates ADD COLUMN deleted_at INTEGER NULL;',
                   );
                 }
+                // TableMigration is drift's supported way to rebuild a table
+                // (SQLite can't relax NOT NULL in place); it is only flagged
+                // experimental. This v22 step has shipped, so don't change it.
+                // ignore: experimental_member_use
                 await m.alterTable(TableMigration(
                   wodTemplates,
                   newColumns: [

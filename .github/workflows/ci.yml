@@ -1,0 +1,44 @@
+name: CI
+
+# Quality gate: generated code is committed and up to date, analyzer is clean,
+# all tests pass. Runs on every PR and is reused by build-apk.yml before a
+# release is built from main.
+on:
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Cancel superseded runs on the same PR; called/dispatched runs never collide.
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Analyze & test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter project
+        uses: ./.github/actions/setup-flutter
+
+      - name: Verify generated code is committed
+        run: |
+          if [ -n "$(git status --porcelain -- '*.g.dart')" ]; then
+            echo "::error::Generated *.g.dart files are stale. Run 'dart run build_runner build --delete-conflicting-outputs' and commit the result."
+            git status --porcelain -- '*.g.dart'
+            git diff --stat -- '*.g.dart'
+            exit 1
+          fi
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Test
+        run: flutter test --reporter github
