@@ -815,6 +815,25 @@ class _GalleryBodyState extends State<_GalleryBody> {
             ),
           ),
         ),
+        gap,
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppSpace.sm,
+            children: [
+              const CardHeader(label: 'Bodyweight'),
+              EmptyState.inline(
+                icon: Icons.flag_outlined,
+                title: 'Set your weight goal',
+                message: 'Get a calorie target and coaching',
+                action: TextAction(
+                  label: 'Set goal',
+                  onPressed: () => _snack('Set goal'),
+                ),
+              ),
+            ],
+          ),
+        ),
 
         // ── Sheets, dialogs and stock widgets ─────────────────────────────
         const GroupLabel('Sheets and stock widgets'),

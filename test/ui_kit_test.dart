@@ -457,6 +457,31 @@ void main() {
         expect(result, 'saved');
       });
 
+      testWidgets('EmptyState.inline lays out on one row', (tester) async {
+        final theme = _theme(name);
+        var tapped = false;
+        await tester.pumpWidget(
+          _host(
+            theme,
+            EmptyState.inline(
+              icon: Icons.flag_outlined,
+              title: 'Set your weight goal',
+              message: 'Get a calorie target and coaching',
+              action: TextAction(
+                label: 'Set goal',
+                onPressed: () => tapped = true,
+              ),
+            ),
+          ),
+        );
+        final title = tester.getTopLeft(find.text('Set your weight goal'));
+        final action = tester.getTopLeft(find.text('Set goal'));
+        expect(action.dx, greaterThan(title.dx));
+        expect((action.dy - title.dy).abs(), lessThan(24));
+        await tester.tap(find.text('Set goal'));
+        expect(tapped, isTrue);
+      });
+
       testWidgets('EmptyState shows its action', (tester) async {
         final theme = _theme(name);
         var started = false;

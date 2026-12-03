@@ -393,6 +393,10 @@ Future<T?> showAppSheet<T>(
 /// What a list or card shows when it has nothing yet: an icon tile, one
 /// `body` line, one `meta` line and at most one action (a [TextAction] or
 /// a [SecondaryButton]). Centred.
+///
+/// Use [EmptyState.inline] inside a dashboard card that sits among other
+/// cards (Today's "Bodyweight", "Challenges"): the same parts on one
+/// left-aligned row, so an empty card stays as short as a full one.
 class EmptyState extends StatelessWidget {
   const EmptyState({
     super.key,
@@ -400,7 +404,20 @@ class EmptyState extends StatelessWidget {
     required this.title,
     this.message,
     this.action,
-  });
+  }) : inline = false;
+
+  /// One row: icon tile, title over message, the action on the right.
+  /// Pass a [TextAction] as [action].
+  const EmptyState.inline({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.message,
+    this.action,
+  }) : inline = true;
+
+  /// Whether this is the one-row variant.
+  final bool inline;
 
   final IconData icon;
 
@@ -414,6 +431,31 @@ class EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.type;
+    if (inline) {
+      return ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: AppSpace.rowMin),
+        child: Row(
+          children: [
+            IconTile(icon: icon),
+            const SizedBox(width: AppSpace.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(title, style: t.body),
+                  if (message != null) Text(message!, style: t.meta),
+                ],
+              ),
+            ),
+            if (action != null) ...[
+              const SizedBox(width: AppSpace.sm),
+              action!,
+            ],
+          ],
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpace.xl),
       child: Column(
