@@ -4,8 +4,13 @@ import '../../theme/app_theme.dart';
 
 /// A tappable value inset: weight or reps in a set row ("80 kg", "8 reps").
 /// `surfaceHigh`, radius 12, height 44, centred `body` text. [focused] draws
-/// the 1.5 `accent` ring while its keypad is open. An empty [value] shows
-/// [placeholder] in `textFaint`.
+/// the 1.5 `accent` ring (the field being edited, or the current set of a
+/// workout). An empty [value] shows [placeholder] in `textFaint`; [dim]
+/// shows the value in `textMuted` (upcoming sets).
+///
+/// Pass [onDecrement] and [onIncrement] to add a minus and a plus at the
+/// two ends of the same inset (reps ±1 on the current set). Each end is a
+/// 36 wide tap zone, so the field needs about 130 of width.
 ///
 /// This is a display, not a text field: it hands taps to [onTap] (the
 /// session screen opens its own keypad). For free text use a stock
@@ -17,8 +22,11 @@ class ValueField extends StatelessWidget {
     this.unit,
     this.onTap,
     this.focused = false,
+    this.dim = false,
     this.placeholder = '–',
     this.semanticLabel,
+    this.onDecrement,
+    this.onIncrement,
   });
 
   /// The number as text ("77.5"). Empty shows [placeholder].
@@ -28,10 +36,19 @@ class ValueField extends StatelessWidget {
   final String? unit;
   final VoidCallback? onTap;
   final bool focused;
+
+  /// Muted value, for rows that are not done yet.
+  final bool dim;
   final String placeholder;
 
   /// What the field holds, for screen readers ("Weight, set 3").
   final String? semanticLabel;
+
+  /// Optional minus at the start of the inset.
+  final VoidCallback? onDecrement;
+
+  /// Optional plus at the end of the inset.
+  final VoidCallback? onIncrement;
 
   @override
   Widget build(BuildContext context) {
@@ -40,6 +57,59 @@ class ValueField extends StatelessWidget {
     final empty = value.isEmpty;
     final text = empty ? placeholder : (unit == null ? value : '$value $unit');
     final radius = BorderRadius.circular(AppRadius.control);
+    final stepper = onDecrement != null || onIncrement != null;
+
+    Widget label = Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: TextAlign.center,
+      style: t.body.copyWith(
+        color: empty ? c.textFaint : (dim ? c.textMuted : c.text),
+      ),
+    );
+
+    Widget body;
+    if (!stepper) {
+      body = InkWell(
+        onTap: onTap,
+        highlightColor: c.pressedOverlay,
+        splashColor: c.pressedOverlay,
+        child: Container(
+          height: 44,
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
+          child: label,
+        ),
+      );
+    } else {
+      body = SizedBox(
+        height: 44,
+        child: Row(
+          children: [
+            _StepZone(
+              icon: Icons.remove_rounded,
+              tooltip: 'Decrease',
+              onTap: onDecrement,
+            ),
+            Expanded(
+              child: InkWell(
+                onTap: onTap,
+                highlightColor: c.pressedOverlay,
+                splashColor: c.pressedOverlay,
+                child: Center(child: label),
+              ),
+            ),
+            _StepZone(
+              icon: Icons.add_rounded,
+              tooltip: 'Increase',
+              onTap: onIncrement,
+            ),
+          ],
+        ),
+      );
+    }
+
     return Semantics(
       button: onTap != null,
       label: semanticLabel,
@@ -48,25 +118,43 @@ class ValueField extends StatelessWidget {
         color: c.surfaceHigh,
         borderRadius: radius,
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          highlightColor: c.pressedOverlay,
-          splashColor: c.pressedOverlay,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            height: 44,
-            alignment: Alignment.center,
-            padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
-            foregroundDecoration: BoxDecoration(
-              borderRadius: radius,
-              border: focused ? Border.all(color: c.accent, width: 1.5) : null,
-            ),
-            child: Text(
-              text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: t.body.copyWith(color: empty ? c.textFaint : c.text),
-            ),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          foregroundDecoration: BoxDecoration(
+            borderRadius: radius,
+            border: focused ? Border.all(color: c.accent, width: 1.5) : null,
+          ),
+          child: body,
+        ),
+      ),
+    );
+  }
+}
+
+class _StepZone extends StatelessWidget {
+  const _StepZone({required this.icon, required this.tooltip, this.onTap});
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Semantics(
+      button: true,
+      label: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        highlightColor: c.pressedOverlay,
+        splashColor: c.pressedOverlay,
+        child: SizedBox(
+          width: 36,
+          height: 44,
+          child: Icon(
+            icon,
+            size: 18,
+            color: onTap == null ? c.textFaint : c.textMuted,
           ),
         ),
       ),
@@ -76,16 +164,21 @@ class ValueField extends StatelessWidget {
 
 /// Marks a set, task or supplement as done. 36 square, radius 10.
 /// Off: `surfaceHigh`. On: `success` with a dark check. Pair a done row's
-/// title with `textMuted` instead of striking it through.
+/// title with `textMuted` instead of striking it through. Pass [size] 44
+/// where it is the main control of a row (the current set of a workout).
 class DoneToggle extends StatelessWidget {
   const DoneToggle({
     super.key,
     required this.value,
     required this.onChanged,
     this.semanticLabel,
+    this.size = 36,
   });
 
   final bool value;
+
+  /// Side of the square: 36, or 44 for the current set of a workout.
+  final double size;
 
   /// Called with the new value. Null shows a read-only toggle.
   final ValueChanged<bool>? onChanged;
@@ -104,8 +197,8 @@ class DoneToggle extends StatelessWidget {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
           curve: Curves.easeOut,
-          width: 36,
-          height: 36,
+          width: size,
+          height: size,
           decoration: BoxDecoration(
             color: value ? c.success : c.surfaceHigh,
             borderRadius: BorderRadius.circular(AppRadius.tile),
@@ -113,7 +206,11 @@ class DoneToggle extends StatelessWidget {
           child: AnimatedOpacity(
             duration: const Duration(milliseconds: 120),
             opacity: value ? 1 : 0,
-            child: Icon(Icons.check_rounded, size: 22, color: c.onSolid),
+            child: Icon(
+              Icons.check_rounded,
+              size: size * 0.6,
+              color: c.onSolid,
+            ),
           ),
         ),
       ),

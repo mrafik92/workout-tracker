@@ -333,6 +333,11 @@ class _GalleryBodyState extends State<_GalleryBody> {
                 children: [
                   Expanded(child: Text('Barbell Row', style: t.headline)),
                   const StatusBadge.pr(),
+                  IconAction.bare(
+                    icon: Icons.more_horiz,
+                    tooltip: 'Exercise actions',
+                    onPressed: () => _snack('Exercise actions'),
+                  ),
                 ],
               ),
               const SizedBox(height: 2),
@@ -345,28 +350,45 @@ class _GalleryBodyState extends State<_GalleryBody> {
                   children: [
                     SizedBox(width: 20, child: Text('${i + 1}', style: t.meta)),
                     Expanded(
+                      flex: 2,
                       child: ValueField(
                         value: kg,
                         unit: 'kg',
                         focused: _focusedSet == i,
+                        dim: !_setsDone[i] && _focusedSet != i,
                         semanticLabel: 'Weight, set ${i + 1}',
                         onTap: () => setState(() => _focusedSet = i),
                       ),
                     ),
                     const SizedBox(width: AppSpace.sm),
                     Expanded(
+                      flex: 3,
                       child: ValueField(
                         value: reps,
                         unit: 'reps',
+                        dim: !_setsDone[i] && _focusedSet != i,
                         semanticLabel: 'Reps, set ${i + 1}',
                         onTap: () => setState(() => _focusedSet = i),
+                        // The current set carries the ±1 stepper.
+                        onDecrement: _focusedSet == i
+                            ? () => _snack('Reps −1')
+                            : null,
+                        onIncrement: _focusedSet == i
+                            ? () => _snack('Reps +1')
+                            : null,
                       ),
                     ),
                     const SizedBox(width: AppSpace.sm),
-                    DoneToggle(
-                      value: _setsDone[i],
-                      semanticLabel: 'Set ${i + 1} done',
-                      onChanged: (v) => setState(() => _setsDone[i] = v),
+                    SizedBox(
+                      width: 44,
+                      child: Center(
+                        child: DoneToggle(
+                          value: _setsDone[i],
+                          size: _focusedSet == i ? 44 : 36,
+                          semanticLabel: 'Set ${i + 1} done',
+                          onChanged: (v) => setState(() => _setsDone[i] = v),
+                        ),
+                      ),
                     ),
                   ],
                 ),

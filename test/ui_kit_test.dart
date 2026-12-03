@@ -264,6 +264,69 @@ void main() {
         expect(tester.getSize(find.byType(DoneToggle)), const Size(36, 36));
       });
 
+      testWidgets('ValueField stepper and dim, large DoneToggle, bare '
+          'IconAction', (tester) async {
+        final theme = _theme(name);
+        var reps = 8;
+        var tapped = 0;
+        var more = 0;
+        await tester.pumpWidget(
+          _host(
+            theme,
+            StatefulBuilder(
+              builder: (context, setState) => Column(
+                children: [
+                  ValueField(
+                    value: '$reps',
+                    unit: 'reps',
+                    onTap: () => tapped++,
+                    onDecrement: () => setState(() => reps--),
+                    onIncrement: () => setState(() => reps++),
+                  ),
+                  const ValueField(value: '80', unit: 'kg', dim: true),
+                  DoneToggle(value: true, onChanged: (_) {}, size: 44),
+                  IconAction.bare(
+                    icon: Icons.more_horiz,
+                    tooltip: 'More',
+                    onPressed: () => more++,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        final colors = tester
+            .element(find.byType(Column).first)
+            .colors;
+        await tester.tap(find.byIcon(Icons.add_rounded));
+        await tester.pump();
+        expect(find.text('9 reps'), findsOneWidget);
+        await tester.tap(find.byIcon(Icons.remove_rounded));
+        await tester.tap(find.byIcon(Icons.remove_rounded));
+        await tester.pump();
+        expect(find.text('7 reps'), findsOneWidget);
+        await tester.tap(find.text('7 reps'));
+        expect(tapped, 1);
+        expect(
+          tester.getSize(find.byType(ValueField).first).height,
+          44,
+        );
+        expect(
+          tester.widget<Text>(find.text('80 kg')).style?.color,
+          colors.textMuted,
+        );
+        expect(tester.getSize(find.byType(DoneToggle)), const Size(44, 44));
+        await tester.tap(find.byTooltip('More'));
+        expect(more, 1);
+        final bare = tester.widget<Material>(
+          find.descendant(
+            of: find.byType(IconAction),
+            matching: find.byType(Material),
+          ),
+        );
+        expect(bare.color, Colors.transparent);
+      });
+
       testWidgets('Delta.of picks direction and formats', (tester) async {
         final theme = _theme(name);
         await tester.pumpWidget(

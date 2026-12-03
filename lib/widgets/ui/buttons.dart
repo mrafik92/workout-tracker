@@ -198,23 +198,39 @@ class TextAction extends StatelessWidget {
 /// A round icon button: 40 circle in `surfaceHigh`, 20 icon in `text`.
 /// Profile shortcut on Today, back button of a pushed [ScreenHeader],
 /// header actions. Always give a [tooltip] for screen readers.
+///
+/// [IconAction.bare] drops the fill and draws the icon in `textMuted`: a
+/// quiet 40 tap target for the secondary actions in a card header (an
+/// exercise's notes and "more" menu), where a filled circle would compete
+/// with the content.
 class IconAction extends StatelessWidget {
   const IconAction({
     super.key,
     required this.icon,
     required this.onPressed,
     this.tooltip,
-  });
+  }) : bare = false;
+
+  const IconAction.bare({
+    super.key,
+    required this.icon,
+    required this.onPressed,
+    this.tooltip,
+  }) : bare = true;
 
   final IconData icon;
   final VoidCallback? onPressed;
   final String? tooltip;
 
+  /// No fill, `textMuted` icon.
+  final bool bare;
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final fg = onPressed == null ? c.textFaint : (bare ? c.textMuted : c.text);
     Widget button = Material(
-      color: c.surfaceHigh,
+      color: bare ? Colors.transparent : c.surfaceHigh,
       shape: const CircleBorder(),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -223,11 +239,7 @@ class IconAction extends StatelessWidget {
         splashColor: c.pressedOverlay,
         child: SizedBox.square(
           dimension: 40,
-          child: Icon(
-            icon,
-            size: 20,
-            color: onPressed == null ? c.textFaint : c.text,
-          ),
+          child: Icon(icon, size: 20, color: fg),
         ),
       ),
     );
