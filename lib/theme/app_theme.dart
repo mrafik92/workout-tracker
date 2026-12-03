@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 // ─── Palette ──────────────────────────────────────────────────────────────────
 
@@ -503,6 +502,9 @@ class AppTypography extends ThemeExtension<AppTypography> {
     required this.axis,
   });
 
+  /// The app's typeface, declared under `fonts:` in pubspec.yaml.
+  static const String fontFamily = 'Inter';
+
   /// Builds the scale on top of [base] (the font) in the colours of [c].
   factory AppTypography.from(AppColors c, [TextStyle base = const TextStyle()]) {
     final b = base.copyWith(
@@ -728,15 +730,14 @@ class AppThemeData {
     final navSelected = isDark ? AppColors.darkText : palette.primary;
 
     // The one place the app's typeface is chosen.
-    final baseText = GoogleFonts.interTextTheme(
-      ThemeData(brightness: brightness).textTheme,
-    );
+    // Inter is bundled (assets/fonts, weights 400-800) so every weight renders
+    // offline; a runtime-fetched family only carries the one weight it loaded.
+    final baseText = ThemeData(brightness: brightness)
+        .textTheme
+        .apply(fontFamily: AppTypography.fontFamily);
     final type = AppTypography.from(
       colors,
-      TextStyle(
-        fontFamily: baseText.bodyMedium?.fontFamily,
-        fontFamilyFallback: baseText.bodyMedium?.fontFamilyFallback,
-      ),
+      const TextStyle(fontFamily: AppTypography.fontFamily),
     );
 
     final controlShape = RoundedRectangleBorder(
