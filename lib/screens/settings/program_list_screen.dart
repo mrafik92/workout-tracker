@@ -7,14 +7,8 @@ import '../../providers/database_provider.dart';
 import '../../providers/next_workout_provider.dart';
 import '../../widgets/glass_background.dart';
 import '../../widgets/glass_route.dart';
+import '../../theme/app_theme.dart';
 import 'program_setup_screen.dart';
-
-// ── Colours ───────────────────────────────────────────────────────────────────
-const _indigo = Color(0xFF6366F1);
-const _indigoLight = Color(0xFF818CF8);
-const _blue = Color(0xFF32ADE6);
-const _blueLight = Color(0xFF67C9E8);
-const _red = Color(0xFFFF453A);
 
 class ProgramListScreen extends ConsumerStatefulWidget {
   final bool autoPromptCreate;
@@ -47,7 +41,7 @@ class _ProgramListScreenState extends ConsumerState<ProgramListScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Programs')),
       floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: _indigo,
+        backgroundColor: context.colors.accentStrong,
         foregroundColor: Colors.white,
         elevation: 0,
         icon: const Icon(Icons.add),
@@ -370,8 +364,8 @@ class _ProgramTileState extends ConsumerState<_ProgramTile> {
                                     child: FilledButton.tonalIcon(
                                       style: FilledButton.styleFrom(
                                         backgroundColor:
-                                            _indigo.withValues(alpha: 0.22),
-                                        foregroundColor: _indigoLight,
+                                            context.colors.accentStrong.withValues(alpha: 0.22),
+                                        foregroundColor: context.colors.accentStrong,
                                         padding: const EdgeInsets.symmetric(
                                             horizontal: 10, vertical: 6),
                                         minimumSize: const Size(0, 32),
@@ -395,7 +389,7 @@ class _ProgramTileState extends ConsumerState<_ProgramTile> {
                                   icon: Icon(
                                     Icons.delete_outline,
                                     size: 18,
-                                    color: _red.withValues(alpha: 0.55),
+                                    color: context.colors.danger.withValues(alpha: 0.55),
                                   ),
                                   onPressed: () =>
                                       _confirmDelete(context),
@@ -500,13 +494,13 @@ class _IconBadge extends StatelessWidget {
 
     switch (status) {
       case 0: // active
-        badgeBg = _indigo.withValues(alpha: 0.2);
-        badgeBorder = _indigo.withValues(alpha: 0.3);
-        iconColor = _indigoLight;
+        badgeBg = context.colors.accentStrong.withValues(alpha: 0.2);
+        badgeBorder = context.colors.accentStrong.withValues(alpha: 0.3);
+        iconColor = context.colors.accentStrong;
       case 1: // completed
-        badgeBg = _blue.withValues(alpha: 0.15);
-        badgeBorder = _blue.withValues(alpha: 0.25);
-        iconColor = _blueLight;
+        badgeBg = context.colors.accent.withValues(alpha: 0.15);
+        badgeBorder = context.colors.accent.withValues(alpha: 0.25);
+        iconColor = context.colors.accent;
       default: // draft
         badgeBg = Colors.white.withValues(alpha: 0.07);
         badgeBorder = Colors.white.withValues(alpha: 0.12);
@@ -540,13 +534,13 @@ class _StatusChip extends StatelessWidget {
         padding:
             const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [_indigo, _indigoLight],
+          gradient: LinearGradient(
+            colors: [context.colors.accentStrong, context.colors.accentStrong],
           ),
           borderRadius: BorderRadius.circular(20),
           boxShadow: [
             BoxShadow(
-              color: _indigo.withValues(alpha: 0.4),
+              color: context.colors.accentStrong.withValues(alpha: 0.4),
               blurRadius: 8,
               offset: const Offset(0, 2),
             ),
@@ -568,16 +562,16 @@ class _StatusChip extends StatelessWidget {
       padding:
           const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: _blue.withValues(alpha: 0.18),
-        border: Border.all(color: _blue.withValues(alpha: 0.3)),
+        color: context.colors.accent.withValues(alpha: 0.18),
+        border: Border.all(color: context.colors.accent.withValues(alpha: 0.3)),
         borderRadius: BorderRadius.circular(20),
       ),
-      child: const Text(
+      child: Text(
         '✓ Completed',
         style: TextStyle(
           fontSize: 10,
           fontWeight: FontWeight.w800,
-          color: _blueLight,
+          color: context.colors.accent,
         ),
       ),
     );
@@ -609,10 +603,10 @@ class _ProgressBar extends ConsumerWidget {
             children: [
               Text(
                 'Week $week of $total',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
-                  color: _indigo,
+                  color: context.colors.accentStrong,
                 ),
               ),
               const SizedBox(width: 8),
@@ -622,9 +616,9 @@ class _ProgressBar extends ConsumerWidget {
                   child: LinearProgressIndicator(
                     value: progress,
                     backgroundColor:
-                        _indigo.withValues(alpha: 0.15),
+                        context.colors.accentStrong.withValues(alpha: 0.15),
                     valueColor:
-                        const AlwaysStoppedAnimation(_indigo),
+                        AlwaysStoppedAnimation(context.colors.accentStrong),
                     minHeight: 4,
                   ),
                 ),

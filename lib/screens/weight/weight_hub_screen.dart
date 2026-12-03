@@ -16,6 +16,7 @@ import '../../widgets/liquid_glass_container.dart';
 import 'weight_goal_setup_screen.dart';
 import 'widgets/weigh_in_sheet.dart';
 
+import '../../theme/app_theme.dart';
 /// Weight Hub (User Story 1 & 3): hero plan card, trend chart with
 /// actual-vs-projected lines, and a history log — or an empty state
 /// prompting the user to set a goal (FR-001 – FR-003, FR-014 – FR-021).
@@ -125,7 +126,7 @@ class _HeroCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = WeightGoalStatusStyle.of(progress.verdict);
+    final style = WeightGoalStatusStyle.of(progress.verdict, context.colors);
     final fraction = (progress.progressFraction ?? 0).clamp(0.0, 1.0);
     final weeksLeft = progress.weeksRemaining;
 
@@ -201,7 +202,7 @@ class _StatusPill extends StatelessWidget {
       decoration: BoxDecoration(
         color: style.color.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: style.color.withValues(alpha: 0.35)),
+        border: Border.all(color: context.colors.outline(style.color.withValues(alpha: 0.35))),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -281,7 +282,7 @@ class _TrendChartCard extends StatelessWidget {
     // both bounds are already whole numbers, so labels never repeat.
     var yInterval = ((maxY - minY) / 4).ceil();
     if (yInterval < 1) yInterval = 1;
-    final style = WeightGoalStatusStyle.of(progress.verdict);
+    final style = WeightGoalStatusStyle.of(progress.verdict, context.colors);
 
     return LiquidGlassContainer(
       borderRadius: 24,
@@ -296,9 +297,9 @@ class _TrendChartCard extends StatelessWidget {
               const SizedBox(width: 8),
               const Text('Trend', style: TextStyle(fontWeight: FontWeight.w700)),
               const Spacer(),
-              _legendDot(const Color(0xFF38BDF8), 'Actual'),
+              _legendDot(context.colors.accent, 'Actual'),
               const SizedBox(width: 10),
-              _legendDot(const Color(0xFF818CF8), 'Projected'),
+              _legendDot(context.colors.accentAlt, 'Projected'),
             ],
           ),
           const SizedBox(height: 16),
@@ -360,7 +361,7 @@ class _TrendChartCard extends StatelessWidget {
                   LineChartBarData(
                     spots: projectedSpots,
                     isCurved: false,
-                    color: const Color(0xFF818CF8),
+                    color: context.colors.accentAlt,
                     barWidth: 2,
                     dashArray: [6, 4],
                     dotData: const FlDotData(show: false),
@@ -368,7 +369,7 @@ class _TrendChartCard extends StatelessWidget {
                   LineChartBarData(
                     spots: actualSpots,
                     isCurved: true,
-                    color: const Color(0xFF38BDF8),
+                    color: context.colors.accent,
                     barWidth: 2.5,
                     dotData: FlDotData(
                       show: true,
@@ -376,7 +377,7 @@ class _TrendChartCard extends StatelessWidget {
                         final isLast = index == actualSpots.length - 1;
                         return FlDotCirclePainter(
                           radius: isLast ? 4.5 : 2.5,
-                          color: isLast ? style.color : const Color(0xFF38BDF8),
+                          color: isLast ? style.color : context.colors.accent,
                           strokeWidth: 0,
                         );
                       },
@@ -456,9 +457,9 @@ class _HistoryRow extends StatelessWidget {
     final deltaColor = delta == null
         ? Colors.white54
         : delta < -0.001
-            ? const Color(0xFF38BDF8)
+            ? context.colors.accent
             : delta > 0.001
-                ? const Color(0xFFFF9F0A)
+                ? context.colors.warning
                 : Colors.white54;
 
     return ListTile(

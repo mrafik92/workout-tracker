@@ -36,6 +36,7 @@ import 'widgets/rest_pill.dart';
 import 'widgets/resume_prompt_overlay.dart';
 import 'widgets/countdown_overlay.dart';
 
+import '../../theme/app_theme.dart';
 enum _ProgramChangeScope { temporary, permanent }
 
 class _ProgramOrderItem {
@@ -1318,7 +1319,9 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       _sessionItems[itemIdx].skipped = true;
       if (itemIdx == _currentItemIdx) {
         int next = _currentItemIdx + 1;
-        while (next < _sessionItems.length && _sessionItems[next].skipped) next++;
+        while (next < _sessionItems.length && _sessionItems[next].skipped) {
+          next++;
+        }
         if (next < _sessionItems.length) {
           _activateItemAt(next);
         }
@@ -1485,7 +1488,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       temporaryIcon: Icons.delete_sweep_outlined,
       permanentLabel: 'Save to program permanently',
       permanentIcon: Icons.playlist_remove_rounded,
-      permanentColor: Colors.red.shade300,
+      permanentColor: context.colors.danger,
       showPermanent: hasProgramEntry,
     );
     if (!mounted || choice == null) {
@@ -1576,7 +1579,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
             ActionTile(icon: Icons.skip_next, label: 'Skip Exercise',
                 onTap: () { Navigator.pop(ctx); _skipExercise(itemIdx); }),
             if (wodItem is StandaloneWodExercise)
-              ActionTile(icon: Icons.delete_outline, label: 'Remove', color: Colors.red.shade300,
+              ActionTile(icon: Icons.delete_outline, label: 'Remove', color: context.colors.danger,
                   onTap: () { Navigator.pop(ctx); _removeExerciseWithProgramChoice(itemIdx); }),
             const SizedBox(height: 4),
           ]),
@@ -1606,7 +1609,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
             ActionTile(
                 icon: Icons.delete_outline,
                 label: isLastInCircuit ? 'Remove (last · removes circuit)' : 'Remove from Circuit',
-                color: Colors.red.shade300,
+                color: context.colors.danger,
                 onTap: () { Navigator.pop(ctx); _removeCircuitExercise(itemIdx, exIdx); }),
             const SizedBox(height: 4),
           ]),
@@ -1630,7 +1633,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
                 onTap: () { Navigator.pop(ctx); _showAddExerciseSheet(itemIdx + 1); }),
             ActionTile(icon: Icons.skip_next, label: 'Skip Circuit',
                 onTap: () { Navigator.pop(ctx); _skipExercise(itemIdx); }),
-            ActionTile(icon: Icons.delete_outline, label: 'Remove Circuit', color: Colors.red.shade300,
+            ActionTile(icon: Icons.delete_outline, label: 'Remove Circuit', color: context.colors.danger,
                 onTap: () { Navigator.pop(ctx); _removeCircuit(itemIdx); }),
             const SizedBox(height: 4),
           ]),
@@ -2756,7 +2759,7 @@ class _EditSetSheetState extends State<_EditSetSheet> {
       padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
       child: Container(
         decoration: BoxDecoration(
-          color: const Color(0xFF1e2030),
+          color: context.colors.sheet,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         ),
         padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),

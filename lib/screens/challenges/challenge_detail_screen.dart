@@ -7,6 +7,7 @@ import '../../widgets/glass_background.dart';
 import '../../widgets/liquid_glass_container.dart';
 import 'challenge_attempt_sheet.dart';
 
+import '../../theme/app_theme.dart';
 class ChallengeDetailScreen extends ConsumerWidget {
   final int challengeId;
   final Color accentColor;
@@ -114,11 +115,11 @@ class ChallengeDetailScreen extends ConsumerWidget {
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 8, vertical: 3),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFFBBF24)
+                              color: context.colors.gold
                                   .withValues(alpha: 0.16),
                               borderRadius: BorderRadius.circular(99),
                               border: Border.all(
-                                color: const Color(0xFFFBBF24)
+                                color: context.colors.gold
                                     .withValues(alpha: 0.4),
                               ),
                             ),
@@ -126,10 +127,10 @@ class ChallengeDetailScreen extends ConsumerWidget {
                               data.conqueredCount == 1
                                   ? '🏅 1 Target Conquered'
                                   : '🏅 ×${data.conqueredCount} Conquered',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w800,
-                                color: Color(0xFFFBBF24),
+                                color: context.colors.gold,
                               ),
                             ),
                           ),
@@ -202,7 +203,7 @@ class ChallengeDetailScreen extends ConsumerWidget {
                                   showChallengeAttemptSheet(context, ref, data),
                               style: FilledButton.styleFrom(
                                 backgroundColor: accentColor,
-                                foregroundColor: const Color(0xFF082F49),
+                                foregroundColor: context.colors.onSolid,
                               ),
                               icon: Icon(
                                 data.mode == ExerciseTrackingMode.timed
@@ -260,19 +261,19 @@ class ChallengeDetailScreen extends ConsumerWidget {
                             horizontal: 10, vertical: 6),
                         decoration: BoxDecoration(
                           color:
-                              const Color(0xFFFBBF24).withValues(alpha: 0.14),
+                              context.colors.gold.withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
-                            color: const Color(0xFFFBBF24)
+                            color: context.colors.gold
                                 .withValues(alpha: 0.35),
                           ),
                         ),
                         child: Text(
                           '🏅 ${_fmtMilestone(data.mode, m)}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w800,
-                            color: Color(0xFFFBBF24),
+                            color: context.colors.gold,
                           ),
                         ),
                       ),
@@ -347,16 +348,16 @@ class ChallengeDetailScreen extends ConsumerWidget {
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 8, vertical: 3),
                               decoration: BoxDecoration(
-                                color: const Color(0xFF34D399)
+                                color: context.colors.success
                                     .withValues(alpha: 0.16),
                                 borderRadius: BorderRadius.circular(8),
                               ),
-                              child: const Text(
+                              child: Text(
                                 'Target ✓',
                                 style: TextStyle(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w800,
-                                  color: Color(0xFF34D399),
+                                  color: context.colors.success,
                                 ),
                               ),
                             ),

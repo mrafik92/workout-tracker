@@ -5,6 +5,7 @@ import '../../../utils/rir_conversion.dart';
 import '../models/session_models.dart';
 import '../session_formatters.dart';
 
+import '../../../theme/app_theme.dart';
 class HistoryChipRow extends StatefulWidget {
   final List<WorkoutSet> lastSets;
   final bool isTimed;
@@ -37,7 +38,7 @@ class HistoryChipRow extends StatefulWidget {
 }
 
 class _HistoryChipRowState extends State<HistoryChipRow> {
-  static const _lastDoneHighlight = Color(0xFF34D399);
+  Color get _lastDoneHighlight => context.colors.success;
 
   int _tab = 0;
 
@@ -105,7 +106,7 @@ class _HistoryChipRowState extends State<HistoryChipRow> {
                   Container(
                     width: 5,
                     height: 5,
-                    decoration: const BoxDecoration(
+                    decoration: BoxDecoration(
                       color: _lastDoneHighlight,
                       shape: BoxShape.circle,
                     ),
@@ -138,11 +139,11 @@ class _HistoryChipRowState extends State<HistoryChipRow> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
             decoration: BoxDecoration(
-              color: Colors.amber.withValues(alpha: 0.08),
+              color: context.colors.gold.withValues(alpha: 0.08),
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Colors.amber.withValues(alpha: 0.25)),
+              border: Border.all(color: context.colors.outline(context.colors.gold.withValues(alpha: 0.25))),
             ),
-            child: Text('PR $prStr', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.amber)),
+            child: Text('PR $prStr', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: context.colors.gold)),
           ),
       ]),
       if (widget.expanded && hasHistory) ...[
@@ -170,7 +171,7 @@ class _HistoryChipRowState extends State<HistoryChipRow> {
                       Container(
                         width: 6,
                         height: 6,
-                        decoration: const BoxDecoration(
+                        decoration: BoxDecoration(
                           color: _lastDoneHighlight,
                           shape: BoxShape.circle,
                         ),
@@ -200,7 +201,7 @@ class _HistoryChipRowState extends State<HistoryChipRow> {
                           color: _lastDoneHighlight.withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(4),
                         ),
-                        child: const Text(
+                        child: Text(
                           'LAST',
                           style: TextStyle(
                             fontSize: 8,
@@ -228,8 +229,6 @@ class _HistoryChipRowState extends State<HistoryChipRow> {
 
 /// Compact two-way switch: "Variant B · 25 Nov [LAST]" | "Ex A · 18 Nov".
 class _HistorySwitch extends StatelessWidget {
-  static const _lastDoneHighlight = Color(0xFF34D399);
-
   final List<ExerciseHistory> tabs;
   final int selected;
   final ValueChanged<int> onSelect;
@@ -237,6 +236,7 @@ class _HistorySwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final highlight = context.colors.success;
     final accent = Theme.of(context).colorScheme.primary;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -253,14 +253,14 @@ class _HistorySwitch extends StatelessWidget {
                   color: i == selected
                       ? accent.withValues(alpha: 0.18)
                       : (tabs[i].isLastDone
-                          ? _lastDoneHighlight.withValues(alpha: 0.06)
+                          ? highlight.withValues(alpha: 0.06)
                           : Colors.white.withValues(alpha: 0.04)),
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
                     color: i == selected
                         ? accent.withValues(alpha: 0.5)
                         : (tabs[i].isLastDone
-                            ? _lastDoneHighlight.withValues(alpha: 0.26)
+                            ? highlight.withValues(alpha: 0.26)
                             : Colors.white.withValues(alpha: 0.08)),
                   ),
                 ),
@@ -271,8 +271,8 @@ class _HistorySwitch extends StatelessWidget {
                       Container(
                         width: 5,
                         height: 5,
-                        decoration: const BoxDecoration(
-                          color: _lastDoneHighlight,
+                        decoration: BoxDecoration(
+                          color: highlight,
                           shape: BoxShape.circle,
                         ),
                       ),
@@ -302,16 +302,16 @@ class _HistorySwitch extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 4, vertical: 1),
                         decoration: BoxDecoration(
-                          color: _lastDoneHighlight.withValues(alpha: 0.15),
+                          color: highlight.withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(4),
                         ),
-                        child: const Text(
+                        child: Text(
                           'LAST',
                           style: TextStyle(
                             fontSize: 8,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 0.4,
-                            color: _lastDoneHighlight,
+                            color: highlight,
                           ),
                         ),
                       ),

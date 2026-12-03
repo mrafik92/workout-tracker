@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../models/weight_suggestion.dart';
 import '../session_formatters.dart';
 
+import '../../../theme/app_theme.dart';
 // ─── Shared leaf widgets for the active-session cards ───────────────────────────
 
 class StatusBadge extends StatelessWidget {
@@ -87,7 +88,7 @@ class TimedSetInput extends StatelessWidget {
     return Column(children: [
       if (stopped)
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          const Icon(Icons.check_circle, color: Colors.green, size: 20),
+          Icon(Icons.check_circle, color: context.colors.success, size: 20),
           const SizedBox(width: 8),
           Text(fmtSec(elapsed), style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
           const SizedBox(width: 4),
@@ -101,7 +102,7 @@ class TimedSetInput extends StatelessWidget {
             onPressed: onStop,
             icon: const Icon(Icons.stop_circle_outlined),
             label: const Text('Stop'),
-            style: OutlinedButton.styleFrom(foregroundColor: Colors.red, side: const BorderSide(color: Colors.red)),
+            style: OutlinedButton.styleFrom(foregroundColor: context.colors.danger, side: BorderSide(color: context.colors.danger)),
           ),
         ])
       else
@@ -135,21 +136,21 @@ class SuggestionBadge extends StatelessWidget {
 
     switch (suggestion.type) {
       case SuggestionType.increase:
-        accent = const Color(0xFF34D399);
-        bgTint = const Color(0xFF064E3B);
+        accent = context.colors.success;
+        bgTint = context.colors.wash(context.colors.success);
         tagLabel = isTimed ? '↑ TIME' : '↑ WEIGHT';
       case SuggestionType.increaseReps:
-        accent = const Color(0xFF38BDF8);
-        bgTint = const Color(0xFF0C4A6E);
+        accent = context.colors.accent;
+        bgTint = context.colors.wash(context.colors.accent);
         tagLabel = '↑ REPS';
       case SuggestionType.maintain:
       case SuggestionType.noHistory:
-        accent = const Color(0xFF818CF8);
-        bgTint = const Color(0xFF1E1B4B);
+        accent = context.colors.accentAlt;
+        bgTint = context.colors.wash(context.colors.accentAlt);
         tagLabel = 'HOLD';
       case SuggestionType.decrease:
-        accent = const Color(0xFFFBBF24);
-        bgTint = const Color(0xFF451A03);
+        accent = context.colors.gold;
+        bgTint = context.colors.wash(context.colors.gold);
         tagLabel = isTimed ? '↓ TIME' : '↓ WEIGHT';
     }
 

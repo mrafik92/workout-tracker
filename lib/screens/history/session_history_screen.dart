@@ -11,6 +11,7 @@ import '../../widgets/glass_background.dart';
 import '../../widgets/glass_route.dart';
 import 'session_detail_screen.dart';
 
+import '../../theme/app_theme.dart';
 class SessionHistoryScreen extends ConsumerWidget {
   const SessionHistoryScreen({super.key});
 
@@ -308,7 +309,7 @@ class _DateBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const indigo = Color(0xFF6366F1);
+    final indigo = context.colors.accentStrong;
     const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
     final bg = isMostRecent
         ? indigo.withValues(alpha: 0.25)
@@ -349,17 +350,17 @@ class _PrChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const indigo = Color(0xFF6366F1);
+    final indigo = context.colors.accentStrong;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: indigo.withValues(alpha: 0.18),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: indigo.withValues(alpha: 0.35)),
+        border: Border.all(color: context.colors.outline(indigo.withValues(alpha: 0.35))),
       ),
       child: Text(
         '🏆 $prCount PR${prCount > 1 ? 's' : ''}',
-        style: const TextStyle(
+        style: TextStyle(
             fontSize: 11, fontWeight: FontWeight.w600, color: indigo),
       ),
     );
@@ -394,8 +395,8 @@ class _StatsStrip extends StatelessWidget {
     final deltaColor = delta == null
         ? null
         : delta.startsWith('↑')
-            ? const Color(0xFF34C759)
-            : const Color(0xFFFF453A);
+            ? context.colors.success
+            : context.colors.danger;
 
     final cols = <Widget>[
       _StatCol(

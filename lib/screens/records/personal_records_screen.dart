@@ -19,6 +19,7 @@ import '../../widgets/liquid_glass_container.dart';
 import '../history/session_detail_screen.dart';
 import 'exercise_history_screen.dart';
 
+import '../../theme/app_theme.dart';
 class PersonalRecordsScreen extends ConsumerStatefulWidget {
   const PersonalRecordsScreen({super.key});
 
@@ -310,7 +311,7 @@ class _PersonalRecordsScreenState extends ConsumerState<PersonalRecordsScreen> {
     final chosen = await showModalBottomSheet<Exercise>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF141826),
+      backgroundColor: context.colors.sheet,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -415,17 +416,17 @@ class _PersonalRecordsScreenState extends ConsumerState<PersonalRecordsScreen> {
                                           padding: const EdgeInsets.symmetric(
                                               horizontal: 8, vertical: 4),
                                           decoration: BoxDecoration(
-                                            color: const Color(0xFF34D399)
+                                            color: context.colors.success
                                                 .withValues(alpha: 0.16),
                                             borderRadius:
                                                 BorderRadius.circular(8),
                                           ),
                                           child: Text(
                                             'Goal: ${_fmtW(existingGoal.targetWeightKg)} × ${existingGoal.targetReps}',
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontSize: 11,
                                               fontWeight: FontWeight.w700,
-                                              color: Color(0xFF34D399),
+                                              color: context.colors.success,
                                             ),
                                           ),
                                         )
@@ -660,10 +661,10 @@ class _PersonalRecordsScreenState extends ConsumerState<PersonalRecordsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Row(
+                Row(
                   children: [
                     Icon(Icons.flag_rounded,
-                        color: Color(0xFF34D399), size: 22),
+                        color: context.colors.success, size: 22),
                     SizedBox(width: 10),
                     Expanded(
                       child: Text(
@@ -877,18 +878,18 @@ class _PersonalRecordsScreenState extends ConsumerState<PersonalRecordsScreen> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFA78BFA).withValues(alpha: 0.16),
+                  color: context.colors.accentAlt.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(99),
                   border: Border.all(
-                    color: const Color(0xFFA78BFA).withValues(alpha: 0.35),
+                    color: context.colors.outline(context.colors.accentAlt.withValues(alpha: 0.35)),
                   ),
                 ),
                 child: Text(
                   'Ref BW: ${_fmtW(bodyweightKg)} kg',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
-                    color: Color(0xFFA78BFA),
+                    color: context.colors.accentAlt,
                   ),
                 ),
               ),
@@ -1398,7 +1399,7 @@ class _PinnedGoalCard extends StatelessWidget {
         (goal.targetWeightKg - currentCapAtTargetReps).clamp(0.0, 999.0);
 
     final statusColor =
-        achieved ? const Color(0xFF34D399) : const Color(0xFF38BDF8);
+        achieved ? context.colors.success : context.colors.accent;
 
     return GestureDetector(
       onTap: onOpenHistory,
@@ -1450,7 +1451,7 @@ class _PinnedGoalCard extends StatelessWidget {
                     color: statusColor.withValues(alpha: 0.16),
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
-                      color: statusColor.withValues(alpha: 0.4),
+                      color: context.colors.outline(statusColor.withValues(alpha: 0.4)),
                     ),
                   ),
                   child: Text(
@@ -1532,7 +1533,7 @@ class _PinnedGoalCard extends StatelessWidget {
                       color: statusColor.withValues(alpha: 0.10),
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                        color: statusColor.withValues(alpha: 0.32),
+                        color: context.colors.outline(statusColor.withValues(alpha: 0.32)),
                       ),
                     ),
                     child: Column(
@@ -1716,15 +1717,15 @@ class _MilestoneCard extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 9, vertical: 3.5),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFA78BFA).withValues(alpha: 0.18),
+                        color: context.colors.accentAlt.withValues(alpha: 0.18),
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
                         '$tierLabel · ${ratio.toStringAsFixed(2)}× BW',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w800,
-                          color: Color(0xFFA78BFA),
+                          color: context.colors.accentAlt,
                         ),
                       ),
                     ),
@@ -1758,10 +1759,10 @@ class _MilestoneCard extends StatelessWidget {
                     ),
                     Text(
                       'Next: ${nextTierMultiplier.toStringAsFixed(2)}× BW (${_fmtW(nextTargetKg)} kg)',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w800,
-                        color: Color(0xFF38BDF8),
+                        color: context.colors.accent,
                       ),
                     ),
                   ],
@@ -1773,8 +1774,8 @@ class _MilestoneCard extends StatelessWidget {
                     value: tierProgress,
                     minHeight: 7,
                     backgroundColor: Colors.white.withValues(alpha: 0.08),
-                    valueColor: const AlwaysStoppedAnimation<Color>(
-                        Color(0xFFA78BFA)),
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                        context.colors.accentAlt),
                   ),
                 ),
                 const SizedBox(height: 6),
@@ -1918,7 +1919,7 @@ class _LiftRecordTile extends ConsumerWidget {
               borderRadius: BorderRadius.circular(18),
               border: Border.all(
                 color: goal != null
-                    ? const Color(0xFF34D399).withValues(alpha: 0.35)
+                    ? context.colors.success.withValues(alpha: 0.35)
                     : Theme.of(context)
                         .colorScheme
                         .outline
@@ -1951,7 +1952,7 @@ class _LiftRecordTile extends ConsumerWidget {
                         color: accent.withValues(alpha: 0.14),
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
-                          color: accent.withValues(alpha: 0.35),
+                          color: context.colors.outline(accent.withValues(alpha: 0.35)),
                         ),
                       ),
                       child: Row(
@@ -1994,7 +1995,7 @@ class _LiftRecordTile extends ConsumerWidget {
                           goal != null ? Icons.flag : Icons.flag_outlined,
                           size: 18,
                           color: goal != null
-                              ? const Color(0xFF34D399)
+                              ? context.colors.success
                               : Colors.white38,
                         ),
                         tooltip: 'Set Target Goal',
@@ -2017,7 +2018,7 @@ class _LiftRecordTile extends ConsumerWidget {
                         color: accent.withValues(alpha: 0.10),
                         borderRadius: BorderRadius.circular(6),
                         border: Border.all(
-                          color: accent.withValues(alpha: 0.24),
+                          color: context.colors.outline(accent.withValues(alpha: 0.24)),
                         ),
                       ),
                       child: Text(
@@ -2062,19 +2063,19 @@ class _LiftRecordTile extends ConsumerWidget {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 7, vertical: 2),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF34D399).withValues(alpha: 0.12),
+                          color: context.colors.success.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(6),
                           border: Border.all(
                             color:
-                                const Color(0xFF34D399).withValues(alpha: 0.3),
+                                context.colors.outline(context.colors.success.withValues(alpha: 0.3)),
                           ),
                         ),
                         child: Text(
                           'Goal: ${_fmtW(goal!.targetWeightKg)} kg × ${goal!.targetReps}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFF34D399),
+                            color: context.colors.success,
                           ),
                         ),
                       ),
@@ -2350,15 +2351,15 @@ class _CompactSessionLogTile extends StatelessWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFBBF24).withValues(alpha: 0.18),
+                    color: context.colors.gold.withValues(alpha: 0.18),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
                     '🏆 ${stats!.prCount} PR',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 10.5,
                       fontWeight: FontWeight.w800,
-                      color: Color(0xFFFBBF24),
+                      color: context.colors.gold,
                     ),
                   ),
                 ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../session_formatters.dart';
 
+import '../../../theme/app_theme.dart';
 // ─── Pure text-buffer logic ─────────────────────────────────────────────────
 //
 // Kept free of widget/BuildContext state so the digit/decimal/backspace/clear
@@ -221,11 +222,11 @@ class _NumericKeypadSheetState extends State<NumericKeypadSheet> {
     final displayText = _buffer.text;
 
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFF1E2030), Color(0xFF0F172A)],
+          colors: [context.colors.sheet, context.colors.sheetDeep],
         ),
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),

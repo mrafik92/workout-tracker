@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../theme/app_theme.dart';
 class ResumePromptOverlay extends StatelessWidget {
   final int? savedAtMs;
   final VoidCallback onResume;
@@ -45,7 +46,7 @@ class ResumePromptOverlay extends StatelessWidget {
               Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 PromptAction(icon: Icons.restart_alt, label: 'Restart', color: Colors.white70, onTap: onRestart),
                 const SizedBox(width: 40),
-                PromptAction(icon: Icons.close, label: 'Discard', color: Colors.red.shade300, onTap: onDiscard),
+                PromptAction(icon: Icons.close, label: 'Discard', color: context.colors.danger, onTap: onDiscard),
               ]),
             ]),
           ),

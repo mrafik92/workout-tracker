@@ -14,6 +14,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../theme/app_theme.dart';
 /// Converts an RPE value to its RIR equivalent.
 double rirFromRpe(double rpe) => 10.0 - rpe;
 
@@ -85,12 +86,13 @@ String rirSemanticsLabel(double rir) {
 /// Color mapping (inverted vs the old RPE scale — lower RIR is harder and
 /// therefore "hotter"): 0–0.5 red, 1–1.5 orange, 2–2.5 yellow, 3 indigo,
 /// 3.5+ blue.
-Color rirColor(double rir) {
-  if (rir <= 0.5) return const Color(0xFFF87171);
-  if (rir <= 1.5) return const Color(0xFFFB923C);
-  if (rir <= 2.5) return const Color(0xFFFBBF24);
-  if (rir <= 3.0) return const Color(0xFF818CF8);
-  return const Color(0xFF38BDF8);
+Color rirColor(double rir, AppColors colors) {
+  final ramp = colors.effortRamp;
+  if (rir <= 0.5) return ramp[0];
+  if (rir <= 1.5) return ramp[1];
+  if (rir <= 2.5) return ramp[2];
+  if (rir <= 3.0) return ramp[3];
+  return ramp[4];
 }
 
 /// Compact read-only pill for a recorded or target RIR value, e.g. "1.5 RIR"
@@ -104,7 +106,7 @@ class RirPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = rirColor(rir);
+    final color = rirColor(rir, context.colors);
     final label =
         isTarget ? 'Target ${fmtRir(rir)} RIR' : '${fmtRir(rir)} RIR';
     final micro = rirMicrocopy[rir];
@@ -115,7 +117,7 @@ class RirPill extends StatelessWidget {
         decoration: BoxDecoration(
           color: color.withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: color.withValues(alpha: 0.35)),
+          border: Border.all(color: context.colors.outline(color.withValues(alpha: 0.35))),
         ),
         child: Text(
           label,

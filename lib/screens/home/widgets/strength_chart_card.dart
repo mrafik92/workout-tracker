@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../../providers/home_providers.dart';
 import '../../../widgets/liquid_glass_container.dart';
 
+import '../../../theme/app_theme.dart';
 class StrengthChartCard extends ConsumerWidget {
   const StrengthChartCard({super.key});
 
@@ -183,7 +184,7 @@ class _ChartContent extends ConsumerWidget {
                             : Icons.trending_down,
                         size: 16,
                         color:
-                            gained >= 0 ? Colors.green : Colors.orange,
+                            gained >= 0 ? context.colors.success : context.colors.warning,
                       ),
                       const SizedBox(width: 4),
                       Text(
@@ -191,7 +192,7 @@ class _ChartContent extends ConsumerWidget {
                         style: TextStyle(
                           fontSize: 12,
                           color:
-                              gained >= 0 ? Colors.green : Colors.orange,
+                              gained >= 0 ? context.colors.success : context.colors.warning,
                           fontWeight: FontWeight.w600,
                         ),
                       ),

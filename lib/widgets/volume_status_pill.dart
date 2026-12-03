@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/weekly_muscle_volume.dart';
+import '../theme/app_theme.dart';
 
 /// Athlete-facing style (color + icon + shape marker) for one of the three
 /// muscle-volume statuses. See design.md §3 — colorblind-safe (never color
@@ -18,26 +19,25 @@ class VolumeStatusStyle {
     required this.markerIcon,
   });
 
-  static VolumeStatusStyle of(MuscleVolumeStatus status, Brightness brightness) {
-    final isDark = brightness == Brightness.dark;
+  static VolumeStatusStyle of(MuscleVolumeStatus status, AppColors colors) {
     switch (status) {
       case MuscleVolumeStatus.undertrained:
         return VolumeStatusStyle(
-          color: isDark ? const Color(0xFFA78BFA) : const Color(0xFF6D28D9),
+          color: colors.volumeUnder,
           icon: Icons.trending_down_rounded,
           markerIcon: Icons.radio_button_unchecked,
           label: 'Undertrained',
         );
       case MuscleVolumeStatus.optimal:
         return VolumeStatusStyle(
-          color: isDark ? const Color(0xFF34D399) : const Color(0xFF047857),
+          color: colors.volumeOptimal,
           icon: Icons.check_circle_rounded,
           markerIcon: Icons.circle,
           label: 'Optimal',
         );
       case MuscleVolumeStatus.overtrained:
         return VolumeStatusStyle(
-          color: isDark ? const Color(0xFFE11D48) : const Color(0xFFBE123C),
+          color: colors.volumeOver,
           icon: Icons.warning_amber_rounded,
           markerIcon: Icons.change_history_rounded,
           label: 'Overtrained',
@@ -56,14 +56,14 @@ class VolumeStatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style =
-        VolumeStatusStyle.of(status, Theme.of(context).brightness);
+        VolumeStatusStyle.of(status, context.colors);
     return Container(
       padding: EdgeInsets.symmetric(
           horizontal: compact ? 8 : 10, vertical: compact ? 4 : 6),
       decoration: BoxDecoration(
         color: style.color.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: style.color.withValues(alpha: 0.35)),
+        border: Border.all(color: context.colors.outline(style.color.withValues(alpha: 0.35))),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

@@ -113,9 +113,16 @@ lib/
 
 ## UI conventions
 
-- Design language is "Liquid Glass": dark-first, frosted `LiquidGlassContainer` cards on `GlassBackground`,
-  `GlassRoute` transitions. Take colors from `Theme.of(context)` / `AppPalette` instead of hard-coding hex.
-  Both light and dark themes must work.
+- **The design system is [`docs/specs/2026-12-03-ui-rework-design.md`](docs/specs/2026-12-03-ui-rework-design.md).
+  Read it before any UI work.** It replaces the older "Liquid Glass" language: flat charcoal background,
+  flat borderless cards, insets as the only fill inside a card, plain-text metadata instead of pills,
+  one white primary button per screen, blue for data, green/red/gold only for meaning. The
+  `LiquidGlassContainer` / `GlassCard` / `GlassBackground` widgets are legacy and are being replaced by
+  the kit in `lib/widgets/ui/`; `GlassRoute` transitions stay.
+- Take colors from `context.colors` (the `AppColors` tokens in `theme/app_theme.dart`) or
+  `Theme.of(context).colorScheme`. `theme/app_theme.dart` is the single theme file: colour, type, spacing
+  and radius tokens all live there. Never hard-code hex, `Colors.white54` or an ad-hoc alpha text colour
+  in a screen; add a token instead. Both themes must work.
 - New screen widgets go in `screens/<feature>/widgets/` as public classes. Keep them presentational, with
   data in and callbacks out.
 

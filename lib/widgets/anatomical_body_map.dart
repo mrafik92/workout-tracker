@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import '../models/weekly_muscle_volume.dart';
+import '../theme/app_theme.dart';
 import 'anatomical_body_map_data.dart';
 
 /// Parses an SVG path string containing `M`, `C`, and `Z` commands into a [ui.Path].
@@ -134,10 +135,10 @@ class _AnatomicalBodyMapState extends State<AnatomicalBodyMap>
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        gradient: const RadialGradient(
-          center: Alignment(0, -0.2),
+        gradient: RadialGradient(
+          center: const Alignment(0, -0.2),
           radius: 0.95,
-          colors: [Color(0xFF1B2036), Color(0xFF0E101B)],
+          colors: [context.colors.sheet, context.colors.sheetDeep],
         ),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
@@ -159,15 +160,15 @@ class _AnatomicalBodyMapState extends State<AnatomicalBodyMap>
                 ),
               ),
               _LegendDot(
-                  color: const Color(0xFF10B981), label: 'Optimal'),
+                  color: context.colors.success, label: 'Optimal'),
               const SizedBox(width: 8),
               _LegendDot(
-                  color: const Color(0xFFF59E0B), label: 'Under'),
+                  color: context.colors.gold, label: 'Under'),
               const SizedBox(width: 8),
-              _LegendDot(color: const Color(0xFFEF4444), label: 'Over'),
+              _LegendDot(color: context.colors.danger, label: 'Over'),
               const SizedBox(width: 8),
               _LegendDot(
-                  color: const Color(0xFF475569), label: '0 sets'),
+                  color: context.colors.neutralDim, label: '0 sets'),
             ],
           ),
           const SizedBox(height: 8),
@@ -195,7 +196,7 @@ class _AnatomicalBodyMapState extends State<AnatomicalBodyMap>
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
-                          color: _colorForRow(selectedRow),
+                          color: _colorForRow(selectedRow, context.colors),
                         ),
                       ),
                       const Spacer(),
@@ -260,12 +261,12 @@ class _AnatomicalBodyMapState extends State<AnatomicalBodyMap>
   static String _fmtSets(double v) =>
       v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
 
-  static Color _colorForRow(WeeklyMuscleVolume row) {
-    if (row.effectiveSets <= 0) return const Color(0xFF64748B);
+  static Color _colorForRow(WeeklyMuscleVolume row, AppColors colors) {
+    if (row.effectiveSets <= 0) return colors.neutral;
     return switch (row.status) {
-      MuscleVolumeStatus.optimal => const Color(0xFF34D399),
-      MuscleVolumeStatus.undertrained => const Color(0xFFFBBF24),
-      MuscleVolumeStatus.overtrained => const Color(0xFFF87171),
+      MuscleVolumeStatus.optimal => colors.success,
+      MuscleVolumeStatus.undertrained => colors.gold,
+      MuscleVolumeStatus.overtrained => colors.danger,
     };
   }
 }
@@ -373,6 +374,7 @@ class _FigurePane extends StatelessWidget {
                     byMuscle: byMuscle,
                     selectedMuscle: selectedMuscle,
                     pulseValue: pulseValue,
+                    colors: context.colors,
                   ),
                 ),
               );
@@ -390,6 +392,7 @@ class _BodyFigurePainter extends CustomPainter {
   final Map<String, WeeklyMuscleVolume> byMuscle;
   final String? selectedMuscle;
   final double pulseValue;
+  final AppColors colors;
 
   const _BodyFigurePainter({
     required this.outline,
@@ -397,12 +400,16 @@ class _BodyFigurePainter extends CustomPainter {
     required this.byMuscle,
     required this.selectedMuscle,
     required this.pulseValue,
+    required this.colors,
   });
 
   static const double _minX = 170;
   static const double _minY = 55;
   static const double _srcW = 684;
   static const double _srcH = 1430;
+
+  /// Dark outline for a filled muscle, derived from its own colour.
+  static Color _deep(Color fill) => Color.lerp(fill, Colors.black, 0.7)!;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -420,12 +427,12 @@ class _BodyFigurePainter extends CustomPainter {
     // 1. Body base silhouette
     final baseFill = Paint()
       ..style = PaintingStyle.fill
-      ..color = const Color(0xFF181C2E);
+      ..color = Color.lerp(colors.sheet, colors.neutralDim, 0.25)!;
     final baseStroke = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 5.0
       ..strokeJoin = StrokeJoin.round
-      ..color = const Color(0xFF475569);
+      ..color = colors.neutralDim;
 
     canvas.drawPath(outline, baseFill);
     canvas.drawPath(outline, baseStroke);
@@ -445,22 +452,22 @@ class _BodyFigurePainter extends CustomPainter {
       double alpha;
 
       if (row == null || row.effectiveSets <= 0) {
-        fillColor = const Color(0xFF334155);
-        strokeColor = const Color(0xFF1E293B);
+        fillColor = colors.neutralDim;
+        strokeColor = colors.sheet;
         alpha = isSelected ? 0.85 : 0.55;
       } else {
         switch (row.status) {
           case MuscleVolumeStatus.optimal:
-            fillColor = const Color(0xFF10B981);
-            strokeColor = const Color(0xFF064E3B);
+            fillColor = colors.success;
+            strokeColor = _deep(colors.success);
             alpha = 0.78 + 0.14 * pulseValue;
           case MuscleVolumeStatus.undertrained:
-            fillColor = const Color(0xFFF59E0B);
-            strokeColor = const Color(0xFF451A03);
+            fillColor = colors.gold;
+            strokeColor = _deep(colors.gold);
             alpha = 0.78;
           case MuscleVolumeStatus.overtrained:
-            fillColor = const Color(0xFFEF4444);
-            strokeColor = const Color(0xFF450A0A);
+            fillColor = colors.danger;
+            strokeColor = _deep(colors.danger);
             alpha = 0.82 + 0.14 * pulseValue;
         }
       }
@@ -488,5 +495,6 @@ class _BodyFigurePainter extends CustomPainter {
   bool shouldRepaint(covariant _BodyFigurePainter oldDelegate) =>
       oldDelegate.byMuscle != byMuscle ||
       oldDelegate.selectedMuscle != selectedMuscle ||
-      oldDelegate.pulseValue != pulseValue;
+      oldDelegate.pulseValue != pulseValue ||
+      oldDelegate.colors != colors;
 }

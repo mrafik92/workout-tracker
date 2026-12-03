@@ -10,6 +10,7 @@ import '../../widgets/glass_route.dart';
 import '../reports/weekly_muscle_report_screen.dart';
 import 'wod_exercise_setup_screen.dart';
 
+import '../../theme/app_theme.dart';
 class WodSetupScreen extends ConsumerStatefulWidget {
   final int phaseId;
   const WodSetupScreen({super.key, required this.phaseId});
@@ -137,8 +138,8 @@ class _WodSetupScreenState extends ConsumerState<WodSetupScreen> {
               child: const Text('Cancel')),
           TextButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Delete',
-                  style: TextStyle(color: Colors.red))),
+              child: Text('Delete',
+                  style: TextStyle(color: context.colors.danger))),
         ],
       ),
     );

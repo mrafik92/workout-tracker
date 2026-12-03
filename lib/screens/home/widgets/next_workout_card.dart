@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../models/next_wod_result.dart';
@@ -10,6 +9,7 @@ import '../../../widgets/glass_route.dart';
 import '../../log/active_session_screen.dart';
 import '../week_wods_screen.dart';
 
+import '../../../theme/app_theme.dart';
 String _lastDoneLabel(DateTime? date) {
   if (date == null) return '';
   final now = DateTime.now();
@@ -139,28 +139,37 @@ class _NextWodContentState extends ConsumerState<_NextWodContent> {
     final cs = Theme.of(context).colorScheme;
     final lastDone = _lastDoneLabel(widget.result.lastSessionDate);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    const emerald = Color(0xFF34D399);
-    const sky = Color(0xFF0EA5E9);
+    final colors = context.colors;
+    // Decorative in light; neutral in dark so green keeps meaning "done".
+    final emerald = colors.icon(AppHue.success);
+    final sky = colors.accent;
 
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(26),
-        gradient: LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: isDark
-              ? [
-                  Colors.white.withValues(alpha: 0.06),
-                  sky.withValues(alpha: 0.14),
-                ]
-              : [
+        // Dark: a flat card with the accent glowing in from the top-right
+        // corner. Light keeps its left-to-right wash and outline.
+        gradient: isDark
+            ? RadialGradient(
+                center: Alignment.topRight,
+                radius: 2.2,
+                colors: [
+                  Color.alphaBlend(sky.withValues(alpha: 0.30), cs.surface),
+                  cs.surface,
+                ],
+                stops: const [0.0, 0.6],
+              )
+            : LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                colors: [
                   Colors.white.withValues(alpha: 0.90),
                   sky.withValues(alpha: 0.10),
                 ],
-        ),
+              ),
         border: Border.all(
           color: isDark
-              ? Colors.white.withValues(alpha: 0.11)
+              ? Colors.transparent
               : Colors.black.withValues(alpha: 0.08),
         ),
       ),
@@ -178,7 +187,7 @@ class _NextWodContentState extends ConsumerState<_NextWodContent> {
                   color: emerald.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(999),
                   border: Border.all(
-                    color: emerald.withValues(alpha: 0.25),
+                    color: context.colors.outline(emerald.withValues(alpha: 0.25)),
                   ),
                 ),
                 child: Row(
@@ -206,8 +215,8 @@ class _NextWodContentState extends ConsumerState<_NextWodContent> {
                         fontWeight: FontWeight.w700,
                         letterSpacing: 1.0,
                         color: isDark
-                            ? const Color(0xFF86EFAC)
-                            : const Color(0xFF047857),
+                            ? cs.onSurface.withValues(alpha: 0.75)
+                            : Color.lerp(emerald, Colors.black, 0.45),
                       ),
                     ),
                   ],
@@ -301,40 +310,29 @@ class _NextWodContentState extends ConsumerState<_NextWodContent> {
               ],
             ),
           ] else ...[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        widget.result.wodTemplate.name,
-                        style: Theme.of(context).textTheme.titleLarge!.copyWith(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w700,
-                              height: 1.15,
-                            ),
-                      ),
-                      if (lastDone.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          lastDone,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: cs.onSurface.withValues(alpha: 0.56),
-                          ),
-                        ),
-                      ],
-                    ],
+            Text(
+              widget.result.wodTemplate.name,
+              style: Theme.of(context).textTheme.titleLarge!.copyWith(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    height: 1.15,
                   ),
+            ),
+            if (lastDone.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                lastDone,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: cs.onSurface.withValues(alpha: 0.56),
                 ),
-                const SizedBox(width: 12),
-                _SideLaunchButton(
-                  onPressed: () => _onStartOrResume(),
-                  label: 'Start',
-                ),
-              ],
+              ),
+            ],
+            const SizedBox(height: 14),
+            _PillButton(
+              onPressed: () => _onStartOrResume(),
+              icon: Icons.play_arrow_rounded,
+              label: 'Start Workout',
             ),
           ],
         ],
@@ -361,15 +359,15 @@ class _PillButton extends StatelessWidget {
     return Container(
       height: 48,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(999),
-        gradient: const LinearGradient(
+        borderRadius: BorderRadius.circular(14),
+        gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF34D399), Color(0xFF0EA5E9)],
+          colors: [context.colors.heroStart, context.colors.heroEnd],
         ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF34D399).withValues(alpha: 0.25),
+            color: context.colors.heroGlow,
             blurRadius: 18,
             offset: const Offset(0, 6),
           ),
@@ -378,83 +376,22 @@ class _PillButton extends StatelessWidget {
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: BorderRadius.circular(14),
           onTap: onPressed,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 20, color: const Color(0xFF06131A)),
+              Icon(icon, size: 20, color: context.colors.onHero),
               const SizedBox(width: 8),
               Text(
                 label,
-                style: GoogleFonts.spaceGrotesk(
+                style: TextStyle(
                   fontSize: 14.5,
                   fontWeight: FontWeight.w700,
-                  color: const Color(0xFF06131A),
+                  color: context.colors.onHero,
                 ),
               ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SideLaunchButton extends StatelessWidget {
-  final VoidCallback onPressed;
-  final String label;
-
-  const _SideLaunchButton({
-    required this.onPressed,
-    required this.label,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 48,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(999),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF34D399), Color(0xFF0EA5E9)],
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF34D399).withValues(alpha: 0.25),
-            blurRadius: 18,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(999),
-          onTap: onPressed,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  label,
-                  style: GoogleFonts.spaceGrotesk(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: const Color(0xFF06131A),
-                  ),
-                ),
-                const SizedBox(width: 7),
-                const Icon(
-                  Icons.arrow_forward_rounded,
-                  size: 16,
-                  color: Color(0xFF06131A),
-                ),
-              ],
-            ),
           ),
         ),
       ),

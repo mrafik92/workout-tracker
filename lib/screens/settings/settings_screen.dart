@@ -19,6 +19,7 @@ import '../tasks/daily_tasks_screen.dart';
 import '../history/session_history_screen.dart';
 import '../weight/weight_hub_screen.dart';
 
+import '../../theme/app_theme.dart';
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -74,7 +75,7 @@ class SettingsScreen extends ConsumerWidget {
                 items: [
                   _NavItem(
                     icon: Icons.fitness_center,
-                    color: const Color(0xFF6366F1),
+                    color: context.colors.icon(AppHue.accentStrong),
                     title: 'Programs',
                     subtitle: 'Manage plans',
                     onTap: () => Navigator.of(context).push(
@@ -83,7 +84,7 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                   _NavItem(
                     icon: Icons.bolt_rounded,
-                    color: const Color(0xFF38BDF8),
+                    color: context.colors.icon(AppHue.accent),
                     title: 'Flash Workouts',
                     subtitle: 'Quick routines',
                     onTap: () => Navigator.of(context).push(
@@ -92,7 +93,7 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                   _NavItem(
                     icon: Icons.medication_outlined,
-                    color: const Color(0xFF34C759),
+                    color: context.colors.icon(AppHue.success),
                     title: 'Supplements',
                     subtitle: 'Stack & log',
                     onTap: () => Navigator.of(context).push(
@@ -101,7 +102,7 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                   _NavItem(
                     icon: Icons.history,
-                    color: const Color(0xFF32ADE6),
+                    color: context.colors.icon(AppHue.accent),
                     title: 'History',
                     subtitle: 'Past sessions',
                     onTap: () => Navigator.of(context).push(
@@ -110,7 +111,7 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                   _NavItem(
                     icon: Icons.menu_book,
-                    color: const Color(0xFFFF9F0A),
+                    color: context.colors.icon(AppHue.warning),
                     title: 'Exercises',
                     subtitle: 'Library',
                     onTap: () => Navigator.of(context).push(
@@ -119,7 +120,7 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                   _NavItem(
                     icon: Icons.monitor_weight_outlined,
-                    color: const Color(0xFF38BDF8),
+                    color: context.colors.icon(AppHue.accent),
                     title: 'Weight',
                     subtitle: 'Goal & log',
                     onTap: () => Navigator.of(context).push(
@@ -214,16 +215,23 @@ class _ProfileHeroCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              cs.primary.withValues(alpha: 0.22),
-              cs.primary.withValues(alpha: 0.07),
-            ],
-          ),
+          color: context.colors.pillOutlines
+              ? null
+              : context.colors.tintedSurface(cs.primary),
+          gradient: context.colors.pillOutlines
+              ? LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    cs.primary.withValues(alpha: 0.22),
+                    cs.primary.withValues(alpha: 0.07),
+                  ],
+                )
+              : null,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: cs.primary.withValues(alpha: 0.28)),
+          border: Border.all(
+            color: context.colors.outline(cs.primary.withValues(alpha: 0.28)),
+          ),
         ),
         child: Row(children: [
           // Avatar
@@ -261,7 +269,7 @@ class _ProfileHeroCard extends StatelessWidget {
                     _HeroBadge(
                       label:
                           'BMI ${calc!.bmi.toStringAsFixed(1)} · ${calc!.bmiCategory}',
-                      color: _bmiColor(calc!.bmi),
+                      color: _bmiColor(context, calc!.bmi),
                     ),
                     _HeroBadge(
                       label: '${calc!.dailyCalories.round()} kcal',
@@ -289,11 +297,11 @@ class _ProfileHeroCard extends StatelessWidget {
     );
   }
 
-  Color _bmiColor(double bmi) {
-    if (bmi < 18.5) return const Color(0xFF32ADE6);
-    if (bmi < 25) return const Color(0xFF34C759);
-    if (bmi < 30) return const Color(0xFFFF9F0A);
-    return const Color(0xFFFF453A);
+  Color _bmiColor(BuildContext context, double bmi) {
+    if (bmi < 18.5) return context.colors.accent;
+    if (bmi < 25) return context.colors.success;
+    if (bmi < 30) return context.colors.warning;
+    return context.colors.danger;
   }
 }
 
@@ -309,7 +317,7 @@ class _HeroBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
+        border: Border.all(color: context.colors.outline(color.withValues(alpha: 0.35))),
       ),
       child: Text(label,
           style: TextStyle(
@@ -429,7 +437,7 @@ class _AppearanceTile extends StatelessWidget {
           : Colors.white.withValues(alpha: 0.80),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: Row(children: [
-        const Icon(Icons.dark_mode, size: 26, color: Color(0xFF6366F1)),
+        Icon(Icons.dark_mode, size: 26, color: context.colors.accentStrong),
         const SizedBox(width: 12),
         Expanded(
           child: Text('Dark Mode',
@@ -453,7 +461,7 @@ class _DangerCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const softRose = Color(0xFFF87171);
+    final softRose = context.colors.danger;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return GestureDetector(
       onTap: onTap,
@@ -471,9 +479,9 @@ class _DangerCard extends StatelessWidget {
             decoration: BoxDecoration(
               color: softRose.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: softRose.withValues(alpha: 0.25)),
+              border: Border.all(color: context.colors.outline(softRose.withValues(alpha: 0.25))),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.delete_outline_rounded,
               size: 19,
               color: softRose,

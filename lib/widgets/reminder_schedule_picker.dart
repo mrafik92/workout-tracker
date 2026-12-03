@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'drum_picker.dart';
 
+import '../theme/app_theme.dart';
 const _weekdayShort = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
 /// Reusable reminder configuration block used in both Daily Tasks and Flash
@@ -79,7 +80,7 @@ class ReminderSchedulePicker extends StatelessWidget {
                 color: scheme.primary.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
-                  color: scheme.primary.withValues(alpha: 0.35),
+                  color: context.colors.outline(scheme.primary.withValues(alpha: 0.35)),
                 ),
               ),
               child: Row(
@@ -200,7 +201,7 @@ class _DrumTimePickerSheet extends StatefulWidget {
 }
 
 class _DrumTimePickerSheetState extends State<_DrumTimePickerSheet> {
-  static const _bg = Color(0xFF141829);
+  Color get _bg => context.colors.sheet;
   late int _hour = widget.initialHour.clamp(0, 23);
   late int _minute = widget.initialMinute.clamp(0, 59);
 
@@ -213,7 +214,7 @@ class _DrumTimePickerSheetState extends State<_DrumTimePickerSheet> {
   Widget build(BuildContext context) {
     final accent = Theme.of(context).colorScheme.primary;
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: _bg,
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),

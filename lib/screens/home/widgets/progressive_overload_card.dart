@@ -5,6 +5,7 @@ import '../../../widgets/glass_route.dart';
 import '../../../widgets/liquid_glass_container.dart';
 import '../../reports/progressive_overload_detail_screen.dart';
 
+import '../../../theme/app_theme.dart';
 class ProgressiveOverloadCard extends ConsumerWidget {
   const ProgressiveOverloadCard({super.key});
 
@@ -54,21 +55,19 @@ class _OverloadBody extends StatelessWidget {
           decoration: BoxDecoration(
             border: Border(
               bottom: BorderSide(
-                color: Colors.white.withValues(alpha: 0.08),
+                color: Colors.transparent,
               ),
             ),
           ),
           child: const Row(
             children: [
-              Text('📈', style: TextStyle(fontSize: 15)),
-              SizedBox(width: 7),
               Text(
                 'PROGRESSIVE OVERLOAD',
                 style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w900,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
                   letterSpacing: 0.9,
-                  color: Colors.white,
+                  color: Colors.white54,
                 ),
               ),
             ],
@@ -106,19 +105,19 @@ class _OverloadBody extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 9, vertical: 3),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF818CF8).withValues(alpha: 0.16),
+                        color: context.colors.accentAlt.withValues(alpha: 0.16),
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
                           color:
-                              const Color(0xFF818CF8).withValues(alpha: 0.35),
+                              context.colors.outline(context.colors.accentAlt.withValues(alpha: 0.35)),
                         ),
                       ),
-                      child: const Text(
+                      child: Text(
                         'Baseline Week',
                         style: TextStyle(
                           fontSize: 10.5,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF818CF8),
+                          color: context.colors.accentAlt,
                         ),
                       ),
                     ),
@@ -215,14 +214,14 @@ class _OverloadBody extends StatelessWidget {
                     if (summary.weightUpCount > 0)
                       Expanded(
                         flex: summary.weightUpCount,
-                        child: Container(color: const Color(0xFF34D399)),
+                        child: Container(color: context.colors.success),
                       ),
                     if (summary.repsOrTimeUpCount > 0)
                       Expanded(
                         flex: summary.repsOrTimeUpCount,
                         child: Container(
                           margin: const EdgeInsets.only(left: 2),
-                          color: const Color(0xFF38BDF8),
+                          color: context.colors.accent,
                         ),
                       ),
                     if (summary.heldCount > 0)
@@ -230,7 +229,7 @@ class _OverloadBody extends StatelessWidget {
                         flex: summary.heldCount,
                         child: Container(
                           margin: const EdgeInsets.only(left: 2),
-                          color: const Color(0xFF818CF8),
+                          color: context.colors.accentAlt,
                         ),
                       ),
                     if (summary.droppedCount > 0)
@@ -238,7 +237,7 @@ class _OverloadBody extends StatelessWidget {
                         flex: summary.droppedCount,
                         child: Container(
                           margin: const EdgeInsets.only(left: 2),
-                          color: const Color(0xFFFBBF24),
+                          color: context.colors.gold,
                         ),
                       ),
                   ],
@@ -256,7 +255,7 @@ class _OverloadBody extends StatelessWidget {
                     children: [
                       _BucketPill(
                         label: '↑ ${summary.weightUpCount} Weight Up',
-                        color: const Color(0xFF34D399),
+                        color: context.colors.success,
                         onTap: () => Navigator.of(context).push(
                           glassRoute(const ProgressiveOverloadDetailScreen(
                             initialFilter: OverloadBucket.weightUp,
@@ -265,7 +264,7 @@ class _OverloadBody extends StatelessWidget {
                       ),
                       _BucketPill(
                         label: '↑ ${summary.repsOrTimeUpCount} Reps/Time Up',
-                        color: const Color(0xFF38BDF8),
+                        color: context.colors.accent,
                         onTap: () => Navigator.of(context).push(
                           glassRoute(const ProgressiveOverloadDetailScreen(
                             initialFilter: OverloadBucket.repsOrTimeUp,
@@ -274,7 +273,7 @@ class _OverloadBody extends StatelessWidget {
                       ),
                       _BucketPill(
                         label: '= ${summary.heldCount} Held',
-                        color: const Color(0xFF818CF8),
+                        color: context.colors.accentAlt,
                         onTap: () => Navigator.of(context).push(
                           glassRoute(const ProgressiveOverloadDetailScreen(
                             initialFilter: OverloadBucket.held,
@@ -284,7 +283,7 @@ class _OverloadBody extends StatelessWidget {
                       if (summary.droppedCount > 0)
                         _BucketPill(
                           label: '↓ ${summary.droppedCount} Dropped',
-                          color: const Color(0xFFFBBF24),
+                          color: context.colors.gold,
                           onTap: () => Navigator.of(context).push(
                             glassRoute(const ProgressiveOverloadDetailScreen(
                               initialFilter: OverloadBucket.dropped,
@@ -318,14 +317,14 @@ class _VsWeek1Pill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isUp = pct >= 0;
-    final color = isUp ? const Color(0xFF34D399) : const Color(0xFFFBBF24);
+    final color = isUp ? context.colors.success : context.colors.gold;
     final sign = isUp ? '+' : '';
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
+        border: Border.all(color: context.colors.outline(color.withValues(alpha: 0.35))),
       ),
       child: Text(
         '${isUp ? '↑' : '↓'} $sign${pct.toStringAsFixed(1)}% vs Week 1',
@@ -354,7 +353,7 @@ class _BucketPill extends StatelessWidget {
         decoration: BoxDecoration(
           color: color.withValues(alpha: 0.14),
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: color.withValues(alpha: 0.32)),
+          border: Border.all(color: context.colors.outline(color.withValues(alpha: 0.32))),
         ),
         child: Text(
           label,
@@ -399,8 +398,8 @@ class _MiniWeekBars extends StatelessWidget {
                     height: barH,
                     decoration: BoxDecoration(
                       color: isLast
-                          ? const Color(0xFF34D399)
-                          : const Color(0xFF818CF8)
+                          ? context.colors.chartBar
+                          : context.colors.chartBarPast
                               .withValues(alpha: 0.35 + 0.15 * i),
                       borderRadius: const BorderRadius.vertical(
                         top: Radius.circular(3),
@@ -414,7 +413,7 @@ class _MiniWeekBars extends StatelessWidget {
                       fontSize: 9,
                       fontWeight: isLast ? FontWeight.w800 : FontWeight.w600,
                       color: isLast
-                          ? const Color(0xFF34D399)
+                          ? context.colors.chartBar
                           : Colors.white.withValues(alpha: 0.38),
                     ),
                   ),

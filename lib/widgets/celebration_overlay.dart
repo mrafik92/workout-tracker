@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 
+import '../theme/app_theme.dart';
+
 /// Brief green checkmark that pops and fades — for task completion.
 void showTaskDoneFlash(BuildContext context) {
   final overlay = Overlay.of(context);
@@ -106,11 +108,11 @@ class _TaskDoneFlashState extends State<_TaskDoneFlash>
                 width: 88,
                 height: 88,
                 decoration: BoxDecoration(
-                  color: Colors.green.withValues(alpha: 0.92),
+                  color: context.colors.success.withValues(alpha: 0.92),
                   shape: BoxShape.circle,
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.green.withValues(alpha: 0.4),
+                      color: context.colors.success.withValues(alpha: 0.4),
                       blurRadius: 24,
                       spreadRadius: 4,
                     ),
@@ -266,7 +268,8 @@ class _PrOverlayState extends State<_PrOverlay>
                 child: AnimatedBuilder(
                   animation: _confettiCtrl,
                   builder: (_, child) => CustomPaint(
-                    painter: _ConfettiPainter(_particles, _confettiCtrl.value),
+                    painter: _ConfettiPainter(
+                        _particles, _confettiCtrl.value, context.colors.confetti),
                   ),
                 ),
               ),
@@ -281,19 +284,22 @@ class _PrOverlayState extends State<_PrOverlay>
                 width: 220,
                 padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
+                  gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [Color(0xFF1e1b4b), Color(0xFF1a1a2e)],
+                    colors: [
+                      context.colors.wash(context.colors.accentStrong),
+                      context.colors.sheet,
+                    ],
                   ),
                   borderRadius: BorderRadius.circular(24),
                   border: Border.all(
-                    color: const Color(0xFF6366F1).withValues(alpha: 0.5),
+                    color: context.colors.accentStrong.withValues(alpha: 0.5),
                     width: 1.5,
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFF6366F1).withValues(alpha: 0.3),
+                      color: context.colors.accentStrong.withValues(alpha: 0.3),
                       blurRadius: 40,
                       spreadRadius: 2,
                     ),
@@ -309,7 +315,7 @@ class _PrOverlayState extends State<_PrOverlay>
                         shape: BoxShape.circle,
                         gradient: RadialGradient(
                           colors: [
-                            const Color(0xFFFBBF24).withValues(alpha: 0.25),
+                            context.colors.gold.withValues(alpha: 0.25),
                             Colors.transparent,
                           ],
                         ),
@@ -319,12 +325,12 @@ class _PrOverlayState extends State<_PrOverlay>
                       ),
                     ),
                     const SizedBox(height: 8),
-                    const Text(
+                    Text(
                       'NEW PR!',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
-                        color: Color(0xFFFFD700),
+                        color: context.colors.gold,
                         letterSpacing: 0.05,
                         decoration: TextDecoration.none,
                       ),
@@ -391,7 +397,7 @@ class _PrOverlayState extends State<_PrOverlay>
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF6366F1).withValues(alpha: 0.9),
+                          color: context.colors.accentStrong.withValues(alpha: 0.9),
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: const Text(
@@ -425,7 +431,7 @@ class _Particle {
   final double y;
   final double vx;
   final double vy;
-  final Color color;
+  final int colorIndex;
   final double size;
   final double angle;
   final double spin;
@@ -435,14 +441,7 @@ class _Particle {
         y = -0.1 - Random().nextDouble() * 0.4,
         vx = (Random().nextDouble() - 0.5) * 0.5,
         vy = 0.5 + Random().nextDouble() * 0.8,
-        color = const [
-          Color(0xFFFFD700),
-          Color(0xFF6366F1),
-          Color(0xFFEC4899),
-          Color(0xFF22D3EE),
-          Color(0xFF4ADE80),
-          Color(0xFFFF6B35),
-        ][Random().nextInt(6)],
+        colorIndex = Random().nextInt(6),
         size = 6 + Random().nextDouble() * 8,
         angle = Random().nextDouble() * pi * 2,
         spin = (Random().nextDouble() - 0.5) * 12;
@@ -452,7 +451,9 @@ class _ConfettiPainter extends CustomPainter {
   final List<_Particle> particles;
   final double t;
 
-  _ConfettiPainter(this.particles, this.t);
+  final List<Color> palette;
+
+  _ConfettiPainter(this.particles, this.t, this.palette);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -462,7 +463,7 @@ class _ConfettiPainter extends CustomPainter {
       final py = (p.y + p.vy * t) * size.height;
       if (py > size.height + 20) continue;
       final opacity = t < 0.7 ? 1.0 : 1.0 - ((t - 0.7) / 0.3);
-      paint.color = p.color.withValues(alpha: opacity.clamp(0.0, 1.0));
+      paint.color = palette[p.colorIndex % palette.length].withValues(alpha: opacity.clamp(0.0, 1.0));
       canvas.save();
       canvas.translate(px, py);
       canvas.rotate(p.angle + p.spin * t);
@@ -540,11 +541,11 @@ class _WorkoutCompleteOverlayState extends State<_WorkoutCompleteOverlay>
                   width: 110,
                   height: 110,
                   decoration: BoxDecoration(
-                    color: Colors.green,
+                    color: context.colors.success,
                     shape: BoxShape.circle,
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.green.withValues(alpha: 0.5),
+                        color: context.colors.success.withValues(alpha: 0.5),
                         blurRadius: 32,
                         spreadRadius: 8,
                       ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../utils/rir_conversion.dart';
 
+import '../../../theme/app_theme.dart';
 /// Which context the sheet is being shown in — controls title/subtitle
 /// copy only; the picker itself is identical.
 enum RirSheetMode { logged, target }
@@ -77,11 +78,11 @@ class _RirSheetState extends State<RirSheet> {
     final title = isTarget ? 'Target RIR' : 'How many reps were left?';
 
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFF1E2030), Color(0xFF0F172A)],
+          colors: [context.colors.sheet, context.colors.sheetDeep],
         ),
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
@@ -209,7 +210,7 @@ class _RirChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = value == null ? Colors.white54 : rirColor(value!);
+    final color = value == null ? Colors.white54 : rirColor(value!, context.colors);
     final label = value == null ? 'None' : fmtRir(value!);
     final semanticsLabel = value == null
         ? 'Clear RIR, effort not recorded'
@@ -317,7 +318,7 @@ class _SelectedSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = rirColor(rir);
+    final color = rirColor(rir, context.colors);
     final micro = rirMicrocopy[rir] ?? '';
     return Container(
       width: double.infinity,

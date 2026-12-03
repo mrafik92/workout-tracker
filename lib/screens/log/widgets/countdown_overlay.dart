@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../theme/app_theme.dart';
 class CountdownOverlay extends StatelessWidget {
   final int secondsLeft;
   final String exerciseName;
@@ -30,7 +31,7 @@ class CountdownOverlay extends StatelessWidget {
             child: Text(
               isGo ? 'GO!' : '$secondsLeft',
               key: ValueKey(secondsLeft),
-              style: TextStyle(color: isGo ? Colors.greenAccent : Colors.white, fontSize: 100, fontWeight: FontWeight.w900, height: 1),
+              style: TextStyle(color: isGo ? context.colors.success : Colors.white, fontSize: 100, fontWeight: FontWeight.w900, height: 1),
             ),
           ),
           const SizedBox(height: 32),

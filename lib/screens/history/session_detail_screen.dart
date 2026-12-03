@@ -12,6 +12,7 @@ import '../../widgets/glass_background.dart';
 import '../../widgets/liquid_glass_container.dart';
 import '../../widgets/vibrant_text.dart';
 
+import '../../theme/app_theme.dart';
 class SessionDetailScreen extends ConsumerStatefulWidget {
   final WorkoutSession session;
   const SessionDetailScreen({super.key, required this.session});
@@ -66,8 +67,8 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
               child: const Text('Cancel')),
           TextButton(
               onPressed: () => Navigator.pop(c, true),
-              child: const Text('Delete',
-                  style: TextStyle(color: Color(0xFFFF453A)))),
+              child: Text('Delete',
+                  style: TextStyle(color: context.colors.danger))),
         ],
       ),
     );
@@ -268,11 +269,11 @@ class _StatsHeader extends StatelessWidget {
       if (pct >= 0) {
         deltaStr =
             '↑ +${pct.toStringAsFixed(0)}% vs last ${session.workoutName}';
-        deltaColor = const Color(0xFF34C759);
+        deltaColor = context.colors.success;
       } else {
         deltaStr =
             '↓ ${pct.toStringAsFixed(0)}% vs last ${session.workoutName}';
-        deltaColor = const Color(0xFFFF453A);
+        deltaColor = context.colors.danger;
       }
     }
 
@@ -478,8 +479,8 @@ class _SetRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const indigo = Color(0xFF6366F1);
-    const red = Color(0xFFFF453A);
+    final indigo = context.colors.accentStrong;
+    final red = context.colors.danger;
 
     return GestureDetector(
       onLongPress: onLongPress,
@@ -706,8 +707,8 @@ class _EditSetSheetState extends ConsumerState<_EditSetSheet> {
         widget.isTimed ? _durationSeconds > 0 : (_weight > 0 && _reps > 0);
 
     return Container(
-      decoration: const BoxDecoration(
-        color: Color(0xFF1C1C1E),
+      decoration: BoxDecoration(
+        color: context.colors.sheet,
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       padding: EdgeInsets.fromLTRB(20, 12, 20, bottom + 20),
@@ -785,7 +786,7 @@ class _EditSetSheetState extends ConsumerState<_EditSetSheet> {
                     min: 0.0,
                     max: 5.0,
                     divisions: 10,
-                    activeColor: rirColor(_rir),
+                    activeColor: rirColor(_rir, context.colors),
                     onChanged: (v) => setState(() {
                       _rir = v;
                       _rirSet = true;
@@ -800,7 +801,7 @@ class _EditSetSheetState extends ConsumerState<_EditSetSheet> {
                     style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
-                        color: rirColor(_rir)),
+                        color: rirColor(_rir, context.colors)),
                   ),
                 ),
               ],
@@ -831,7 +832,7 @@ class _EditSetSheetState extends ConsumerState<_EditSetSheet> {
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: Color(0xFF6366F1)),
+                borderSide: BorderSide(color: context.colors.accentStrong),
               ),
             ),
           ),
@@ -841,7 +842,7 @@ class _EditSetSheetState extends ConsumerState<_EditSetSheet> {
             child: FilledButton(
               onPressed: (saveEnabled && !_saving) ? _save : null,
               style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF6366F1),
+                backgroundColor: context.colors.accentStrong,
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14)),

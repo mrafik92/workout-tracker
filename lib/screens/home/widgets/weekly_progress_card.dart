@@ -7,6 +7,7 @@ import '../../../providers/home_providers.dart';
 import '../../../utils/rir_conversion.dart';
 import '../../../widgets/liquid_glass_container.dart';
 
+import '../../../theme/app_theme.dart';
 String _formatTonnageStatic(double kg) => kg.toStringAsFixed(0);
 
 class WeeklyProgressCard extends ConsumerWidget {
@@ -47,16 +48,16 @@ class WeeklyProgressCard extends ConsumerWidget {
         children: [
           _sectionLabel('WEEKLY PROGRESS'),
           const SizedBox(height: 10),
-          _volumeHero(data),
+          _volumeHero(context, data),
           const SizedBox(height: 12),
-          _sparkline(data.sparkline),
+          _sparkline(context, data.sparkline),
           const SizedBox(height: 14),
           _statsStrip(context, data),
           const _Divider(),
           const SizedBox(height: 12),
           _sectionLabel('MUSCLE BALANCE'),
           const SizedBox(height: 10),
-          _muscleBalance(data),
+          _muscleBalance(context, data),
         ],
       ),
     );
@@ -72,7 +73,7 @@ class WeeklyProgressCard extends ConsumerWidget {
         ),
       );
 
-  Widget _volumeHero(WeeklyProgressData data) {
+  Widget _volumeHero(BuildContext context, WeeklyProgressData data) {
     final delta = data.tonnageDeltaPct;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
@@ -114,21 +115,21 @@ class WeeklyProgressCard extends ConsumerWidget {
           ],
         ),
         const Spacer(),
-        if (delta != null) _trendPill(delta),
+        if (delta != null) _trendPill(context, delta),
       ],
     );
   }
 
-  Widget _trendPill(double pct) {
+  Widget _trendPill(BuildContext context, double pct) {
     final isUp = pct >= 0;
-    final color = isUp ? const Color(0xFF34C759) : const Color(0xFFFF453A);
+    final color = isUp ? context.colors.success : context.colors.danger;
     final label = '${isUp ? '↑' : '↓'} ${pct.abs().toStringAsFixed(1)}%';
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withValues(alpha: 0.30)),
+        border: Border.all(color: context.colors.outline(color.withValues(alpha: 0.30))),
       ),
       child: Text(
         label,
@@ -143,7 +144,7 @@ class WeeklyProgressCard extends ConsumerWidget {
 
   String _formatTonnage(double kg) => _formatTonnageStatic(kg);
 
-  Widget _sparkline(List<double> weeks) {
+  Widget _sparkline(BuildContext context, List<double> weeks) {
     final maxVal = weeks.fold(0.0, (a, b) => a > b ? a : b);
     return SizedBox(
       height: 32,
@@ -161,7 +162,7 @@ class WeeklyProgressCard extends ConsumerWidget {
                 alignment: Alignment.bottomCenter,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: const Color(0xFF6366F1).withValues(alpha: alpha),
+                    color: context.colors.accentStrong.withValues(alpha: alpha),
                     borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
                   ),
                 ),
@@ -198,8 +199,8 @@ class WeeklyProgressCard extends ConsumerWidget {
         deltaColor: rirDelta == null
             ? null
             : rirDelta < 0
-                ? const Color(0xFFFF9F0A)
-                : const Color(0xFF34C759),
+                ? context.colors.warning
+                : context.colors.success,
       ));
     }
 
@@ -211,8 +212,8 @@ class WeeklyProgressCard extends ConsumerWidget {
           ? null
           : '${setsDelta > 0 ? '↑' : '↓'} ${setsDelta.abs()} sets',
       deltaColor: setsDelta >= 0
-          ? const Color(0xFF34C759)
-          : const Color(0xFFFF453A),
+          ? context.colors.success
+          : context.colors.danger,
     ));
 
     return Row(
@@ -223,7 +224,7 @@ class WeeklyProgressCard extends ConsumerWidget {
     );
   }
 
-  Widget _muscleBalance(WeeklyProgressData data) {
+  Widget _muscleBalance(BuildContext context, WeeklyProgressData data) {
     final max = data.maxGroupTonnage;
     return Column(
       children: [
@@ -231,7 +232,7 @@ class WeeklyProgressCard extends ConsumerWidget {
           label: 'Push',
           tonnageKg: data.pushTonnageKg,
           sets: data.pushSets,
-          color: const Color(0xFF6366F1),
+          color: context.colors.accentStrong,
           fraction: max > 0 ? data.pushTonnageKg / max : 0,
         ),
         const SizedBox(height: 7),
@@ -239,7 +240,7 @@ class WeeklyProgressCard extends ConsumerWidget {
           label: 'Pull',
           tonnageKg: data.pullTonnageKg,
           sets: data.pullSets,
-          color: const Color(0xFF32ADE6),
+          color: context.colors.accent,
           fraction: max > 0 ? data.pullTonnageKg / max : 0,
         ),
         const SizedBox(height: 7),
@@ -247,7 +248,7 @@ class WeeklyProgressCard extends ConsumerWidget {
           label: 'Legs',
           tonnageKg: data.legsTonnageKg,
           sets: data.legsSets,
-          color: const Color(0xFF34C759),
+          color: context.colors.success,
           fraction: max > 0 ? data.legsTonnageKg / max : 0,
         ),
       ],

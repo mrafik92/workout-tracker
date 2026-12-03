@@ -10,6 +10,7 @@ import '../../widgets/glass_background.dart';
 import '../../widgets/glass_route.dart';
 import '../log/active_session_screen.dart';
 
+import '../../theme/app_theme.dart';
 String _lastDoneLabel(DateTime? date) {
   if (date == null) return 'Never done';
   final now = DateTime.now();
@@ -173,7 +174,7 @@ class _WeekWodsScreenState extends ConsumerState<WeekWodsScreen> {
                   padding: const EdgeInsets.symmetric(
                       horizontal: 16, vertical: 12),
                   decoration: BoxDecoration(
-                    color: const Color(0xCC0F172A),
+                    color: context.colors.sheet.withValues(alpha: 0.8),
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
                         color: Colors.white.withValues(alpha: 0.08)),
@@ -310,7 +311,7 @@ class _WodTile extends StatelessWidget {
                                 const SizedBox(width: 6),
                                 _Badge(
                                     label: 'IN PROGRESS',
-                                    color: Colors.orange),
+                                    color: context.colors.warning),
                               ],
                             ],
                           ),
@@ -495,21 +496,21 @@ class _SuggestionChip extends StatelessWidget {
 
     switch (suggestion.type) {
       case SuggestionType.increase:
-        accent = const Color(0xFF34D399);
-        bgTint = const Color(0xFF064E3B);
+        accent = context.colors.success;
+        bgTint = context.colors.wash(context.colors.success);
         tagLabel = isTimed ? '↑ TIME' : '↑ WEIGHT';
       case SuggestionType.increaseReps:
-        accent = const Color(0xFF38BDF8);
-        bgTint = const Color(0xFF0C4A6E);
+        accent = context.colors.accent;
+        bgTint = context.colors.wash(context.colors.accent);
         tagLabel = '↑ REPS';
       case SuggestionType.maintain:
       case SuggestionType.noHistory:
-        accent = const Color(0xFF818CF8);
-        bgTint = const Color(0xFF1E1B4B);
+        accent = context.colors.accentAlt;
+        bgTint = context.colors.wash(context.colors.accentAlt);
         tagLabel = 'HOLD';
       case SuggestionType.decrease:
-        accent = const Color(0xFFFBBF24);
-        bgTint = const Color(0xFF451A03);
+        accent = context.colors.gold;
+        bgTint = context.colors.wash(context.colors.gold);
         tagLabel = isTimed ? '↓ TIME' : '↓ WEIGHT';
     }
 

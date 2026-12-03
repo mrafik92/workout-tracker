@@ -11,6 +11,7 @@ import '../../../widgets/liquid_glass_container.dart';
 import '../../log/active_session_screen.dart';
 import '../../settings/wod_exercise_setup_screen.dart';
 
+import '../../../theme/app_theme.dart';
 const _dayLabels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
 class FlashWorkoutHomeCard extends ConsumerStatefulWidget {
@@ -76,8 +77,8 @@ class _FlashWorkoutHomeCardState extends ConsumerState<FlashWorkoutHomeCard> {
     final exerciseCount = result?.allExercises.length ?? 0;
 
     final accentColor = _hasProgress
-        ? Colors.amber
-        : (isDoneToday ? Colors.green : const Color(0xFF38BDF8));
+        ? context.colors.gold
+        : (isDoneToday ? context.colors.success : context.colors.accent);
 
     final metaParts = <String>[
       if (exerciseCount > 0)
@@ -157,7 +158,7 @@ class _FlashWorkoutHomeCardState extends ConsumerState<FlashWorkoutHomeCard> {
                   color: accentColor.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(18),
                   border:
-                      Border.all(color: accentColor.withValues(alpha: 0.45)),
+                      Border.all(color: context.colors.outline(accentColor.withValues(alpha: 0.45))),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,

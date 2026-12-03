@@ -6,6 +6,7 @@ import '../../../widgets/liquid_glass_container.dart';
 import '../../../widgets/vibrant_text.dart';
 import '../../tasks/daily_tasks_screen.dart';
 
+import '../../../theme/app_theme.dart';
 class DailyTasksCard extends ConsumerWidget {
   const DailyTasksCard({super.key});
 
@@ -25,7 +26,7 @@ class DailyTasksCard extends ConsumerWidget {
     final allDone = total > 0 && done == total;
 
     final scheme = Theme.of(context).colorScheme;
-    final accentColor = allDone ? Colors.green : scheme.primary;
+    final accentColor = allDone ? context.colors.success : scheme.primary;
 
     return GestureDetector(
       onTap: () => Navigator.of(context).push(glassRoute(const DailyTasksScreen())),
@@ -79,9 +80,10 @@ class DailyTasksCard extends ConsumerWidget {
                                 .textTheme
                                 .titleMedium!
                                 .copyWith(fontWeight: FontWeight.w600),
-                            gradientColors: const [
-                              Colors.green,
-                              Color(0xFF80FF80),
+                            gradientColors: [
+                              context.colors.success,
+                              Color.lerp(
+                                  context.colors.success, Colors.white, 0.4)!,
                             ],
                           )
                         : Text(
@@ -132,10 +134,10 @@ class _StreakBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: Colors.deepOrange.withValues(alpha: 0.15),
+        color: context.colors.warning.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: Colors.deepOrange.withValues(alpha: 0.4),
+          color: context.colors.outline(context.colors.warning.withValues(alpha: 0.4)),
           width: 1,
         ),
       ),
@@ -147,7 +149,7 @@ class _StreakBadge extends StatelessWidget {
           Text(
             '$streak day${streak == 1 ? '' : 's'}',
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: Colors.deepOrange,
+                  color: context.colors.warning,
                   fontWeight: FontWeight.w700,
                 ),
           ),

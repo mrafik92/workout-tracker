@@ -125,7 +125,7 @@ class _FloatingNavBar extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(20, 0, 20, max(bottomPad, 12) + 8),
+      padding: EdgeInsets.fromLTRB(36, 0, 36, max(bottomPad, 12) + 6),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(36),
         child: BackdropFilter(
@@ -133,14 +133,17 @@ class _FloatingNavBar extends StatelessWidget {
           child: Container(
             decoration: BoxDecoration(
               color: isDark
-                  ? Theme.of(context).colorScheme.surface.withValues(alpha: 0.78)
+                  ? Theme.of(context)
+                      .colorScheme
+                      .surfaceContainerHighest
+                      .withValues(alpha: 0.96)
                   : Colors.white.withValues(alpha: 0.90),
               borderRadius: BorderRadius.circular(36),
               border: Border.all(
                 color: Theme.of(context)
                     .colorScheme
                     .outline
-                    .withValues(alpha: 0.16),
+                    .withValues(alpha: isDark ? 0 : 0.16),
               ),
               boxShadow: [
                 BoxShadow(
@@ -150,12 +153,15 @@ class _FloatingNavBar extends StatelessWidget {
                 ),
               ],
             ),
-            padding: const EdgeInsets.all(6),
+            padding: const EdgeInsets.all(5),
             child: SizedBox(
-              height: 48,
+              height: 40,
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  final accent = Theme.of(context).colorScheme.primary;
+                  // Dark selects in white; the accent is reserved for data.
+                  final accent = isDark
+                      ? Theme.of(context).colorScheme.onSurface
+                      : Theme.of(context).colorScheme.primary;
                   final dimColor = Theme.of(context)
                       .colorScheme
                       .onSurface
@@ -174,46 +180,48 @@ class _FloatingNavBar extends StatelessWidget {
                         bottom: 0,
                         child: Container(
                           decoration: BoxDecoration(
-                            color: accent.withValues(alpha: 0.20),
+                            color: accent.withValues(alpha: isDark ? 0.12 : 0.20),
                             borderRadius: BorderRadius.circular(28),
                             border: Border.all(
-                              color: accent.withValues(alpha: 0.45),
+                              color:
+                                  accent.withValues(alpha: isDark ? 0 : 0.45),
                             ),
                           ),
                         ),
                       ),
-                      // ── Fixed 3-column icons + micro-labels ───────────────
+                      // ── Fixed 3-column icon + label pairs ───────────────
                       Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           for (int i = 0; i < navItems.length; i++)
                             Expanded(
                               child: GestureDetector(
                                 onTap: () => onTap(i),
                                 behavior: HitTestBehavior.opaque,
-                                child: Column(
+                                child: Row(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     Icon(
                                       selectedIndex == i
                                           ? navItems[i].$2
                                           : navItems[i].$1,
-                                      size: 20,
+                                      size: 18,
                                       color: selectedIndex == i
                                           ? accent
                                           : dimColor,
                                     ),
-                                    const SizedBox(height: 2),
+                                    const SizedBox(width: 6),
                                     Text(
                                       navItems[i].$3,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        fontSize: 10.5,
+                                        fontSize: 12.5,
                                         fontWeight: selectedIndex == i
-                                            ? FontWeight.w800
-                                            : FontWeight.w600,
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
                                         color: selectedIndex == i
-                                            ? Colors.white
+                                            ? (isDark ? accent : Colors.white)
                                             : dimColor,
                                       ),
                                     ),

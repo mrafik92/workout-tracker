@@ -9,6 +9,7 @@ import '../../widgets/glass_background.dart';
 import '../../widgets/glass_card.dart';
 import '../../widgets/liquid_glass_container.dart';
 
+import '../../theme/app_theme.dart';
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
 
@@ -141,7 +142,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   // ── Drum pickers ─────────────────────────────────────────────────────────────
 
-  static const _sheetBg = Color(0xFF1C1C20);
+  Color get _sheetBg => context.colors.sheet;
 
   Future<void> _showHeightPicker() async {
     final initVal = (_heightCm ?? 170).clamp(100.0, 250.0);
@@ -248,7 +249,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }) {
     final primary = Theme.of(ctx).colorScheme.primary;
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: _sheetBg,
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -294,9 +295,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               top: 0, left: 0, right: 0, height: 88,
               child: IgnorePointer(
                 child: Container(
-                  decoration: const BoxDecoration(gradient: LinearGradient(
+                  decoration: BoxDecoration(gradient: LinearGradient(
                     begin: Alignment.topCenter, end: Alignment.bottomCenter,
-                    colors: [_sheetBg, Color(0x001C1C20)],
+                    colors: [_sheetBg, _sheetBg.withValues(alpha: 0)],
                   )),
                 ),
               ),
@@ -306,9 +307,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               bottom: 0, left: 0, right: 0, height: 88,
               child: IgnorePointer(
                 child: Container(
-                  decoration: const BoxDecoration(gradient: LinearGradient(
+                  decoration: BoxDecoration(gradient: LinearGradient(
                     begin: Alignment.bottomCenter, end: Alignment.topCenter,
-                    colors: [_sheetBg, Color(0x001C1C20)],
+                    colors: [_sheetBg, _sheetBg.withValues(alpha: 0)],
                   )),
                 ),
               ),
@@ -376,7 +377,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 _InfoCard(children: [
                   _InfoRow(
                     icon: Icons.wc_rounded,
-                    iconColor: const Color(0xFF5E5CE6),
+                    iconColor: context.colors.icon(AppHue.accentStrong),
                     label: 'Gender',
                     valueWidget: _GenderPills(
                       selected: _gender,
@@ -385,14 +386,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ),
                   _InfoRow(
                     icon: Icons.cake_outlined,
-                    iconColor: const Color(0xFFFF9F0A),
+                    iconColor: context.colors.icon(AppHue.warning),
                     label: 'Age',
                     value: _age != null ? '$_age yrs' : 'Tap to set',
                     onTap: _showAgePicker,
                   ),
                   _InfoRow(
                     icon: Icons.straighten_rounded,
-                    iconColor: const Color(0xFF32ADE6),
+                    iconColor: context.colors.icon(AppHue.accent),
                     label: 'Height',
                     value: _heightCm != null
                         ? '${_heightCm!.toStringAsFixed(0)} cm'
@@ -401,7 +402,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ),
                   _InfoRow(
                     icon: Icons.monitor_weight_outlined,
-                    iconColor: const Color(0xFF34C759),
+                    iconColor: context.colors.icon(AppHue.success),
                     label: 'Current Weight',
                     value: _weightKg != null
                         ? '${_weightKg!.toStringAsFixed(1)} kg'
@@ -412,7 +413,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ),
                   _InfoRow(
                     icon: Icons.flag_outlined,
-                    iconColor: const Color(0xFFFF453A),
+                    iconColor: context.colors.icon(AppHue.danger),
                     label: 'Target Weight',
                     value: _targetWeightKg != null
                         ? '${_targetWeightKg!.toStringAsFixed(1)} kg'
@@ -597,7 +598,7 @@ class _HeroHeader extends StatelessWidget {
                       color: cs.primary.withValues(alpha: 0.18),
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(
-                          color: cs.primary.withValues(alpha: 0.4)),
+                          color: context.colors.outline(cs.primary.withValues(alpha: 0.4))),
                     ),
                     child: Text('Done',
                         style: TextStyle(
@@ -615,7 +616,7 @@ class _HeroHeader extends StatelessWidget {
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           _Badge(
             label: 'BMI ${calc!.bmi.toStringAsFixed(1)} · ${calc!.bmiCategory}',
-            color: _bmiColor(calc!.bmi),
+            color: _bmiColor(context, calc!.bmi),
           ),
           const SizedBox(width: 8),
           _Badge(
@@ -627,11 +628,11 @@ class _HeroHeader extends StatelessWidget {
     ]);
   }
 
-  Color _bmiColor(double bmi) {
-    if (bmi < 18.5) return const Color(0xFF32ADE6);
-    if (bmi < 25) return const Color(0xFF34C759);
-    if (bmi < 30) return const Color(0xFFFF9F0A);
-    return const Color(0xFFFF453A);
+  Color _bmiColor(BuildContext context, double bmi) {
+    if (bmi < 18.5) return context.colors.accent;
+    if (bmi < 25) return context.colors.success;
+    if (bmi < 30) return context.colors.warning;
+    return context.colors.danger;
   }
 }
 
@@ -647,7 +648,7 @@ class _Badge extends StatelessWidget {
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
+        border: Border.all(color: context.colors.outline(color.withValues(alpha: 0.35))),
       ),
       child: Text(label,
           style: TextStyle(
@@ -951,21 +952,28 @@ class _ResultsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final bmiColor = _bmiColor(calc.bmi);
+    final bmiColor = _bmiColor(context, calc.bmi);
 
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            cs.primary.withValues(alpha: 0.18),
-            cs.primary.withValues(alpha: 0.06),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: cs.primary.withValues(alpha: 0.22)),
+        color: context.colors.pillOutlines
+              ? null
+              : context.colors.tintedSurface(cs.primary),
+          gradient: context.colors.pillOutlines
+              ? LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    cs.primary.withValues(alpha: 0.18),
+                    cs.primary.withValues(alpha: 0.06),
+                  ],
+                )
+              : null,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: context.colors.outline(cs.primary.withValues(alpha: 0.22)),
+          ),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('✦  Calculated for you',
@@ -989,12 +997,12 @@ class _ResultsCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(3),
                   child: Container(
                     height: 5,
-                    decoration: const BoxDecoration(
+                    decoration: BoxDecoration(
                       gradient: LinearGradient(colors: [
-                        Color(0xFF32ADE6),
-                        Color(0xFF34C759),
-                        Color(0xFFFF9F0A),
-                        Color(0xFFFF453A),
+                        context.colors.accent,
+                        context.colors.success,
+                        context.colors.warning,
+                        context.colors.danger,
                       ]),
                     ),
                     child: Align(
@@ -1057,19 +1065,19 @@ class _ResultsCard extends StatelessWidget {
           Expanded(child: _MacroBox(
             label: 'Protein',
             value: calc.proteinG.round().toString(),
-            color: const Color(0xFFFF6B35),
+            color: context.colors.warning,
           )),
           const SizedBox(width: 8),
           Expanded(child: _MacroBox(
             label: 'Carbs',
             value: calc.carbsG.round().toString(),
-            color: const Color(0xFF32ADE6),
+            color: context.colors.accent,
           )),
           const SizedBox(width: 8),
           Expanded(child: _MacroBox(
             label: 'Fat',
             value: calc.fatG.round().toString(),
-            color: const Color(0xFFFFD60A),
+            color: context.colors.gold,
           )),
         ]),
 
@@ -1077,11 +1085,11 @@ class _ResultsCard extends StatelessWidget {
     );
   }
 
-  Color _bmiColor(double bmi) {
-    if (bmi < 18.5) return const Color(0xFF32ADE6);
-    if (bmi < 25) return const Color(0xFF34C759);
-    if (bmi < 30) return const Color(0xFFFF9F0A);
-    return const Color(0xFFFF453A);
+  Color _bmiColor(BuildContext context, double bmi) {
+    if (bmi < 18.5) return context.colors.accent;
+    if (bmi < 25) return context.colors.success;
+    if (bmi < 30) return context.colors.warning;
+    return context.colors.danger;
   }
 }
 
@@ -1117,7 +1125,7 @@ class _ResultBox extends StatelessWidget {
               style: TextStyle(
                   fontSize: 10,
                   color: cs.onSurface.withValues(alpha: 0.4))),
-        if (bottom != null) bottom!,
+        ?bottom,
       ]),
     );
   }
@@ -1202,10 +1210,10 @@ class _PacePicker extends StatelessWidget {
             final isSelected = (selected - rate).abs() < 0.01;
             final warning = _warningFor(goal, rate);
             final pillColor = warning == 'danger'
-                ? const Color(0xFFFF453A)
+                ? context.colors.danger
                 : warning == 'warn'
-                    ? const Color(0xFFFF9F0A)
-                    : const Color(0xFF34C759);
+                    ? context.colors.warning
+                    : context.colors.success;
             final kcalStr = goal == 'lose' ? '−$kcal kcal' : '+$kcal kcal';
 
             return Expanded(
@@ -1295,7 +1303,7 @@ class _PaceWarningBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDanger = level == 'danger';
     final color =
-        isDanger ? const Color(0xFFFF453A) : const Color(0xFFFF9F0A);
+        isDanger ? context.colors.danger : context.colors.warning;
 
     final message = isDanger
         ? (goal == 'lose'
@@ -1310,7 +1318,7 @@ class _PaceWarningBanner extends StatelessWidget {
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.09),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
+        border: Border.all(color: context.colors.outline(color.withValues(alpha: 0.35))),
       ),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(isDanger ? '⛔' : '⚠️', style: const TextStyle(fontSize: 16)),
@@ -1354,7 +1362,7 @@ class _TimelineCard extends StatelessWidget {
     final dateLabel = calc.estimatedDateLabel;
     final isLosing = calc.fitnessGoal == 'lose';
 
-    final color = isLosing ? const Color(0xFF32ADE6) : const Color(0xFF34C759);
+    final color = isLosing ? context.colors.accent : context.colors.success;
     final icon = isLosing ? '📉' : '📈';
     final verb = isLosing ? 'reach' : 'reach';
     final targetStr =

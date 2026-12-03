@@ -10,6 +10,7 @@ import 'history_chip_row.dart';
 import 'set_row.dart';
 import 'check_circle_button.dart';
 
+import '../../../theme/app_theme.dart';
 class ExerciseCard extends StatelessWidget {
   final WodExerciseEntry entry;
   final CardState cardState;
@@ -99,10 +100,10 @@ class ExerciseCard extends StatelessWidget {
 
     final borderColor = isActive
         ? accent.withValues(alpha: 0.6)
-        : isDone ? Colors.green.withValues(alpha: 0.25) : Colors.white.withValues(alpha: 0.08);
+        : isDone ? context.colors.success.withValues(alpha: 0.25) : Colors.white.withValues(alpha: 0.08);
     final bgColor = isActive
         ? accent.withValues(alpha: 0.09)
-        : isDone ? Colors.green.withValues(alpha: 0.04) : Colors.white.withValues(alpha: 0.03);
+        : isDone ? context.colors.success.withValues(alpha: 0.04) : Colors.white.withValues(alpha: 0.03);
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 280),
@@ -119,8 +120,8 @@ class ExerciseCard extends StatelessWidget {
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               if (isActive) StatusBadge(label: '▶ NOW', color: accent)
-              else if (isDone) const StatusBadge(label: '✓ DONE', color: Colors.green)
-              else if (isAdHoc) const StatusBadge(label: '＋ added', color: Colors.orange),
+              else if (isDone) StatusBadge(label: '✓ DONE', color: context.colors.success)
+              else if (isAdHoc) StatusBadge(label: '＋ added', color: context.colors.warning),
               Text(entry.exercise.name,
                   style: Theme.of(context).textTheme.titleLarge!.copyWith(fontWeight: FontWeight.w800)),
               const SizedBox(height: 2),
@@ -143,8 +144,8 @@ class ExerciseCard extends StatelessWidget {
                       style: IconButton.styleFrom(
                         minimumSize: const Size(32, 32),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        foregroundColor: const Color(0xFFFBBF24),
-                        backgroundColor: const Color(0xFFFBBF24).withValues(alpha: 0.14),
+                        foregroundColor: context.colors.gold,
+                        backgroundColor: context.colors.gold.withValues(alpha: 0.14),
                       ),
                     ),
                   if (dragIndex != null)
@@ -292,16 +293,16 @@ class _CoachingNotePopoverState extends State<_CoachingNotePopover> {
     final top = widget.anchorBottom + 8;
     final caretX = (widget.anchor.dx - left - 6).clamp(14.0, width - 26);
 
-    const gold = Color(0xFFFBBF24);
-    const surfaceTop = Color(0xFF332811);
-    const surfaceBottom = Color(0xFF1F190C);
-    const noteTextColor = Color(0xFFFEF3C7);
+    final gold = context.colors.gold;
+    final surfaceTop = context.colors.wash(gold, 0.22);
+    final surfaceBottom = context.colors.wash(gold, 0.10);
+    final noteTextColor = Color.lerp(gold, Colors.white, 0.75)!;
 
     final card = Container(
       constraints: BoxConstraints(maxHeight: screen.height * 0.4),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [surfaceTop, surfaceBottom],
@@ -329,7 +330,7 @@ class _CoachingNotePopoverState extends State<_CoachingNotePopover> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(top: 1, right: 8),
               child: Icon(
                 Icons.lightbulb_outline_rounded,
@@ -340,7 +341,7 @@ class _CoachingNotePopoverState extends State<_CoachingNotePopover> {
             Expanded(
               child: Text(
                 widget.note,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
                   height: 1.45,
                   fontWeight: FontWeight.w600,

@@ -15,6 +15,7 @@ import '../../widgets/reminder_schedule_picker.dart';
 import '../log/active_session_screen.dart';
 import '../settings/wod_exercise_setup_screen.dart';
 
+import '../../theme/app_theme.dart';
 class FlashWorkoutsScreen extends ConsumerWidget {
   const FlashWorkoutsScreen({super.key});
 
@@ -396,7 +397,7 @@ class _FlashWorkoutTile extends ConsumerWidget {
             List.filled(7, false);
     final doneToday = days.isNotEmpty && days.last;
 
-    final accentColor = doneToday ? Colors.green : const Color(0xFF38BDF8);
+    final accentColor = doneToday ? context.colors.success : context.colors.accent;
     final exerciseCount = result?.allExercises.length ?? 0;
 
     final parts = <String>[

@@ -1,16 +1,17 @@
 import 'package:flutter/material.dart';
 
-/// Subtle ambient radial glow centred in the upper portion of the screen —
-/// matches the Option B mockup. No blobs, no animation, no scroll artefacts.
+/// Screen background. Dark is flat charcoal with nothing painted on it.
+/// Light keeps a subtle ambient glow in the upper part of the screen.
 class GlassBackground extends StatelessWidget {
   const GlassBackground({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final primary = Theme.of(context).colorScheme.primary;
+    final theme = Theme.of(context);
+    if (theme.brightness == Brightness.dark) return const SizedBox.shrink();
     return IgnorePointer(
       child: CustomPaint(
-        painter: _GlowPainter(primary),
+        painter: _GlowPainter(theme.colorScheme.primary),
       ),
     );
   }

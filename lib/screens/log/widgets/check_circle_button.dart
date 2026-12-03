@@ -2,6 +2,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../theme/app_theme.dart';
 class CheckCircleButton extends StatefulWidget {
   final VoidCallback onDone;
   const CheckCircleButton({super.key, required this.onDone});
@@ -51,9 +52,9 @@ class _CheckCircleButtonState extends State<CheckCircleButton> with SingleTicker
                 width: 68, height: 68,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: Color.lerp(Colors.transparent, Colors.green, fill),
-                  border: Border.all(color: Color.lerp(Colors.white30, Colors.green, fill)!, width: 2.5),
-                  boxShadow: v > 0.05 ? [BoxShadow(color: Colors.green.withValues(alpha: fill * 0.4), blurRadius: 14, spreadRadius: 2)] : null,
+                  color: Color.lerp(Colors.transparent, context.colors.success, fill),
+                  border: Border.all(color: Color.lerp(Colors.white30, context.colors.success, fill)!, width: 2.5),
+                  boxShadow: v > 0.05 ? [BoxShadow(color: context.colors.success.withValues(alpha: fill * 0.4), blurRadius: 14, spreadRadius: 2)] : null,
                 ),
                 child: Icon(Icons.check, color: Color.lerp(Colors.white30, Colors.white, fill), size: 28),
               ),

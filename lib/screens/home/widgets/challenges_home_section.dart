@@ -7,6 +7,7 @@ import '../../challenges/challenge_attempt_sheet.dart';
 import '../../challenges/challenge_detail_screen.dart';
 import '../../challenges/create_challenge_flow.dart';
 
+import '../../../theme/app_theme.dart';
 class ChallengesHomeSection extends ConsumerStatefulWidget {
   const ChallengesHomeSection({super.key});
 
@@ -19,13 +20,7 @@ class _ChallengesHomeSectionState extends ConsumerState<ChallengesHomeSection> {
   final _scrollCtrl = ScrollController();
   int _pageIndex = 0;
 
-  static const _cardColors = [
-    Color(0xFF38BDF8), // Electric Cyan
-    Color(0xFF34D399), // Emerald Green
-    Color(0xFFA78BFA), // Vibrant Violet
-    Color(0xFFFB923C), // Warm Amber/Orange
-    Color(0xFFFB7185), // Coral Rose
-  ];
+  List<Color> get _cardColors => context.colors.cardHues;
 
   @override
   void dispose() {
@@ -51,21 +46,19 @@ class _ChallengesHomeSectionState extends ConsumerState<ChallengesHomeSection> {
           decoration: BoxDecoration(
             border: Border(
               bottom: BorderSide(
-                color: Colors.white.withValues(alpha: 0.08),
+                color: Colors.transparent,
               ),
             ),
           ),
           child: Row(
             children: [
-              const Text('🏁', style: TextStyle(fontSize: 15)),
-              const SizedBox(width: 7),
               const Text(
                 'CHALLENGES',
                 style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w900,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
                   letterSpacing: 0.9,
-                  color: Colors.white,
+                  color: Colors.white54,
                 ),
               ),
               const Spacer(),
@@ -125,10 +118,13 @@ class _ChallengesHomeSectionState extends ConsumerState<ChallengesHomeSection> {
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.05),
+                color: context.colors.pillOutlines
+                    ? Colors.white.withValues(alpha: 0.05)
+                    : Theme.of(context).colorScheme.surface,
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.11),
+                  color: context.colors
+                      .outline(Colors.white.withValues(alpha: 0.11)),
                 ),
               ),
               child: Row(
@@ -232,7 +228,7 @@ class _ChallengesHomeSectionState extends ConsumerState<ChallengesHomeSection> {
                           height: 6,
                           decoration: BoxDecoration(
                             color: d == _pageIndex
-                                ? const Color(0xFF38BDF8)
+                                ? context.colors.accent
                                 : Colors.white.withValues(alpha: 0.22),
                             borderRadius: BorderRadius.circular(99),
                           ),
@@ -253,7 +249,7 @@ class _ChallengesHomeSectionState extends ConsumerState<ChallengesHomeSection> {
   ) {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF141826),
+      backgroundColor: context.colors.sheet,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -295,7 +291,7 @@ class _ChallengesHomeSectionState extends ConsumerState<ChallengesHomeSection> {
                   Navigator.of(context).push(
                     glassRoute(ChallengeDetailScreen(
                       challengeId: c.challenge.id,
-                      accentColor: const Color(0xFF34D399),
+                      accentColor: context.colors.success,
                     )),
                   );
                 },
@@ -319,6 +315,7 @@ class _NeonRingChallengeCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isTimed = data.mode == ExerciseTrackingMode.timed;
+    final flat = !context.colors.pillOutlines;
 
     return GestureDetector(
       onTap: () => Navigator.of(context).push(
@@ -330,21 +327,24 @@ class _NeonRingChallengeCard extends ConsumerWidget {
       child: Container(
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              accentColor.withValues(alpha: 0.22),
-              accentColor.withValues(alpha: 0.06),
-            ],
-          ),
+          color: flat ? context.colors.tintedSurface(accentColor) : null,
+          gradient: flat
+              ? null
+              : LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    accentColor.withValues(alpha: 0.22),
+                    accentColor.withValues(alpha: 0.06),
+                  ],
+                ),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: accentColor.withValues(alpha: 0.44),
+            color: context.colors.outline(accentColor.withValues(alpha: 0.44)),
           ),
           boxShadow: [
             BoxShadow(
-              color: accentColor.withValues(alpha: 0.12),
+              color: accentColor.withValues(alpha: flat ? 0 : 0.12),
               blurRadius: 16,
               offset: const Offset(0, 6),
             ),
@@ -360,20 +360,20 @@ class _NeonRingChallengeCard extends ConsumerWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFBBF24).withValues(alpha: 0.18),
+                    color: context.colors.gold.withValues(alpha: 0.18),
                     borderRadius: BorderRadius.circular(99),
                     border: Border.all(
-                      color: const Color(0xFFFBBF24).withValues(alpha: 0.45),
+                      color: context.colors.outline(context.colors.gold.withValues(alpha: 0.45)),
                     ),
                   ),
                   child: Text(
                     data.conqueredCount == 1
                         ? '🏅'
                         : '🏅×${data.conqueredCount}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w800,
-                      color: Color(0xFFFBBF24),
+                      color: context.colors.gold,
                     ),
                   ),
                 ),
@@ -448,10 +448,10 @@ class _NeonRingChallengeCard extends ConsumerWidget {
                     child: Text(
                       isTimed ? '⏱ Attempt' : '+ Attempt',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w900,
-                        color: Color(0xFF082F49),
+                        color: context.colors.onSolid,
                       ),
                     ),
                   ),

@@ -10,6 +10,7 @@ import '../../utils/weight_goal_calculations.dart';
 import '../../widgets/glass_background.dart';
 import '../../widgets/glass_card.dart';
 
+import '../../theme/app_theme.dart';
 /// Goal-setup screen (FR-004 — FR-013): choose direction, weights, target
 /// date/duration and cadence, with a live pace/calorie/macro readout that
 /// updates on every input change, plus caution/danger pace guardrails.
@@ -338,8 +339,8 @@ class _WeightGoalSetupScreenState extends ConsumerState<WeightGoalSetupScreen> {
     return GlassCard(
       child: Row(
         children: [
-          const Icon(Icons.notifications_active_outlined,
-              color: Color(0xFF818CF8)),
+          Icon(Icons.notifications_active_outlined,
+              color: context.colors.accentAlt),
           const SizedBox(width: 12),
           const Expanded(child: Text('Weigh-in reminders')),
           Switch(
@@ -353,10 +354,10 @@ class _WeightGoalSetupScreenState extends ConsumerState<WeightGoalSetupScreen> {
 
   Widget _readoutCard(WeightGoalPlanPreview preview, String? warning) {
     final color = warning == 'danger'
-        ? const Color(0xFFFF453A)
+        ? context.colors.danger
         : warning == 'warn'
-            ? const Color(0xFFFF9F0A)
-            : const Color(0xFF38BDF8);
+            ? context.colors.warning
+            : context.colors.accent;
     return GlassCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -411,14 +412,14 @@ class _WeightGoalSetupScreenState extends ConsumerState<WeightGoalSetupScreen> {
 
   Widget _warningCard(String level) {
     final isDanger = level == 'danger';
-    final color = isDanger ? const Color(0xFFFF453A) : const Color(0xFFFF9F0A);
+    final color = isDanger ? context.colors.danger : context.colors.warning;
     final recommended = _recommendedRateFor(_goalDirection);
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
+        border: Border.all(color: context.colors.outline(color.withValues(alpha: 0.35))),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

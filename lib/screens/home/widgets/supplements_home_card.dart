@@ -9,6 +9,7 @@ import '../../../widgets/glass_route.dart';
 import '../../../widgets/liquid_glass_container.dart';
 import '../../tasks/daily_tasks_screen.dart';
 
+import '../../../theme/app_theme.dart';
 class SupplementsHomeCard extends ConsumerWidget {
   final List<DailyTask> tasks;
   const SupplementsHomeCard({super.key, required this.tasks});
@@ -31,21 +32,19 @@ class SupplementsHomeCard extends ConsumerWidget {
           decoration: BoxDecoration(
             border: Border(
               bottom: BorderSide(
-                color: Colors.white.withValues(alpha: 0.08),
+                color: Colors.transparent,
               ),
             ),
           ),
           child: Row(
             children: [
-              const Text('💊', style: TextStyle(fontSize: 15)),
-              const SizedBox(width: 7),
               const Text(
                 'SUPPLEMENTS',
                 style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w900,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
                   letterSpacing: 0.9,
-                  color: Colors.white,
+                  color: Colors.white54,
                 ),
               ),
               const Spacer(),
@@ -53,12 +52,12 @@ class SupplementsHomeCard extends ConsumerWidget {
                 onTap: () => Navigator.of(context).push(
                   glassRoute(const DailyTasksScreen()),
                 ),
-                child: const Text(
+                child: Text(
                   'Manage',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF38BDF8),
+                    color: context.colors.accent,
                   ),
                 ),
               ),
@@ -84,18 +83,18 @@ class SupplementsHomeCard extends ConsumerWidget {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF34D399).withValues(alpha: 0.14),
+                      color: context.colors.success.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(99),
                       border: Border.all(
-                        color: const Color(0xFF34D399).withValues(alpha: 0.35),
+                        color: context.colors.outline(context.colors.success.withValues(alpha: 0.35)),
                       ),
                     ),
                     child: Text(
                       '$takenCount / $total taken',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
-                        color: Color(0xFF34D399),
+                        color: context.colors.success,
                       ),
                     ),
                   ),
@@ -116,19 +115,19 @@ class SupplementsHomeCard extends ConsumerWidget {
                             horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
                           color:
-                              const Color(0xFF38BDF8).withValues(alpha: 0.14),
+                              context.colors.accent.withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(99),
                           border: Border.all(
                             color:
-                                const Color(0xFF38BDF8).withValues(alpha: 0.35),
+                                context.colors.outline(context.colors.accent.withValues(alpha: 0.35)),
                           ),
                         ),
-                        child: const Text(
+                        child: Text(
                           '✓ Take All',
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w800,
-                            color: Color(0xFF38BDF8),
+                            color: context.colors.accent,
                           ),
                         ),
                       ),
@@ -143,7 +142,7 @@ class SupplementsHomeCard extends ConsumerWidget {
                   minHeight: 5,
                   backgroundColor: Colors.white.withValues(alpha: 0.08),
                   valueColor:
-                      const AlwaysStoppedAnimation<Color>(Color(0xFF34D399)),
+                      AlwaysStoppedAnimation<Color>(context.colors.success),
                 ),
               ),
               const SizedBox(height: 10),
@@ -216,12 +215,13 @@ class _SupplementRow extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
           color: isDone
-              ? const Color(0xFF34D399).withValues(alpha: 0.08)
+              ? context.colors.success.withValues(alpha: 0.08)
               : Colors.white.withValues(alpha: 0.04),
           borderRadius: BorderRadius.circular(13),
           border: Border.all(
             color: isDone
-                ? const Color(0xFF34D399).withValues(alpha: 0.28)
+                ? context.colors
+                    .outline(context.colors.success.withValues(alpha: 0.28))
                 : Colors.white.withValues(alpha: 0.07),
           ),
         ),
@@ -233,16 +233,16 @@ class _SupplementRow extends ConsumerWidget {
               height: 22,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: isDone ? const Color(0xFF34D399) : Colors.transparent,
+                color: isDone ? context.colors.success : Colors.transparent,
                 border: Border.all(
                   color: isDone
-                      ? const Color(0xFF34D399)
+                      ? context.colors.success
                       : Colors.white.withValues(alpha: 0.30),
                   width: 2,
                 ),
               ),
               child: isDone
-                  ? const Icon(Icons.check, size: 14, color: Color(0xFF052E16))
+                  ? Icon(Icons.check, size: 14, color: context.colors.onSolid)
                   : null,
             ),
             const SizedBox(width: 10),
@@ -324,7 +324,7 @@ class _SupplementRow extends ConsumerWidget {
 void showSupplementConsistencySheet(BuildContext context, DailyTask task) {
   showModalBottomSheet<void>(
     context: context,
-    backgroundColor: const Color(0xFF141828),
+    backgroundColor: context.colors.sheet,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
     ),
@@ -419,19 +419,19 @@ class _SupplementConsistencySheet extends ConsumerWidget {
               _StatTile(
                 label: 'STREAK',
                 value: '$streak day${streak == 1 ? '' : 's'}',
-                color: const Color(0xFF34D399),
+                color: context.colors.success,
               ),
               const SizedBox(width: 8),
               _StatTile(
                 label: 'LAST 7D',
                 value: '$last7 / 7',
-                color: const Color(0xFF38BDF8),
+                color: context.colors.accent,
               ),
               const SizedBox(width: 8),
               _StatTile(
                 label: '30-DAY',
                 value: '$pct30%',
-                color: const Color(0xFFFBBF24),
+                color: context.colors.gold,
               ),
             ],
           ),
@@ -489,14 +489,14 @@ class _SupplementConsistencySheet extends ConsumerWidget {
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         decoration: BoxDecoration(
                           color: hit
-                              ? const Color(0xFF34D399).withValues(alpha: 0.18)
+                              ? context.colors.success.withValues(alpha: 0.18)
                               : Colors.white.withValues(alpha: 0.04),
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
                             color: isToday
-                                ? const Color(0xFF38BDF8)
+                                ? context.colors.accent
                                 : hit
-                                    ? const Color(0xFF34D399)
+                                    ? context.colors.success
                                         .withValues(alpha: 0.45)
                                     : Colors.white.withValues(alpha: 0.08),
                             width: isToday ? 1.5 : 1.0,
@@ -512,7 +512,7 @@ class _SupplementConsistencySheet extends ConsumerWidget {
                                 color: isFuture
                                     ? Colors.white.withValues(alpha: 0.22)
                                     : hit
-                                        ? const Color(0xFF34D399)
+                                        ? context.colors.success
                                         : Colors.white.withValues(alpha: 0.65),
                               ),
                             ),
@@ -525,7 +525,7 @@ class _SupplementConsistencySheet extends ConsumerWidget {
                                 color: isFuture
                                     ? Colors.white.withValues(alpha: 0.15)
                                     : hit
-                                        ? const Color(0xFF34D399)
+                                        ? context.colors.success
                                         : Colors.white.withValues(alpha: 0.35),
                               ),
                             ),
@@ -560,10 +560,10 @@ class _SupplementConsistencySheet extends ConsumerWidget {
                     ),
                     Text(
                       '$last30 / 30 days',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
-                        color: Color(0xFF34D399),
+                        color: context.colors.success,
                       ),
                     ),
                   ],
@@ -575,8 +575,8 @@ class _SupplementConsistencySheet extends ConsumerWidget {
                     value: (last30 / 30.0).clamp(0.0, 1.0),
                     minHeight: 7,
                     backgroundColor: Colors.white.withValues(alpha: 0.08),
-                    valueColor: const AlwaysStoppedAnimation<Color>(
-                        Color(0xFF34D399)),
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                        context.colors.success),
                   ),
                 ),
               ],

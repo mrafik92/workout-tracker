@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../models/exercise_muscle_seed.dart';
 import '../../../utils/constants.dart';
 
+import '../../../theme/app_theme.dart';
 /// Muscle + role assignment picker (design.md §5.3). Lets the athlete pick
 /// exactly one primary muscle and any number of secondary muscles from the
 /// 21-muscle taxonomy, grouped by body region and searchable.
@@ -291,7 +292,7 @@ class _SelectedSummary extends StatelessWidget {
           _RemovablePill(
             label: 'Primary · $primary',
             icon: Icons.adjust_rounded,
-            color: const Color(0xFF818CF8),
+            color: context.colors.accentStrong,
             onRemove: onRemovePrimary,
           ),
         if (secondary.isEmpty)
@@ -356,7 +357,7 @@ class _RemovablePill extends StatelessWidget {
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
+        border: Border.all(color: context.colors.outline(color.withValues(alpha: 0.35))),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -435,19 +436,19 @@ class _RoleButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final disabled = onTap == null;
-    final color = selected ? const Color(0xFF818CF8) : Colors.white;
+    final color = selected ? context.colors.accentStrong : Colors.white;
     return GestureDetector(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
           color: selected
-              ? const Color(0xFF818CF8).withValues(alpha: 0.2)
+              ? context.colors.accentStrong.withValues(alpha: 0.2)
               : Colors.white.withValues(alpha: 0.05),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
             color: selected
-                ? const Color(0xFF818CF8).withValues(alpha: 0.5)
+                ? context.colors.accentStrong.withValues(alpha: 0.5)
                 : Colors.white.withValues(alpha: 0.12),
           ),
         ),

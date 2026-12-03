@@ -8,6 +8,7 @@ import '../../../utils/task_icons.dart';
 import '../../../widgets/liquid_glass_container.dart';
 import '../../../widgets/celebration_overlay.dart';
 
+import '../../../theme/app_theme.dart';
 const _dayLabels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
 class DailyTaskHomeCard extends ConsumerWidget {
@@ -89,17 +90,17 @@ class DailyTaskHomeCard extends ConsumerWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: isDone
-                      ? Colors.green.withValues(alpha: 0.2)
+                      ? context.colors.success.withValues(alpha: 0.2)
                       : cs.onSurface.withValues(alpha: 0.06),
                   border: Border.all(
                     color: isDone
-                        ? Colors.green.withValues(alpha: 0.7)
+                        ? context.colors.success.withValues(alpha: 0.7)
                         : cs.onSurface.withValues(alpha: 0.2),
                     width: 1.5,
                   ),
                 ),
                 child: isDone
-                    ? const Icon(Icons.check_rounded, size: 18, color: Colors.green)
+                    ? Icon(Icons.check_rounded, size: 18, color: context.colors.success)
                     : const SizedBox.shrink(),
               ),
             ),
@@ -111,7 +112,8 @@ class DailyTaskHomeCard extends ConsumerWidget {
 
   Widget _buildIconBadge(BuildContext context, ColorScheme cs, bool isDone) {
     final def = resolveTaskIcon(task.iconName);
-    final color = isDone ? Colors.green : def.color;
+    final color =
+        isDone ? context.colors.success : context.colors.icon(def.hue);
     return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
       width: 44,

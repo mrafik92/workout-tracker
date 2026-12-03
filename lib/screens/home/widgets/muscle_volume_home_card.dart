@@ -8,6 +8,7 @@ import '../../../widgets/glass_route.dart';
 import '../../../widgets/volume_status_pill.dart';
 import '../../reports/weekly_muscle_report_screen.dart';
 
+import '../../../theme/app_theme.dart';
 /// Home-screen tile (design.md §4.1): full-width "Muscle Volume" entry
 /// point, placed after the stat row and before [WeightGoalCard]. Tapping
 /// opens [WeeklyMuscleReportScreen].
@@ -131,7 +132,7 @@ class _MiniStatChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = VolumeStatusStyle.of(status, Theme.of(context).brightness);
+    final style = VolumeStatusStyle.of(status, context.colors);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
@@ -157,7 +158,7 @@ class _UnmappedChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const amber = Color(0xFFF59E0B);
+    final amber = context.colors.gold;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
@@ -165,7 +166,7 @@ class _UnmappedChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text('$count unmapped',
-          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: amber)),
+          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: amber)),
     );
   }
 }

@@ -7,6 +7,7 @@ import '../../providers/flash_workouts_providers.dart';
 import '../../widgets/glass_background.dart';
 import '../../widgets/glass_card.dart';
 import '../../widgets/glass_route.dart';
+import '../settings/profile_screen.dart';
 import '../settings/program_list_screen.dart';
 import 'widgets/challenges_home_section.dart';
 import 'widgets/supplements_home_card.dart';
@@ -66,7 +67,7 @@ class HomeScreen extends ConsumerWidget {
   List<Widget> _buildFlashWorkoutsSection(List<WodTemplate> flashWorkouts) {
     if (flashWorkouts.isEmpty) return const [];
     return [
-      const _SectionLabel(emoji: '⚡', label: 'FLASH WORKOUTS'),
+      const _SectionLabel(label: 'FLASH WORKOUTS'),
       const SizedBox(height: 12),
       ...flashWorkouts.expand((w) => [
             FlashWorkoutHomeCard(wod: w),
@@ -83,6 +84,7 @@ class HomeScreen extends ConsumerWidget {
 
     return SliverList(
       delegate: SliverChildListDelegate([
+        const _TodayHeader(),
         GlassCard(
           borderRadius: 32,
           child: Column(
@@ -141,8 +143,9 @@ class HomeScreen extends ConsumerWidget {
       List<DailyTask> enabledTasks, List<WodTemplate> flashWorkouts) {
     return SliverList(
       delegate: SliverChildListDelegate([
+        const _TodayHeader(),
         // ── Hero card ────────────────────────────────────────────────────
-        const _SectionLabel(emoji: '🔥', label: 'TRAIN'),
+        const _SectionLabel(label: 'TRAIN'),
         const SizedBox(height: 12),
         const NextWorkoutCard(),
         const SizedBox(height: 24),
@@ -173,12 +176,85 @@ class HomeScreen extends ConsumerWidget {
   }
 }
 
+// ─── Screen header: date, title and a shortcut to the profile ────────────────
+
+class _TodayHeader extends StatelessWidget {
+  const _TodayHeader();
+
+  static const _days = [
+    'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday',
+    'Sunday',
+  ];
+  static const _months = [
+    'January', 'February', 'March', 'April', 'May', 'June', 'July',
+    'August', 'September', 'October', 'November', 'December',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final now = DateTime.now();
+    final date =
+        '${_days[now.weekday - 1]}, ${now.day} ${_months[now.month - 1]}';
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 20),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  date,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Today',
+                  style: TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.5,
+                    height: 1.1,
+                    color: cs.onSurface,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Material(
+            color: cs.surfaceContainerHighest,
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => Navigator.of(context)
+                  .push(glassRoute(const ProfileScreen())),
+              child: SizedBox(
+                width: 40,
+                height: 40,
+                child: Icon(
+                  Icons.person_rounded,
+                  size: 22,
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 // ─── Section label ────────────────────────────────────────────────────────────
 
 class _SectionLabel extends StatelessWidget {
-  final String? emoji;
   final String label;
-  const _SectionLabel({this.emoji, required this.label});
+  const _SectionLabel({required this.label});
 
   @override
   Widget build(BuildContext context) {
@@ -187,23 +263,19 @@ class _SectionLabel extends StatelessWidget {
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(
-            color: Colors.white.withValues(alpha: 0.08),
+            color: Colors.transparent,
           ),
         ),
       ),
       child: Row(
         children: [
-          if (emoji != null) ...[
-            Text(emoji!, style: const TextStyle(fontSize: 15)),
-            const SizedBox(width: 7),
-          ],
           Text(
             label,
             style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w900,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
               letterSpacing: 0.9,
-              color: Colors.white,
+              color: Colors.white54,
             ),
           ),
         ],

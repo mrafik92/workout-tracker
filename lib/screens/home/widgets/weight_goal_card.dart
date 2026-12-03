@@ -10,6 +10,7 @@ import '../../../widgets/glass_route.dart';
 import '../../weight/weight_goal_setup_screen.dart';
 import '../../weight/weight_hub_screen.dart';
 
+import '../../../theme/app_theme.dart';
 /// Home-screen tile (FR-027 – FR-030): latest weight + trend, status pill,
 /// mini sparkline, next-weigh-in / calorie chips — or an empty/reached
 /// state. Tapping anywhere opens the Weight Hub.
@@ -19,7 +20,7 @@ class WeightGoalCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final vm = ref.watch(weightGoalHomeViewModelProvider);
-    final style = WeightGoalStatusStyle.of(vm.verdict);
+    final style = WeightGoalStatusStyle.of(vm.verdict, context.colors);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -29,21 +30,19 @@ class WeightGoalCard extends ConsumerWidget {
           decoration: BoxDecoration(
             border: Border(
               bottom: BorderSide(
-                color: Colors.white.withValues(alpha: 0.08),
+                color: Colors.transparent,
               ),
             ),
           ),
           child: const Row(
             children: [
-              Text('⚖️', style: TextStyle(fontSize: 15)),
-              SizedBox(width: 7),
               Text(
                 'BODYWEIGHT',
                 style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w900,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
                   letterSpacing: 0.9,
-                  color: Colors.white,
+                  color: Colors.white54,
                 ),
               ),
             ],
@@ -175,7 +174,7 @@ class _PlanBody extends StatelessWidget {
                         ? 'Next weigh-in in ${vm.daysUntilNextWeighIn}d'
                         : 'Log a weigh-in',
                 color: vm.weighInOverdue
-                    ? const Color(0xFFFF9F0A)
+                    ? context.colors.warning
                     : Colors.white.withValues(alpha: 0.6),
               ),
               if (vm.todayCalories != null)
@@ -253,14 +252,14 @@ class _MiniSparkline extends StatelessWidget {
           lineBarsData: [
             LineChartBarData(
               spots: projectedSpots,
-              color: const Color(0xFF818CF8),
+              color: context.colors.accentAlt,
               barWidth: 1.5,
               dashArray: [4, 3],
               dotData: const FlDotData(show: false),
             ),
             LineChartBarData(
               spots: actualSpots,
-              color: const Color(0xFF38BDF8),
+              color: context.colors.accent,
               barWidth: 2,
               isCurved: true,
               dotData: const FlDotData(show: false),

@@ -11,6 +11,7 @@ import 'history_chip_row.dart';
 import 'set_row.dart';
 import 'check_circle_button.dart';
 
+import '../../../theme/app_theme.dart';
 class RoundRowItem extends StatelessWidget {
   final int roundIndex;
   final bool isTimed;
@@ -255,7 +256,7 @@ class CircuitCard extends StatelessWidget {
         color: teal.withValues(alpha: isDone ? 0.04 : 0.07),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: isActive ? teal.withValues(alpha: 0.55) : isDone ? Colors.green.withValues(alpha: 0.25) : teal.withValues(alpha: 0.18),
+          color: isActive ? teal.withValues(alpha: 0.55) : isDone ? context.colors.success.withValues(alpha: 0.25) : teal.withValues(alpha: 0.18),
           width: isActive ? 1.5 : 1.0,
         ),
         boxShadow: isActive ? [BoxShadow(color: teal.withValues(alpha: 0.12), blurRadius: 12)] : null,
@@ -277,7 +278,7 @@ class CircuitCard extends StatelessWidget {
                 style: TextStyle(fontSize: 9, color: teal.withValues(alpha: 0.6)),
               ),
             ])),
-            if (isDone) const StatusBadge(label: '✓ DONE', color: Colors.green),
+            if (isDone) StatusBadge(label: '✓ DONE', color: context.colors.success),
             if (dragIndex != null)
               ReorderableDragStartListener(
                 index: dragIndex!,

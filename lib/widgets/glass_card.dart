@@ -22,7 +22,7 @@ class GlassCard extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final effectiveTint = tintColor ??
         (isDark
-            ? Colors.white.withValues(alpha: 0.10)
+            ? Colors.white.withValues(alpha: 0.055)
             : Colors.white.withValues(alpha: 0.80));
     return LiquidGlassContainer(
       borderRadius: borderRadius,

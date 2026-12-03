@@ -7,6 +7,7 @@ import '../../../providers/weight_goal_providers.dart';
 import '../../../utils/weight_goal_calculations.dart';
 import '../../../utils/weight_goal_ui.dart';
 
+import '../../../theme/app_theme.dart';
 /// Opens the "Log weigh-in" glass bottom sheet. After saving, the same
 /// sheet switches to a coaching STATUS card (icon + color + plain sentence
 /// + suggested kcal-delta pill + actual-vs-expected mini summary) per
@@ -44,8 +45,8 @@ class _WeighInSheetState extends ConsumerState<_WeighInSheet> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
-        color: Color(0xFF1e2030),
+      decoration: BoxDecoration(
+        color: context.colors.sheet,
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       padding: EdgeInsets.fromLTRB(
@@ -192,7 +193,7 @@ class _WeighInSheetState extends ConsumerState<_WeighInSheet> {
   }
 
   Widget _buildResult(BuildContext context, WeightGoalProgress result) {
-    final style = WeightGoalStatusStyle.of(result.verdict);
+    final style = WeightGoalStatusStyle.of(result.verdict, context.colors);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -216,7 +217,7 @@ class _WeighInSheetState extends ConsumerState<_WeighInSheet> {
             decoration: BoxDecoration(
               color: style.color.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: style.color.withValues(alpha: 0.35)),
+              border: Border.all(color: context.colors.outline(style.color.withValues(alpha: 0.35))),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,

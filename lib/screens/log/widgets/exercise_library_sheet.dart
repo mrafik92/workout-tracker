@@ -10,6 +10,7 @@ import '../../../utils/constants.dart';
 import '../../../utils/exercise_deduplicator.dart';
 import '../../settings/widgets/muscle_assignment_sheet.dart';
 
+import '../../../theme/app_theme.dart';
 class ExerciseLibrarySheet extends ConsumerStatefulWidget {
   final String title;
   final void Function(Exercise) onSelected;
@@ -163,7 +164,7 @@ class _UnmappedPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const amber = Color(0xFFF59E0B);
+    final amber = context.colors.gold;
     return Semantics(
       label: 'This exercise will not count toward muscle volume until assigned.',
       child: Container(
@@ -171,9 +172,9 @@ class _UnmappedPill extends StatelessWidget {
         decoration: BoxDecoration(
           color: amber.withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: amber.withValues(alpha: 0.3)),
+          border: Border.all(color: context.colors.outline(amber.withValues(alpha: 0.3))),
         ),
-        child: const Text(
+        child: Text(
           'Unmapped',
           style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: amber),
         ),

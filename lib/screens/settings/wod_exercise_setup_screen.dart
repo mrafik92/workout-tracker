@@ -13,6 +13,7 @@ import '../../widgets/glass_background.dart';
 import '../../widgets/drum_picker.dart';
 import 'widgets/muscle_assignment_sheet.dart';
 
+import '../../theme/app_theme.dart';
 // ── Local list model ───────────────────────────────────────────────────────────
 
 /// A WOD-level item — either a standalone exercise or a circuit.
@@ -499,7 +500,7 @@ class _CircuitConfigDialogState extends State<_CircuitConfigDialog> {
   late int _restBetweenRounds;
   late final TextEditingController _nameCtrl;
 
-  static const _accent = Colors.indigoAccent;
+  Color get _accent => context.colors.accentStrong;
 
   @override
   void initState() {
@@ -523,7 +524,7 @@ class _CircuitConfigDialogState extends State<_CircuitConfigDialog> {
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       child: Container(
         decoration: BoxDecoration(
-          color: Colors.grey[900],
+          color: context.colors.sheet,
           borderRadius: BorderRadius.circular(20),
         ),
         child: SingleChildScrollView(
@@ -725,7 +726,7 @@ class _StandaloneExerciseTile extends StatelessWidget {
                     icon: Icon(
                       Icons.tune,
                       size: 20,
-                      color: const Color(0xFF6366F1).withValues(alpha: 0.75),
+                      color: context.colors.accentStrong.withValues(alpha: 0.75),
                     ),
                     onPressed: onEdit,
                     constraints: const BoxConstraints(),
@@ -766,7 +767,7 @@ class _StandaloneExerciseTile extends StatelessWidget {
                         margin: const EdgeInsets.only(right: 8),
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: const Color(0xFF6366F1).withValues(alpha: 0.5),
+                          color: context.colors.accentStrong.withValues(alpha: 0.5),
                         ),
                       ),
                       Text(
@@ -1575,7 +1576,7 @@ class _EditExerciseDialogState extends ConsumerState<_EditExerciseDialog> {
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: Container(
         decoration: BoxDecoration(
-          color: const Color(0xFF141428),
+          color: context.colors.sheet,
           borderRadius: BorderRadius.circular(24),
         ),
         child: SingleChildScrollView(
@@ -1673,8 +1674,8 @@ class _EditExerciseDialogState extends ConsumerState<_EditExerciseDialog> {
                   items: _steps.map(_fmtSec).toList(),
                   selectedIndex: _durationIdx,
                   onChanged: (i) => setState(() => _durationIdx = i),
-                  accentColor: const Color(0xFF818CF8),
-                  backgroundColor: const Color(0xFF141428),
+                  accentColor: context.colors.accentStrong,
+                  backgroundColor: context.colors.sheet,
                   height: 160,
                   itemExtent: 48,
                 ),
@@ -1692,8 +1693,8 @@ class _EditExerciseDialogState extends ConsumerState<_EditExerciseDialog> {
                             items: _repItems,
                             selectedIndex: _repMaxIndex,
                             onChanged: (i) => setState(() => _repMaxIndex = i),
-                            accentColor: const Color(0xFF818CF8),
-                            backgroundColor: const Color(0xFF141428),
+                            accentColor: context.colors.accentStrong,
+                            backgroundColor: context.colors.sheet,
                             height: 160,
                             itemExtent: 48,
                           ),
@@ -1725,9 +1726,9 @@ class _EditExerciseDialogState extends ConsumerState<_EditExerciseDialog> {
                             selectedIndex: _rirIndex,
                             onChanged: (i) => setState(() => _rirIndex = i),
                             accentColor: _rirValues[_rirIndex] != null
-                                ? rirColor(_rirValues[_rirIndex]!)
-                                : const Color(0xFFFBBF24),
-                            backgroundColor: const Color(0xFF141428),
+                                ? rirColor(_rirValues[_rirIndex]!, context.colors)
+                                : context.colors.gold,
+                            backgroundColor: context.colors.sheet,
                             height: 160,
                             itemExtent: 48,
                           ),
@@ -1810,7 +1811,7 @@ class _EditExerciseDialogState extends ConsumerState<_EditExerciseDialog> {
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
                     borderSide: BorderSide(
-                      color: const Color(0xFF6366F1).withValues(alpha: 0.4),
+                      color: context.colors.accentStrong.withValues(alpha: 0.4),
                       width: 1.5,
                     ),
                   ),
@@ -1826,7 +1827,7 @@ class _EditExerciseDialogState extends ConsumerState<_EditExerciseDialog> {
                 width: double.infinity,
                 child: FilledButton(
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF6366F1),
+                    backgroundColor: context.colors.accentStrong,
                     padding: const EdgeInsets.symmetric(vertical: 15),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14)),
@@ -1863,14 +1864,14 @@ class _CircleBtn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.indigoAccent.withValues(alpha: 0.15),
+      color: context.colors.accentStrong.withValues(alpha: 0.15),
       shape: const CircleBorder(),
       child: InkWell(
         customBorder: const CircleBorder(),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(14),
-          child: Icon(icon, color: Colors.indigoAccent, size: 22),
+          child: Icon(icon, color: context.colors.accentStrong, size: 22),
         ),
       ),
     );
@@ -1959,10 +1960,10 @@ class _RestPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(
-        color: const Color(0xFF34D399).withValues(alpha: 0.08),
+        color: context.colors.success.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(7),
         border: Border.all(
-          color: const Color(0xFF34D399).withValues(alpha: 0.2),
+          color: context.colors.outline(context.colors.success.withValues(alpha: 0.2)),
         ),
       ),
       child: Text(
@@ -2013,7 +2014,7 @@ class _VideoUrlField extends StatelessWidget {
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(
-            color: const Color(0xFF6366F1).withValues(alpha: 0.4),
+            color: context.colors.accentStrong.withValues(alpha: 0.4),
             width: 1.5,
           ),
         ),

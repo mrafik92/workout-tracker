@@ -11,6 +11,7 @@ import '../../utils/constants.dart';
 import '../../utils/exercise_deduplicator.dart';
 import '../settings/widgets/muscle_assignment_sheet.dart';
 
+import '../../theme/app_theme.dart';
 Future<void> showCreateChallengeFlow(
   BuildContext context,
   WidgetRef ref,
@@ -22,7 +23,7 @@ Future<void> showCreateChallengeFlow(
   final picked = await showModalBottomSheet<Exercise>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: const Color(0xFF141826),
+    backgroundColor: context.colors.sheet,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
@@ -395,11 +396,11 @@ class _ChallengeExercisePickerSheetState
             const SizedBox(height: 8),
             if (showCreate)
               ListTile(
-                leading: const Icon(Icons.add_circle_rounded,
-                    color: Color(0xFF34D399)),
+                leading: Icon(Icons.add_circle_rounded,
+                    color: context.colors.success),
                 title: Text('Create "${_query.trim()}"',
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w800, color: Color(0xFF34D399))),
+                    style: TextStyle(
+                        fontWeight: FontWeight.w800, color: context.colors.success)),
                 subtitle: const Text('Assign muscles & tracking mode',
                     style: TextStyle(fontSize: 12)),
                 onTap: () => _promptCreateNew(sheetCtx),

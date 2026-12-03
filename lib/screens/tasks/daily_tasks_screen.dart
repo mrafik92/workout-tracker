@@ -11,6 +11,7 @@ import '../../widgets/glass_background.dart';
 import '../../widgets/liquid_glass_container.dart';
 import '../../widgets/reminder_schedule_picker.dart';
 
+import '../../theme/app_theme.dart';
 // ─── Screen ────────────────────────────────────────────────────────────────────
 
 class DailyTasksScreen extends ConsumerWidget {
@@ -418,7 +419,7 @@ class _TaskTile extends ConsumerWidget {
     final dimmed = theme.colorScheme.onSurface.withValues(alpha: 0.38);
     final consistency = ref.watch(taskConsistencyProvider(task.id)).valueOrNull;
 
-    final accentColor = isCompleted ? Colors.green : theme.colorScheme.primary;
+    final accentColor = isCompleted ? context.colors.success : theme.colorScheme.primary;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: LiquidGlassContainer(
@@ -429,7 +430,7 @@ class _TaskTile extends ConsumerWidget {
           decoration: BoxDecoration(
             border: Border(
               left: BorderSide(
-                color: task.isEnabled ? accentColor : Colors.amber,
+                color: task.isEnabled ? accentColor : context.colors.gold,
                 width: 4,
               ),
             ),
@@ -503,7 +504,7 @@ class _TaskTile extends ConsumerWidget {
 
     if (!task.isEnabled) {
       return Text('Paused',
-          style: theme.textTheme.bodySmall?.copyWith(color: Colors.amber));
+          style: theme.textTheme.bodySmall?.copyWith(color: context.colors.gold));
     }
     if (task.reminderHour != null && task.reminderMinute != null) {
       parts.add(NotificationService.formatReminderSchedule(
@@ -545,16 +546,16 @@ class _TaskIconBadge extends StatelessWidget {
         height: 24,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: isCompleted ? const Color(0xFF34D399) : Colors.transparent,
+          color: isCompleted ? context.colors.success : Colors.transparent,
           border: Border.all(
             color: isCompleted
-                ? const Color(0xFF34D399)
+                ? context.colors.success
                 : Colors.white.withValues(alpha: 0.30),
             width: 2,
           ),
         ),
         child: isCompleted
-            ? const Icon(Icons.check, size: 15, color: Color(0xFF052E16))
+            ? Icon(Icons.check, size: 15, color: context.colors.onSolid)
             : null,
       ),
     );

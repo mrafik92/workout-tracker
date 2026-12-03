@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../providers/home_providers.dart';
 import '../../../widgets/liquid_glass_container.dart';
 
+import '../../../theme/app_theme.dart';
 class WeeklyPRCard extends ConsumerWidget {
   const WeeklyPRCard({super.key});
 
@@ -32,17 +33,17 @@ class WeeklyPRCard extends ConsumerWidget {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFF9F0A).withValues(alpha: 0.15),
+                  color: context.colors.gold.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
-                      color: const Color(0xFFFF9F0A).withValues(alpha: 0.30)),
+                      color: context.colors.outline(context.colors.gold.withValues(alpha: 0.30))),
                 ),
                 child: Text(
                   '🏆 ${prs.length} PR${prs.length == 1 ? '' : 's'} this week',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFFFF9F0A),
+                    color: context.colors.gold,
                   ),
                 ),
               ),
@@ -58,9 +59,9 @@ class WeeklyPRCard extends ConsumerWidget {
                         Container(
                           width: 6,
                           height: 6,
-                          decoration: const BoxDecoration(
+                          decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: Color(0xFFFF9F0A),
+                            color: context.colors.gold,
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -83,16 +84,16 @@ class WeeklyPRCard extends ConsumerWidget {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 7, vertical: 2),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFFF9F0A)
+                            color: context.colors.gold
                                 .withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(6),
                           ),
-                          child: const Text(
+                          child: Text(
                             'PR',
                             style: TextStyle(
                               fontSize: 9.5,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFFFF9F0A),
+                              color: context.colors.gold,
                             ),
                           ),
                         ),

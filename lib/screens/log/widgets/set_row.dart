@@ -6,6 +6,7 @@ import '../session_formatters.dart';
 import 'numeric_keypad.dart';
 import 'session_common.dart';
 
+import '../../../theme/app_theme.dart';
 class SetRowItem extends StatelessWidget {
   final int setIndex;
   final bool isTimed;
@@ -52,7 +53,7 @@ class SetRowItem extends StatelessWidget {
           Icon(
             isDone ? Icons.check_circle : Icons.radio_button_unchecked,
             size: 13,
-            color: isSkipped ? Colors.white12 : isDone ? Colors.green : isActive ? accent : Colors.white24,
+            color: isSkipped ? Colors.white12 : isDone ? context.colors.success : isActive ? accent : Colors.white24,
           ),
           const SizedBox(width: 8),
           if (isActive && onChanged != null)
@@ -82,7 +83,7 @@ class SetRowItem extends StatelessWidget {
                       : (data.reps > 0 ? '${data.reps}' : '—'),
               dim: !isDone,
               strikethrough: isSkipped,
-              accent: isSkipped ? Colors.orange : null,
+              accent: isSkipped ? context.colors.warning : null,
             )),
             if (onEdit != null)
               const Padding(
@@ -208,22 +209,22 @@ class _SetRowState extends State<SetRow> {
     if (!isTimed) {
       switch (sugType) {
         case SuggestionType.increase:
-          const emerald = Color(0xFF34D399);
+          final emerald = context.colors.success;
           weightTint = emerald;
           final bumped = sug?.suggestedKg != null &&
               widget.data.weightKg > sug!.suggestedKg!;
           weightCue = bumped ? '✓' : '↑';
         case SuggestionType.decrease:
-          const amber = Color(0xFFFBBF24);
+          final amber = context.colors.gold;
           weightTint = amber;
           final dropped = sug?.suggestedKg != null &&
               widget.data.weightKg < sug!.suggestedKg!;
           weightCue = dropped ? '✓' : '↓';
         case SuggestionType.increaseReps:
-          repsTint = const Color(0xFF38BDF8);
+          repsTint = context.colors.accent;
           repsCue = '↑';
         case SuggestionType.maintain:
-          repsTint = const Color(0xFF818CF8);
+          repsTint = context.colors.accentAlt;
           repsCue = '=';
         case SuggestionType.noHistory:
           break;
@@ -231,14 +232,14 @@ class _SetRowState extends State<SetRow> {
     } else {
       switch (sugType) {
         case SuggestionType.increase:
-          repsTint = const Color(0xFF34D399);
+          repsTint = context.colors.success;
           repsCue = '↑';
         case SuggestionType.decrease:
-          repsTint = const Color(0xFFFBBF24);
+          repsTint = context.colors.gold;
           repsCue = '↓';
         case SuggestionType.maintain:
         case SuggestionType.increaseReps:
-          repsTint = const Color(0xFF818CF8);
+          repsTint = context.colors.accentAlt;
           repsCue = '=';
         case SuggestionType.noHistory:
           break;
@@ -413,7 +414,7 @@ class StepperField extends StatelessWidget {
                     color: tintColor!.withValues(alpha: 0.13),
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(
-                      color: tintColor!.withValues(alpha: 0.42),
+                      color: context.colors.outline(tintColor!.withValues(alpha: 0.42)),
                     ),
                   )
                 : null,

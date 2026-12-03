@@ -10,6 +10,7 @@ import '../../widgets/glass_background.dart';
 import '../../widgets/liquid_glass_container.dart';
 import '../../widgets/vibrant_text.dart';
 
+import '../../theme/app_theme.dart';
 class ExerciseHistoryScreen extends ConsumerStatefulWidget {
   final PersonalRecordEntry record;
   const ExerciseHistoryScreen({super.key, required this.record});
@@ -140,7 +141,7 @@ class _ExerciseHistoryScreenState
             IconButton(
               icon: Icon(
                 _goalKg != null ? Icons.flag : Icons.flag_outlined,
-                color: _goalKg != null ? Colors.green : null,
+                color: _goalKg != null ? context.colors.success : null,
               ),
               tooltip: 'Set Goal',
               onPressed: _showGoalDialog,
@@ -194,7 +195,7 @@ class _ExerciseHistoryScreenState
                             _StatBox(
                               label: 'Goal ($_goalReps reps)',
                               value: '${_fmtW(_goalKg!)} kg',
-                              accent: Colors.green,
+                              accent: context.colors.success,
                             ),
                           ],
                         ],
@@ -350,7 +351,7 @@ class _ProgressChart extends StatelessWidget {
       if (goalKg != null)
         HorizontalLine(
           y: goalKg!,
-          color: Colors.green.withValues(alpha: 0.8),
+          color: context.colors.success.withValues(alpha: 0.8),
           strokeWidth: 1.5,
           dashArray: [6, 4],
           label: HorizontalLineLabel(
@@ -358,8 +359,8 @@ class _ProgressChart extends StatelessWidget {
             alignment: Alignment.topLeft,
             padding: const EdgeInsets.only(left: 4, bottom: 2),
             labelResolver: (_) => 'Goal  ${_fmtW(goalKg!)} kg',
-            style: const TextStyle(
-              color: Colors.green,
+            style: TextStyle(
+              color: context.colors.success,
               fontSize: 10,
               fontWeight: FontWeight.w700,
             ),
@@ -719,7 +720,7 @@ class _RepMaxTableCard extends StatelessWidget {
                             fontSize: 9.5,
                             fontWeight: FontWeight.w600,
                             color: actual != null
-                                ? const Color(0xFF34D399)
+                                ? context.colors.success
                                 : Colors.white.withValues(alpha: 0.35),
                           ),
                         ),

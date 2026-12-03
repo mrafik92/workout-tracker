@@ -11,6 +11,7 @@ import '../../widgets/glass_route.dart';
 import '../../widgets/volume_status_pill.dart';
 import '../settings/exercise_library_screen.dart';
 
+import '../../theme/app_theme.dart';
 /// FR-007/FR-012/FR-014, design.md §4: the athlete-facing Muscle Volume
 /// report. Supports both Program Volume Analysis ([phaseId] != null, planned
 /// sets across 1 full rotation of the program's WODs) and rolling 7-day
@@ -363,14 +364,14 @@ class _StatTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = VolumeStatusStyle.of(status, Theme.of(context).brightness);
+    final style = VolumeStatusStyle.of(status, context.colors);
     return Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 10),
         decoration: BoxDecoration(
           color: style.color.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: style.color.withValues(alpha: 0.25)),
+          border: Border.all(color: context.colors.outline(style.color.withValues(alpha: 0.25))),
         ),
         child: Column(
           children: [
@@ -398,7 +399,7 @@ class _UnmappedBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const amber = Color(0xFFF59E0B);
+    final amber = context.colors.gold;
     final plural = count == 1 ? '' : 's';
     return GestureDetector(
       onTap: () => Navigator.of(context)
@@ -409,7 +410,7 @@ class _UnmappedBanner extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(Icons.assignment_late_rounded, color: amber, size: 22),
+            Icon(Icons.assignment_late_rounded, color: amber, size: 22),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -424,7 +425,7 @@ class _UnmappedBanner extends StatelessWidget {
                           fontSize: 12,
                           color: Colors.white.withValues(alpha: 0.6))),
                   const SizedBox(height: 6),
-                  const Text('Review assignments',
+                  Text('Review assignments',
                       style: TextStyle(
                           fontSize: 12, fontWeight: FontWeight.w700, color: amber)),
                 ],
@@ -562,7 +563,7 @@ class _MuscleRow extends StatelessWidget {
         : volume.effectiveSets.toStringAsFixed(1);
     return Semantics(
       label: '${volume.muscle}, $count sets this week, '
-          '${VolumeStatusStyle.of(volume.status, Theme.of(context).brightness).label}.',
+          '${VolumeStatusStyle.of(volume.status, context.colors).label}.',
       child: Material(
         color: Colors.transparent,
         child: InkWell(
@@ -616,7 +617,7 @@ class _MuscleRow extends StatelessWidget {
         expand: false,
         builder: (ctx, scrollController) {
           final style =
-              VolumeStatusStyle.of(volume.status, Theme.of(ctx).brightness);
+              VolumeStatusStyle.of(volume.status, ctx.colors);
           final count =
               volume.effectiveSets == volume.effectiveSets.roundToDouble()
                   ? volume.effectiveSets.toInt().toString()
@@ -709,7 +710,7 @@ class _RangeBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = VolumeStatusStyle.of(volume.status, Theme.of(context).brightness);
+    final style = VolumeStatusStyle.of(volume.status, context.colors);
     final landmark = volume.landmark;
     final maxScale = (landmark.mrv * 1.3).clamp(landmark.mrv + 1, double.infinity);
     final lowFraction = (landmark.mev / maxScale).clamp(0.0, 1.0);
@@ -729,13 +730,13 @@ class _RangeBar extends StatelessWidget {
                     flex: (lowFraction * 1000).round().clamp(1, 100000),
                     child: Container(
                         height: 14,
-                        color: const Color(0xFFA78BFA).withValues(alpha: 0.35)),
+                        color: context.colors.volumeUnder.withValues(alpha: 0.35)),
                   ),
                   Expanded(
                     flex: (goodFraction * 1000).round().clamp(1, 100000),
                     child: Container(
                         height: 14,
-                        color: const Color(0xFF34D399).withValues(alpha: 0.35)),
+                        color: context.colors.volumeOptimal.withValues(alpha: 0.35)),
                   ),
                   Expanded(
                     flex: ((1 - lowFraction - goodFraction) * 1000)
@@ -743,7 +744,7 @@ class _RangeBar extends StatelessWidget {
                         .clamp(1, 100000),
                     child: Container(
                         height: 14,
-                        color: const Color(0xFFE11D48).withValues(alpha: 0.35)),
+                        color: context.colors.volumeOver.withValues(alpha: 0.35)),
                   ),
                 ],
               ),

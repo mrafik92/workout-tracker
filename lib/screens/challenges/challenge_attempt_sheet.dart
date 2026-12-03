@@ -10,6 +10,7 @@ import '../../providers/database_provider.dart';
 import '../../widgets/celebration_overlay.dart';
 import '../log/audio/session_sound_player.dart';
 
+import '../../theme/app_theme.dart';
 Future<void> showChallengeAttemptSheet(
   BuildContext context,
   WidgetRef ref,
@@ -18,7 +19,7 @@ Future<void> showChallengeAttemptSheet(
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: const Color(0xFF131827),
+    backgroundColor: context.colors.sheet,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
     ),
@@ -341,14 +342,14 @@ class _ChallengeAttemptSheetState
               _MetricBox(
                 label: 'CURRENT BEST',
                 value: data.bestLabel,
-                color: const Color(0xFFFBBF24),
+                color: context.colors.gold,
                 highlighted: _crossedBest,
               ),
               const SizedBox(width: 8),
               _MetricBox(
                 label: 'GOAL',
                 value: data.targetLabel,
-                color: const Color(0xFF34D399),
+                color: context.colors.success,
                 highlighted: _crossedGoal,
               ),
             ],
@@ -375,11 +376,11 @@ class _ChallengeAttemptSheetState
         (_elapsedSeconds / goal).clamp(0.0, 1.0),
     };
     final ringColor = switch (_phase) {
-      _TimerPhase.countdown => const Color(0xFFFBBF24),
+      _TimerPhase.countdown => context.colors.gold,
       _TimerPhase.running =>
-        _crossedGoal ? const Color(0xFF34D399) : const Color(0xFF38BDF8),
-      _TimerPhase.review => const Color(0xFF34D399),
-      _TimerPhase.ready => const Color(0xFF38BDF8),
+        _crossedGoal ? context.colors.success : context.colors.accent,
+      _TimerPhase.review => context.colors.success,
+      _TimerPhase.ready => context.colors.accent,
     };
 
     return Column(
@@ -448,8 +449,8 @@ class _ChallengeAttemptSheetState
             onPressed: _startPrepCountdown,
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(50),
-              backgroundColor: const Color(0xFF38BDF8),
-              foregroundColor: const Color(0xFF082F49),
+              backgroundColor: context.colors.accent,
+              foregroundColor: context.colors.onSolid,
             ),
             icon: const Icon(Icons.play_arrow_rounded),
             label: const Text(
@@ -478,7 +479,7 @@ class _ChallengeAttemptSheetState
             onPressed: _stopForReview,
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(50),
-              backgroundColor: const Color(0xFFF43F5E),
+              backgroundColor: context.colors.danger,
               foregroundColor: Colors.white,
             ),
             icon: const Icon(Icons.stop_rounded),
@@ -518,8 +519,8 @@ class _ChallengeAttemptSheetState
             onPressed: _saving ? null : _saveAttempt,
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(50),
-              backgroundColor: const Color(0xFF34D399),
-              foregroundColor: const Color(0xFF052E16),
+              backgroundColor: context.colors.success,
+              foregroundColor: context.colors.onSolid,
             ),
             icon: const Icon(Icons.check_rounded),
             label: Text(
@@ -585,8 +586,8 @@ class _ChallengeAttemptSheetState
           onPressed: _saving ? null : _saveAttempt,
           style: FilledButton.styleFrom(
             minimumSize: const Size.fromHeight(50),
-            backgroundColor: const Color(0xFF34D399),
-            foregroundColor: const Color(0xFF052E16),
+            backgroundColor: context.colors.success,
+            foregroundColor: context.colors.onSolid,
           ),
           icon: const Icon(Icons.check_rounded),
           label: const Text(
@@ -634,8 +635,8 @@ class _ChallengeAttemptSheetState
           onPressed: _saving ? null : _saveAttempt,
           style: FilledButton.styleFrom(
             minimumSize: const Size.fromHeight(50),
-            backgroundColor: const Color(0xFF38BDF8),
-            foregroundColor: const Color(0xFF082F49),
+            backgroundColor: context.colors.accent,
+            foregroundColor: context.colors.onSolid,
           ),
           icon: const Icon(Icons.check_rounded),
           label: const Text(

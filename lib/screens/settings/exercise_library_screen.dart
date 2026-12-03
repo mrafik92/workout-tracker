@@ -16,6 +16,7 @@ import '../../utils/exercise_deduplicator.dart';
 import '../../widgets/glass_background.dart';
 import 'widgets/muscle_assignment_sheet.dart';
 
+import '../../theme/app_theme.dart';
 class ExerciseLibraryScreen extends ConsumerStatefulWidget {
   const ExerciseLibraryScreen({super.key});
 
@@ -105,7 +106,7 @@ class _ExerciseLibraryScreenState
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF141428),
+      backgroundColor: context.colors.sheet,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
@@ -185,7 +186,7 @@ class _ExerciseLibraryScreenState
                         style: TextStyle(
                           fontSize: 11,
                           color: existing != null && existing.muscleNeedsReview
-                              ? const Color(0xFFFBBF24)
+                              ? context.colors.gold
                               : Colors.white.withValues(alpha: 0.25),
                         ),
                       ),
@@ -392,7 +393,7 @@ class _ExerciseLibraryScreenState
     final target = await showModalBottomSheet<Exercise>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF141428),
+      backgroundColor: context.colors.sheet,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
@@ -647,13 +648,13 @@ class _AssignmentPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color =
-        isPrimary ? const Color(0xFF818CF8) : Colors.white.withValues(alpha: 0.6);
+        isPrimary ? context.colors.accentStrong : Colors.white.withValues(alpha: 0.6);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
+        border: Border.all(color: context.colors.outline(color.withValues(alpha: 0.3))),
       ),
       child: Text(
         isPrimary ? '● $label' : label,
@@ -697,7 +698,7 @@ class _ExerciseRow extends StatelessWidget {
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
                 color: exercise.muscleNeedsReview
-                    ? const Color(0xFFFBBF24).withValues(alpha: 0.4)
+                    ? context.colors.gold.withValues(alpha: 0.4)
                     : Colors.white.withValues(alpha: 0.09),
                 width: 1.5,
               ),
@@ -724,36 +725,36 @@ class _ExerciseRow extends StatelessWidget {
                     ),
                     if (exercise.archived) ...[
                       const SizedBox(width: 6),
-                      const _Badge(
+                      _Badge(
                         label: 'ARCHIVED',
-                        color: Color(0xFFF97316),
+                        color: context.colors.warning,
                       ),
                     ] else if (exercise.canonicalKey == null) ...[
                       const SizedBox(width: 6),
-                      const _Badge(
+                      _Badge(
                         label: 'CUSTOM',
-                        color: Color(0xFF38BDF8),
+                        color: context.colors.accent,
                       ),
                     ],
                     if (exercise.muscleNeedsReview) ...[
                       const SizedBox(width: 6),
-                      const _Badge(
+                      _Badge(
                         label: 'NEEDS REVIEW',
-                        color: Color(0xFFFBBF24),
+                        color: context.colors.gold,
                         icon: Icons.error_outline_rounded,
                       ),
                     ],
                     if (exercise.isTimedMode) ...[
                       const SizedBox(width: 6),
-                      const _Badge(
+                      _Badge(
                         label: 'TIMED',
-                        color: Color(0xFF6366F1),
+                        color: context.colors.accentStrong,
                       ),
                     ] else if (exercise.isBodyweightReps) ...[
                       const SizedBox(width: 6),
-                      const _Badge(
+                      _Badge(
                         label: 'BODYWEIGHT',
-                        color: Color(0xFF34D399),
+                        color: context.colors.success,
                       ),
                     ],
                     const SizedBox(width: 4),
@@ -820,7 +821,7 @@ class _Badge extends StatelessWidget {
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
+        border: Border.all(color: context.colors.outline(color.withValues(alpha: 0.3))),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -857,7 +858,7 @@ class _MuscleGroupHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = isNeedsReview
-        ? const Color(0xFFFBBF24)
+        ? context.colors.gold
         : Theme.of(context).colorScheme.primary;
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 16, 4, 6),
@@ -1008,10 +1009,10 @@ class _MergeTargetPickerSheetState extends State<_MergeTargetPickerSheet> {
                           ),
                         ),
                         trailing: item.canonicalKey != null
-                            ? const Icon(
+                            ? Icon(
                                 Icons.verified_rounded,
                                 size: 16,
-                                color: Color(0xFF34D399),
+                                color: context.colors.success,
                               )
                             : null,
                         onTap: () => Navigator.pop(ctx, item),
