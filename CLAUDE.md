@@ -133,4 +133,4 @@ lib/
   GitHub Copilot "Squad" and spec-kit workflows. They do not constrain Claude sessions, but
   `.squad/decisions.md` records real product decisions (RIR over RPE, weight-goal defaults, circuit
   behavior), so read it when working in those areas.
-- `.superpowers/brainstorm/` holds throwaway brainstorm output. Don't commit new files there.
+- `.superpowers/` is gitignored scratch space from the removed superpowers plugin. Never commit it.

@@ -53,3 +53,6 @@ app.*.map.json
 .squad/.cache/
 # Squad: SubSquad activation file (local to this machine)
 .squad-workstream
+
+# Superpowers brainstorm scratch output (plugin removed)
+.superpowers/
