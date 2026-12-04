@@ -3,16 +3,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../database/app_database.dart';
+import '../../models/exercise_tracking_mode.dart';
 import '../../providers/database_provider.dart';
 import '../../providers/session_providers.dart';
 import '../../services/personal_record_detection.dart';
 import '../../utils/rir_conversion.dart';
 import '../../widgets/celebration_overlay.dart';
-import '../../widgets/glass_background.dart';
-import '../../widgets/liquid_glass_container.dart';
-import '../../widgets/vibrant_text.dart';
+import '../../widgets/ui/ui.dart';
+import '../log/widgets/rir_sheet.dart' show RirGrid;
+import '../records/widgets/records_format.dart';
 
-import '../../theme/app_theme.dart';
+/// One logged session: a stats card, then one card per exercise with its
+/// sets. Long-press a set to edit or delete it.
 class SessionDetailScreen extends ConsumerStatefulWidget {
   final WorkoutSession session;
   const SessionDetailScreen({super.key, required this.session});
@@ -56,21 +58,12 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
   }
 
   Future<void> _deleteSet(BuildContext ctx, int setId) async {
-    final confirmed = await showDialog<bool>(
-      context: ctx,
-      builder: (c) => AlertDialog(
-        title: const Text('Delete Set'),
-        content: const Text('Remove this set from the session?'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('Cancel')),
-          TextButton(
-              onPressed: () => Navigator.pop(c, true),
-              child: Text('Delete',
-                  style: TextStyle(color: context.colors.danger))),
-        ],
-      ),
+    final confirmed = await showAppConfirm(
+      ctx,
+      title: 'Delete set?',
+      message: 'Remove this set from the session?',
+      confirmLabel: 'Delete',
+      destructive: true,
     );
     if (confirmed != true) return;
     await ref.read(databaseProvider).setsDao.deleteSet(setId);
@@ -81,14 +74,12 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
 
   void _openEditSheet(BuildContext ctx, WorkoutSet set) {
     final exercise = _exerciseMap[set.exerciseId];
-    showModalBottomSheet(
-      context: ctx,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+    showAppSheet<void>(
+      ctx,
       builder: (_) => _EditSetSheet(
         set: set,
         exerciseName: exercise?.name ?? 'Exercise',
-        isTimed: exercise?.isTimed ?? false,
+        mode: exercise?.mode ?? ExerciseTrackingMode.weightedReps,
         onSaved: () {
           ref.invalidate(personalRecordsProvider);
           ref.invalidate(allSessionStatsProvider);
@@ -121,85 +112,97 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
   Widget build(BuildContext context) {
     final session = widget.session;
     final setsAsync = ref.watch(setsForSessionProvider(session.id));
-    final dateStr = _formatDate(session.date);
 
     return GestureDetector(
       onTap: _clearPressed,
       child: Scaffold(
-        appBar: AppBar(
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(session.workoutName),
-              Text(dateStr, style: Theme.of(context).textTheme.bodySmall),
-            ],
-          ),
-        ),
-        body: Stack(
+        body: Column(
           children: [
-            const Positioned.fill(child: GlassBackground()),
-            setsAsync.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('Error: $e')),
-              data: (sets) {
-                if (!_exercisesLoaded) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                if (sets.isEmpty) {
-                  return Center(
-                    child: Text(
-                      'No sets recorded for this session.',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: Colors.white.withValues(alpha: 0.4),
+            ScreenHeader.pushed(
+              title: session.workoutName,
+              meta: _formatDate(session.date),
+            ),
+            Expanded(
+              child: setsAsync.when(
+                loading: () =>
+                    const Center(child: CircularProgressIndicator()),
+                error: (e, _) => Center(
+                  child: Text('Error: $e', style: context.type.meta),
+                ),
+                data: (sets) {
+                  if (!_exercisesLoaded) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  if (sets.isEmpty) {
+                    return const Center(
+                      child: EmptyState(
+                        icon: Icons.fitness_center_rounded,
+                        title: 'No sets recorded for this session.',
+                      ),
+                    );
+                  }
+                  final groups = _buildGroups(sets);
+                  final prSetIds = _prSetIds(sets);
+                  final prCount = ref
+                          .watch(allSessionStatsProvider)
+                          .asData
+                          ?.value[session.id]
+                          ?.prCount ??
+                      0;
+                  return MediaQuery.removePadding(
+                    context: context,
+                    removeTop: true,
+                    child: ListView.builder(
+                      padding: EdgeInsets.fromLTRB(
+                        AppSpace.gutter,
+                        0,
+                        AppSpace.gutter,
+                        MediaQuery.of(context).padding.bottom + AppSpace.xl,
+                      ),
+                      itemCount: groups.length + 2,
+                      itemBuilder: (_, i) {
+                        if (i == 0) {
+                          return _StatsCard(
+                            sets: sets,
+                            session: session,
+                            priorVolume: _priorVolume,
+                            prCount: prCount,
+                          );
+                        }
+                        if (i == 1) {
+                          return Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                              AppSpace.xs,
+                              AppSpace.lg,
+                              AppSpace.xs,
+                              AppSpace.sm,
+                            ),
+                            child: Text(
+                              'Long-press any set to edit or delete',
+                              style: context.type.meta,
+                            ),
+                          );
+                        }
+                        final group = groups[i - 2];
+                        return Padding(
+                          padding: const EdgeInsets.only(
+                            bottom: AppSpace.cardGap,
                           ),
+                          child: _ExerciseCard(
+                            group: group,
+                            prSetIds: prSetIds,
+                            pressedSetId: _pressedSetId,
+                            onLongPress: (id) =>
+                                setState(() => _pressedSetId = id),
+                            onEdit: (set) => _openEditSheet(context, set),
+                            onDelete: (id) => _deleteSet(context, id),
+                          ),
+                        );
+                      },
                     ),
                   );
-                }
-                final groups = _buildGroups(sets);
-                return ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-                  itemCount: groups.length + 2,
-                  itemBuilder: (_, i) {
-                    if (i == 0) {
-                      final prCount = ref
-                              .watch(allSessionStatsProvider)
-                              .asData
-                              ?.value[session.id]
-                              ?.prCount ??
-                          0;
-                      return _StatsHeader(
-                        sets: sets,
-                        exerciseMap: _exerciseMap,
-                        session: session,
-                        priorVolume: _priorVolume,
-                        prCount: prCount,
-                      );
-                    }
-                    if (i == 1) {
-                      return Padding(
-                        padding: const EdgeInsets.fromLTRB(4, 8, 4, 12),
-                        child: Text(
-                          'Long-press any set to edit or delete',
-                          style:
-                              Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: Colors.white.withValues(alpha: 0.35),
-                                    fontSize: 11,
-                                  ),
-                        ),
-                      );
-                    }
-                    final group = groups[i - 2];
-                    return _ExerciseCard(
-                      group: group,
-                      pressedSetId: _pressedSetId,
-                      onLongPress: (id) =>
-                          setState(() => _pressedSetId = id),
-                      onEdit: (set) => _openEditSheet(context, set),
-                      onDelete: (id) => _deleteSet(context, id),
-                    );
-                  },
-                );
-              },
+                },
+              ),
             ),
           ],
         ),
@@ -222,24 +225,51 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
       return _ExerciseGroup(
         exerciseId: id,
         name: ex?.name ?? 'Unknown',
-        isTimed: ex?.isTimed ?? false,
+        mode: ex?.mode ?? ExerciseTrackingMode.weightedReps,
         sets: grouped[id]!,
       );
     }).toList();
   }
+
+  /// The sets that carry the gold PR badge: per exercise, the first set at
+  /// that exercise's all-time top weight. This is the same rule the
+  /// session's PR count uses (one PR per exercise whose top weight was hit
+  /// in this session), so the badges add up to the PRs stat.
+  Set<int> _prSetIds(List<WorkoutSet> sets) {
+    final records = ref.watch(personalRecordsProvider).asData?.value;
+    if (records == null) return const {};
+    final topKg = {
+      for (final r in records)
+        if (r.maxWeightKg > 0) r.exerciseId: r.maxWeightKg,
+    };
+    final ids = <int>{};
+    final marked = <int>{};
+    for (final s in sets) {
+      final top = topKg[s.exerciseId];
+      if (top == null || s.weightKg <= 0 || marked.contains(s.exerciseId)) {
+        continue;
+      }
+      if (_exerciseMap[s.exerciseId]?.isTimedMode ?? false) continue;
+      if (sameRecordWeight(s.weightKg, top)) {
+        ids.add(s.id);
+        marked.add(s.exerciseId);
+      }
+    }
+    return ids;
+  }
 }
 
-// ─── Stats Header ─────────────────────────────────────────────────────────────
+// ─── Stats card ───────────────────────────────────────────────────────────────
 
-class _StatsHeader extends StatelessWidget {
+/// Volume (with its change against the last session of the same workout),
+/// then sets, average RIR, PRs and exercises.
+class _StatsCard extends StatelessWidget {
   final List<WorkoutSet> sets;
-  final Map<int, Exercise> exerciseMap;
   final WorkoutSession session;
   final double? priorVolume;
   final int prCount;
-  const _StatsHeader({
+  const _StatsCard({
     required this.sets,
-    required this.exerciseMap,
     required this.session,
     this.priorVolume,
     required this.prCount,
@@ -262,158 +292,91 @@ class _StatsHeader extends StatelessWidget {
     }
     final avgRir = rirCount > 0 ? rirSum / rirCount : null;
 
-    String? deltaStr;
-    Color? deltaColor;
-    if (priorVolume != null && priorVolume! > 0 && totalVolume > 0) {
-      final pct = (totalVolume - priorVolume!) / priorVolume! * 100;
-      if (pct >= 0) {
-        deltaStr =
-            '↑ +${pct.toStringAsFixed(0)}% vs last ${session.workoutName}';
-        deltaColor = context.colors.success;
-      } else {
-        deltaStr =
-            '↓ ${pct.toStringAsFixed(0)}% vs last ${session.workoutName}';
-        deltaColor = context.colors.danger;
-      }
+    Delta? delta;
+    final prior = priorVolume;
+    if (prior != null && prior > 0 && totalVolume > 0) {
+      delta = Delta.of(
+        (totalVolume - prior) / prior * 100,
+        suffix: '%',
+        decimals: 0,
+      );
     }
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+    return AppCard(
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          LiquidGlassContainer(
-            borderRadius: 16,
-            blurSigma: 10,
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _fmtVol(totalVolume),
-                        style: const TextStyle(
-                            fontSize: 28, fontWeight: FontWeight.w800),
-                      ),
-                      Text(
-                        'total volume · kg',
-                        style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.white.withValues(alpha: 0.45)),
-                      ),
-                      if (deltaStr != null) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          deltaStr,
-                          style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: deltaColor),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-            ),
+          CardHeader(label: 'Volume', trailing: delta),
+          StatBlock(
+            value: fmtThousands(totalVolume),
+            unit: 'kg',
+            caption: delta != null ? 'vs last ${session.workoutName}' : null,
           ),
-          const SizedBox(height: 8),
-          GridView.count(
-            crossAxisCount: 3,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 8,
-            crossAxisSpacing: 8,
-            childAspectRatio: 1.6,
+          const SizedBox(height: AppSpace.lg),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _SmallStat(label: 'SETS', value: '${sets.length}'),
-              _SmallStat(
-                  label: 'AVG RIR',
-                  value: avgRir != null ? fmtRir(avgRir) : '—'),
-              _SmallStat(
+              Expanded(
+                child: StatBlock(
+                  label: 'Sets',
+                  value: '${sets.length}',
+                  small: true,
+                ),
+              ),
+              Expanded(
+                child: StatBlock(
+                  label: 'Avg RIR',
+                  value: avgRir != null ? fmtRir(avgRir) : '–',
+                  small: true,
+                ),
+              ),
+              Expanded(
+                child: StatBlock(
                   label: 'PRs',
-                  value: prCount > 0 ? '🏆 $prCount' : '—'),
-              _SmallStat(
-                  label: 'EXERCISES', value: '${exerciseIds.length}'),
+                  value: prCount > 0 ? '$prCount' : '–',
+                  small: true,
+                ),
+              ),
+              Expanded(
+                child: StatBlock(
+                  label: 'Exercises',
+                  value: '${exerciseIds.length}',
+                  small: true,
+                ),
+              ),
             ],
           ),
         ],
       ),
     );
   }
-
-  String _fmtVol(double v) {
-    if (v >= 1000) {
-      final k = v / 1000;
-      return k == k.roundToDouble()
-          ? '${k.toInt()}k'
-          : '${k.toStringAsFixed(1)}k';
-    }
-    return v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
-  }
 }
 
-class _SmallStat extends StatelessWidget {
-  final String label;
-  final String value;
-  const _SmallStat({required this.label, required this.value});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
-      ),
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                  fontSize: 9,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white.withValues(alpha: 0.45),
-                  letterSpacing: 0.5),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              value,
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ─── Exercise group / set rows ────────────────────────────────────────────────
+// ─── Exercise cards / set rows ────────────────────────────────────────────────
 
 class _ExerciseGroup {
   final int exerciseId;
   final String name;
-  final bool isTimed;
+  final ExerciseTrackingMode mode;
   final List<WorkoutSet> sets;
   _ExerciseGroup({
     required this.exerciseId,
     required this.name,
-    required this.isTimed,
+    required this.mode,
     required this.sets,
   });
 }
 
 class _ExerciseCard extends StatelessWidget {
   final _ExerciseGroup group;
+  final Set<int> prSetIds;
   final int? pressedSetId;
   final void Function(int setId) onLongPress;
   final void Function(WorkoutSet set) onEdit;
   final void Function(int setId) onDelete;
   const _ExerciseCard({
     required this.group,
+    required this.prSetIds,
     required this.pressedSetId,
     required this.onLongPress,
     required this.onEdit,
@@ -422,151 +385,155 @@ class _ExerciseCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = Theme.of(context).colorScheme.primary;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: LiquidGlassContainer(
-        borderRadius: 20,
-        blurSigma: 10,
-        padding: EdgeInsets.zero,
-        child: Container(
-          decoration: BoxDecoration(
-            border: Border(left: BorderSide(color: accent, width: 4)),
-          ),
-          padding: const EdgeInsets.fromLTRB(14, 14, 16, 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              VibrantText(
-                group.name,
-                style: Theme.of(context)
-                    .textTheme
-                    .titleSmall!
-                    .copyWith(fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 10),
-              ...group.sets.map((s) => _SetRow(
-                    set: s,
-                    isTimed: group.isTimed,
-                    isPressed: pressedSetId == s.id,
-                    onLongPress: () => onLongPress(s.id),
-                    onEdit: () => onEdit(s),
-                    onDelete: () => onDelete(s.id),
-                  )),
-            ],
-          ),
-        ),
+    return AppCard(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.card,
+        AppSpace.card,
+        AppSpace.card,
+        AppSpace.sm,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(group.name, style: context.type.headline),
+          const SizedBox(height: AppSpace.xs),
+          for (final s in group.sets)
+            _SetRow(
+              set: s,
+              mode: group.mode,
+              isPr: prSetIds.contains(s.id),
+              isPressed: pressedSetId == s.id,
+              onLongPress: () => onLongPress(s.id),
+              onEdit: () => onEdit(s),
+              onDelete: () => onDelete(s.id),
+            ),
+        ],
       ),
     );
   }
 }
 
+/// One logged set: number, the result ("62.5 kg × 8", "12 reps" or
+/// "0:45"), RIR as muted text and a gold badge on a PR set. Long-press
+/// shows Edit and Delete underneath.
 class _SetRow extends StatelessWidget {
   final WorkoutSet set;
-  final bool isTimed;
+  final ExerciseTrackingMode mode;
+  final bool isPr;
   final bool isPressed;
   final VoidCallback onLongPress;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
   const _SetRow({
     required this.set,
-    required this.isTimed,
+    required this.mode,
+    required this.isPr,
     required this.isPressed,
     required this.onLongPress,
     required this.onEdit,
     required this.onDelete,
   });
 
+  String get _result => switch (mode) {
+        ExerciseTrackingMode.timed => fmtSeconds(set.durationSeconds ?? 0),
+        ExerciseTrackingMode.bodyweightReps => '${set.reps} reps',
+        ExerciseTrackingMode.weightedReps =>
+          '${fmtKg(set.weightKg)} kg × ${set.reps}',
+      };
+
   @override
   Widget build(BuildContext context) {
-    final indigo = context.colors.accentStrong;
-    final red = context.colors.danger;
+    final c = context.colors;
+    final t = context.type;
+    final rir = effectiveRir(set.rir, set.rpe);
 
-    return GestureDetector(
-      onLongPress: onLongPress,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        margin: const EdgeInsets.only(bottom: 6),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color: isPressed ? indigo.withValues(alpha: 0.12) : Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 52,
-              child: Text(
-                'Set ${set.setNumber}',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Colors.white.withValues(alpha: 0.4),
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 150),
+      alignment: Alignment.topCenter,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            onLongPress: onLongPress,
+            borderRadius: BorderRadius.circular(AppRadius.small),
+            highlightColor: c.pressedOverlay,
+            splashColor: c.pressedOverlay,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 28,
+                    child: Text(
+                      '${set.setNumber}',
+                      style: t.meta.copyWith(
+                        color: isPressed ? c.accent : null,
+                      ),
                     ),
-              ),
-            ),
-            Expanded(
-              child: isTimed
-                  ? Text(_fmtSec(set.durationSeconds ?? 0),
-                      style: const TextStyle(fontWeight: FontWeight.w600))
-                  : Row(
-                      children: [
-                        Text('${_fmtW(set.weightKg)} kg',
-                            style:
-                                const TextStyle(fontWeight: FontWeight.w600)),
-                        const SizedBox(width: 8),
-                        Text('×',
-                            style: Theme.of(context).textTheme.bodySmall),
-                        const SizedBox(width: 8),
-                        Text('${set.reps} reps',
-                            style:
-                                const TextStyle(fontWeight: FontWeight.w600)),
-                        if (effectiveRir(set.rir, set.rpe) != null) ...[
-                          const SizedBox(width: 8),
-                          RirPill(rir: effectiveRir(set.rir, set.rpe)!),
+                  ),
+                  Expanded(
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(text: _result, style: t.body),
+                          if (rir != null)
+                            TextSpan(
+                              text: '  ·  RIR ${fmtRir(rir)}',
+                              style: t.meta,
+                            ),
                         ],
-                      ],
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
+                  ),
+                  if (isPr) const StatusBadge.pr(),
+                ],
+              ),
             ),
-            if (isPressed) ...[
-              TextButton(
-                onPressed: onEdit,
-                style: TextButton.styleFrom(
-                    minimumSize: Size.zero,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 4),
-                    foregroundColor: indigo),
-                child: const Text('Edit',
-                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+          ),
+          if (isPressed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpace.sm),
+              child: Row(
+                spacing: AppSpace.sm,
+                children: [
+                  Expanded(
+                    child: SecondaryButton(
+                      label: 'Edit',
+                      icon: Icons.edit_outlined,
+                      onPressed: onEdit,
+                    ),
+                  ),
+                  Expanded(
+                    child: SecondaryButton.destructive(
+                      label: 'Delete',
+                      icon: Icons.delete_outline_rounded,
+                      onPressed: onDelete,
+                    ),
+                  ),
+                ],
               ),
-              TextButton(
-                onPressed: onDelete,
-                style: TextButton.styleFrom(
-                    minimumSize: Size.zero,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 4),
-                    foregroundColor: red),
-                child: const Text('Delete',
-                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-              ),
-            ],
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }
 }
 
-// ─── Edit Set Bottom Sheet ────────────────────────────────────────────────────
+// ─── Edit set sheet ───────────────────────────────────────────────────────────
 
 class _EditSetSheet extends ConsumerStatefulWidget {
   final WorkoutSet set;
   final String exerciseName;
-  final bool isTimed;
+  final ExerciseTrackingMode mode;
   final VoidCallback onSaved;
-  final Future<void> Function(double weightKg, int reps, double? oldWeightKg) onPersonalRecord;
+  final Future<void> Function(double weightKg, int reps, double? oldWeightKg)
+      onPersonalRecord;
   const _EditSetSheet({
     required this.set,
     required this.exerciseName,
-    required this.isTimed,
+    required this.mode,
     required this.onSaved,
     required this.onPersonalRecord,
   });
@@ -579,13 +546,15 @@ class _EditSetSheetState extends ConsumerState<_EditSetSheet> {
   late double _weight;
   late int _reps;
   late int _durationSeconds;
-  // Slider always holds a valid 0..5 value; [_rirSet] tracks whether the
+  // [_rir] always holds a valid 0..5 value; [_rirSet] tracks whether the
   // user has actually recorded an RIR (distinguishes "not recorded" from
   // the legitimate RIR value 0 = failure).
   late double _rir;
   late bool _rirSet;
   late TextEditingController _notesCtrl;
   bool _saving = false;
+
+  bool get _isTimed => widget.mode == ExerciseTrackingMode.timed;
 
   @override
   void initState() {
@@ -608,7 +577,7 @@ class _EditSetSheetState extends ConsumerState<_EditSetSheet> {
   Future<void> _save() async {
     setState(() => _saving = true);
     final db = ref.read(databaseProvider);
-    final changedWeightOrReps = !widget.isTimed &&
+    final changedWeightOrReps = !_isTimed &&
         (!sameRecordWeight(_weight, widget.set.weightKg) ||
             _reps != widget.set.reps);
     final oldPrKg = changedWeightOrReps
@@ -633,8 +602,8 @@ class _EditSetSheetState extends ConsumerState<_EditSetSheet> {
           setNumber: Value(widget.set.setNumber),
           reps: Value(_reps),
           weightKg: Value(_weight),
-          durationSeconds: Value(
-              widget.isTimed ? _durationSeconds : widget.set.durationSeconds),
+          durationSeconds:
+              Value(_isTimed ? _durationSeconds : widget.set.durationSeconds),
           // Dual-write for one release: rir is the source of truth, rpe is
           // derived so legacy code paths/exports still see a valid value.
           rir: Value(_rirSet ? _rir : null),
@@ -650,213 +619,107 @@ class _EditSetSheetState extends ConsumerState<_EditSetSheet> {
     }
   }
 
-  Widget _stepper({
-    required String label,
-    required String display,
-    required VoidCallback onDec,
-    required VoidCallback onInc,
-    String? unit,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 90,
-            child: Text(
-              label,
-              style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white.withValues(alpha: 0.55),
-                  letterSpacing: 0.5),
-            ),
-          ),
-          IconButton(
-            onPressed: onDec,
-            icon: const Icon(Icons.remove_circle_outline, size: 22),
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(),
-          ),
-          const SizedBox(width: 12),
-          Text(display,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-          if (unit != null) ...[
-            const SizedBox(width: 4),
-            Text(unit,
-                style: TextStyle(
-                    fontSize: 12, color: Colors.white.withValues(alpha: 0.45))),
-          ],
-          const SizedBox(width: 12),
-          IconButton(
-            onPressed: onInc,
-            icon: const Icon(Icons.add_circle_outline, size: 22),
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(),
-          ),
-        ],
-      ),
-    );
-  }
+  /// A `meta` label above a field, as in the workout's edit-set sheet.
+  Widget _label(String text) => Padding(
+        padding: const EdgeInsets.only(left: AppSpace.xs, bottom: AppSpace.xs),
+        child: Text(text, style: context.type.meta),
+      );
 
   @override
   Widget build(BuildContext context) {
-    final bottom = MediaQuery.of(context).viewInsets.bottom;
-    final subtitle = 'Set ${widget.set.setNumber}';
-    final bool saveEnabled =
-        widget.isTimed ? _durationSeconds > 0 : (_weight > 0 && _reps > 0);
+    final showWeight = widget.mode == ExerciseTrackingMode.weightedReps;
+    final saveEnabled = switch (widget.mode) {
+      ExerciseTrackingMode.timed => _durationSeconds > 0,
+      ExerciseTrackingMode.bodyweightReps => _reps > 0,
+      ExerciseTrackingMode.weightedReps => _weight > 0 && _reps > 0,
+    };
 
-    return Container(
-      decoration: BoxDecoration(
-        color: context.colors.sheet,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    final weightField = ValueField(
+      value: fmtKg(_weight),
+      unit: 'kg',
+      semanticLabel: 'Weight',
+      onDecrement: () =>
+          setState(() => _weight = (_weight - 0.5).clamp(0.0, 9999.0)),
+      onIncrement: () =>
+          setState(() => _weight = (_weight + 0.5).clamp(0.0, 9999.0)),
+    );
+    final repsField = ValueField(
+      value: '$_reps',
+      unit: 'reps',
+      semanticLabel: 'Reps',
+      onDecrement: () => setState(() => _reps = (_reps - 1).clamp(0, 9999)),
+      onIncrement: () => setState(() => _reps = (_reps + 1).clamp(0, 9999)),
+    );
+    final durationField = ValueField(
+      value: fmtSeconds(_durationSeconds),
+      semanticLabel: 'Duration',
+      onDecrement: () => setState(() =>
+          _durationSeconds = (_durationSeconds - 5).clamp(0, 99999)),
+      onIncrement: () => setState(() =>
+          _durationSeconds = (_durationSeconds + 5).clamp(0, 99999)),
+    );
+
+    return AppSheet(
+      title: 'Edit set ${widget.set.setNumber}',
+      subtitle: widget.exerciseName,
+      trailing: TextAction(
+        label: 'Cancel',
+        onPressed: () => Navigator.pop(context),
       ),
-      padding: EdgeInsets.fromLTRB(20, 12, 20, bottom + 20),
+      primary: PrimaryButton(
+        label: 'Save',
+        onPressed: (saveEnabled && !_saving) ? _save : null,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Center(
-            child: Container(
-              width: 36,
-              height: 4,
-              margin: const EdgeInsets.only(bottom: 16),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
-          Text(
-            'Edit Set · ${widget.exerciseName}',
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-          ),
-          Text(
-            subtitle,
-            style: TextStyle(
-                fontSize: 13, color: Colors.white.withValues(alpha: 0.45)),
-          ),
-          const Divider(height: 24),
-          if (!widget.isTimed)
-            _stepper(
-              label: 'WEIGHT',
-              display: _weight == _weight.roundToDouble()
-                  ? _weight.toInt().toString()
-                  : _weight.toStringAsFixed(1),
-              unit: 'kg',
-              onDec: () =>
-                  setState(() => _weight = (_weight - 0.5).clamp(0.0, 9999.0)),
-              onInc: () =>
-                  setState(() => _weight = (_weight + 0.5).clamp(0.0, 9999.0)),
-            ),
-          if (!widget.isTimed)
-            _stepper(
-              label: 'REPS',
-              display: '$_reps',
-              onDec: () => setState(() => _reps = (_reps - 1).clamp(0, 9999)),
-              onInc: () => setState(() => _reps = (_reps + 1).clamp(0, 9999)),
-            )
-          else
-            _stepper(
-              label: 'DURATION',
-              display: _fmtSec(_durationSeconds),
-              onDec: () => setState(() =>
-                  _durationSeconds = (_durationSeconds - 5).clamp(0, 99999)),
-              onInc: () => setState(() =>
-                  _durationSeconds = (_durationSeconds + 5).clamp(0, 99999)),
-            ),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Row(
+          if (_isTimed) ...[
+            _label('Duration'),
+            durationField,
+          ] else if (showWeight)
+            Row(
+              spacing: AppSpace.sm,
               children: [
-                SizedBox(
-                  width: 90,
-                  child: Text(
-                    'RIR',
-                    style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.white.withValues(alpha: 0.55),
-                        letterSpacing: 0.5),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [_label('Weight'), weightField],
                   ),
                 ),
                 Expanded(
-                  child: Slider(
-                    value: _rir,
-                    min: 0.0,
-                    max: 5.0,
-                    divisions: 10,
-                    activeColor: rirColor(_rir, context.colors),
-                    onChanged: (v) => setState(() {
-                      _rir = v;
-                      _rirSet = true;
-                    }),
-                  ),
-                ),
-                SizedBox(
-                  width: 36,
-                  child: Text(
-                    _rirSet ? fmtRir(_rir) : '—',
-                    textAlign: TextAlign.right,
-                    style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: rirColor(_rir, context.colors)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [_label('Reps'), repsField],
                   ),
                 ),
               ],
-            ),
+            )
+          else ...[
+            _label('Reps'),
+            repsField,
+          ],
+          const SizedBox(height: AppSpace.lg),
+          _label('RIR · lower is harder'),
+          RirGrid(
+            selected: _rirSet ? _rir : null,
+            hasSelection: true,
+            onSelected: (v) => setState(() {
+              if (v == null) {
+                _rirSet = false;
+              } else {
+                _rir = v;
+                _rirSet = true;
+              }
+            }),
           ),
-          if (_rirSet)
-            GestureDetector(
-              onTap: () => setState(() => _rirSet = false),
-              child: Text(
-                'Clear RIR',
-                style: TextStyle(
-                    fontSize: 12, color: Colors.white.withValues(alpha: 0.4)),
-              ),
-            ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpace.lg),
+          _label('Notes'),
           TextField(
             controller: _notesCtrl,
             maxLines: 4,
             minLines: 1,
-            decoration: InputDecoration(
-              labelText: 'Notes',
-              labelStyle:
-                  TextStyle(color: Colors.white.withValues(alpha: 0.45)),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide:
-                    BorderSide(color: Colors.white.withValues(alpha: 0.15)),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide(color: context.colors.accentStrong),
-              ),
-            ),
-          ),
-          const SizedBox(height: 20),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              onPressed: (saveEnabled && !_saving) ? _save : null,
-              style: FilledButton.styleFrom(
-                backgroundColor: context.colors.accentStrong,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14)),
-              ),
-              child: _saving
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.white))
-                  : const Text('Save',
-                      style: TextStyle(
-                          fontWeight: FontWeight.w700, fontSize: 16)),
-            ),
+            style: context.type.body,
           ),
         ],
       ),
@@ -867,19 +730,6 @@ class _EditSetSheetState extends ConsumerState<_EditSetSheet> {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 String _formatDate(DateTime d) {
-  const months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
-  ];
   const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  return '${days[d.weekday - 1]}, ${d.day} ${months[d.month - 1]} ${d.year}';
-}
-
-String _fmtW(double w) =>
-    w == w.roundToDouble() ? w.toInt().toString() : w.toStringAsFixed(1);
-
-String _fmtSec(int seconds) {
-  final m = seconds ~/ 60;
-  final s = seconds % 60;
-  return '$m:${s.toString().padLeft(2, '0')}';
+  return '${days[d.weekday - 1]}, ${fmtDate(d)}';
 }
