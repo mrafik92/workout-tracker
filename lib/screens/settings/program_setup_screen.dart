@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:drift/drift.dart' show Value;
@@ -146,9 +147,9 @@ class _ProgramSetupScreenState extends ConsumerState<ProgramSetupScreen> {
         ),
       );
       if (mounted) {
-        Navigator.of(
+        unawaited(Navigator.of(
           context,
-        ).pushReplacement(glassRoute(WodSetupScreen(phaseId: phaseId)));
+        ).pushReplacement(glassRoute(WodSetupScreen(phaseId: phaseId))));
       }
     }
   }

@@ -393,7 +393,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
         mounted) {
       final oldPrKg = _prData[exerciseId];
       if (_checkPrAndUpdate(exerciseId, loggedData.weightKg, loggedData.reps)) {
-        HapticFeedback.heavyImpact();
+        unawaited(HapticFeedback.heavyImpact());
         if (mounted) {
           await showPrOverlay(
             context,
@@ -411,7 +411,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       final oldReps = _prBestReps[exerciseId];
       if (loggedData.reps > (oldReps ?? 0)) {
         _prBestReps[exerciseId] = loggedData.reps;
-        HapticFeedback.heavyImpact();
+        unawaited(HapticFeedback.heavyImpact());
         if (mounted) {
           await showPrOverlay(
             context,
@@ -425,7 +425,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     } else if (isTimed && loggedData != null && loggedData.durationSeconds > 0 && mounted) {
       final oldPrSec = _prDurationData[exerciseId];
       if (_checkDurationPrAndUpdate(exerciseId, loggedData.durationSeconds)) {
-        HapticFeedback.heavyImpact();
+        unawaited(HapticFeedback.heavyImpact());
         if (mounted) {
           await showPrOverlay(
             context,
@@ -453,7 +453,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
 
     // ── Persist + rest ───────────────────────────────────────────────────────
     if (!mounted) return;
-    _saveProgress();
+    unawaited(_saveProgress());
     _updateNotification();
     if (startRestAfter) {
       _startRest(restDuration);
@@ -832,8 +832,8 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     _restTimer?.cancel();
     _countdownTimer?.cancel();
     _exerciseTicker?.cancel();
-    NotificationService.cancelRestTimerAlert();
-    NotificationService.cancelWorkoutStatus();
+    unawaited(NotificationService.cancelRestTimerAlert());
+    unawaited(NotificationService.cancelWorkoutStatus());
     await _clearProgress();
 
     if (mounted) {
@@ -916,7 +916,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       _onSetChanged(slotId, setIdx, saved);
       await _refreshPrBaseline(exerciseId);
       if (prResult.isPersonalRecord && mounted) {
-        HapticFeedback.heavyImpact();
+        unawaited(HapticFeedback.heavyImpact());
         await showPrOverlay(
           context,
           exerciseName: entry.exercise.name,

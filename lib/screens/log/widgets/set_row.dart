@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../models/exercise_tracking_mode.dart';
 import '../../../models/weight_suggestion.dart';
@@ -236,7 +237,7 @@ class _SetRowState extends State<SetRow> {
     widget.onChanged(SetData(weightKg: result.value, reps: widget.data.reps, durationSeconds: widget.data.durationSeconds, rir: widget.data.rir));
     if (result.moveNext && mounted) {
       await Future.delayed(const Duration(milliseconds: 150));
-      if (mounted) _editSecondary();
+      if (mounted) unawaited(_editSecondary());
     }
   }
 

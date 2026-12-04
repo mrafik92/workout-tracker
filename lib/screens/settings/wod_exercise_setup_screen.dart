@@ -144,7 +144,7 @@ class _WodExerciseSetupScreenState
         ),
       );
     }
-    _load();
+    await _load();
   }
 
   Future<Exercise?> _createAndPickExercise(
@@ -215,7 +215,7 @@ class _WodExerciseSetupScreenState
         restBetweenRoundsSeconds: Value(config.restBetweenRounds),
       ),
     );
-    _load();
+    await _load();
   }
 
   Future<void> _deleteCircuit(_CircuitItem item) async {
@@ -236,7 +236,7 @@ class _WodExerciseSetupScreenState
           .deleteWodTemplateExercise(e.id);
     }
     await ref.read(databaseProvider).programsDao.deleteGroup(item.group.id);
-    _load();
+    await _load();
   }
 
   // ── Edit standalone exercise ────────────────────────────────────────────────
@@ -293,7 +293,7 @@ class _WodExerciseSetupScreenState
             videoUrl: Value(result.videoUrl),
           ),
         );
-    _load();
+    await _load();
   }
 
   Future<void> _deleteEntry(WodTemplateExercise entry) async {
@@ -301,7 +301,7 @@ class _WodExerciseSetupScreenState
         .read(databaseProvider)
         .programsDao
         .deleteWodTemplateExercise(entry.id);
-    _load();
+    await _load();
   }
 
   // ── Circuit config dialog ───────────────────────────────────────────────────
@@ -392,7 +392,7 @@ class _WodExerciseSetupScreenState
       }
     }
     // Reload to reflect persisted positions
-    _load();
+    await _load();
   }
 
   // ── Build ────────────────────────────────────────────────────────────────────

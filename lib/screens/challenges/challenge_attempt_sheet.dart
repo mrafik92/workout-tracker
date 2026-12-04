@@ -247,10 +247,10 @@ class _ChallengeAttemptSheetState
     if (!rootContext.mounted) return;
 
     if (hitTarget) {
-      HapticFeedback.heavyImpact();
+      unawaited(HapticFeedback.heavyImpact());
       await _showTargetConqueredDialog(rootContext, ref, data);
     } else if (wasNewBest) {
-      HapticFeedback.heavyImpact();
+      unawaited(HapticFeedback.heavyImpact());
       await showPrOverlay(
         rootContext,
         exerciseName: '${data.exercise.name} Challenge',

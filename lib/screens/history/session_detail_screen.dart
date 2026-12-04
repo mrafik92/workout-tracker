@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -90,7 +91,7 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
         },
         onPersonalRecord: (weightKg, reps, oldWeightKg) async {
           if (!mounted) return;
-          HapticFeedback.heavyImpact();
+          unawaited(HapticFeedback.heavyImpact());
           await showPrOverlay(
             context,
             exerciseName: exercise?.name ?? 'Exercise',

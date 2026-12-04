@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/services.dart';
 import 'session_sounds.dart';
@@ -22,40 +23,40 @@ class SessionSoundPlayer {
   }
 
   Future<void> playBeep() async {
-    HapticFeedback.heavyImpact();
+    unawaited(HapticFeedback.heavyImpact());
     await Future.delayed(const Duration(milliseconds: 110));
-    HapticFeedback.heavyImpact();
+    unawaited(HapticFeedback.heavyImpact());
     await Future.delayed(const Duration(milliseconds: 110));
-    HapticFeedback.heavyImpact();
+    unawaited(HapticFeedback.heavyImpact());
     if (_beepBytes != null) await _player.play(BytesSource(_beepBytes!));
   }
 
   Future<void> playTick() async {
-    HapticFeedback.lightImpact();
+    unawaited(HapticFeedback.lightImpact());
     if (_tickBytes != null) await _sfx.play(BytesSource(_tickBytes!));
   }
 
   Future<void> playGoSound() async {
-    HapticFeedback.mediumImpact();
+    unawaited(HapticFeedback.mediumImpact());
     if (_beepBytes != null) await _sfx.play(BytesSource(_beepBytes!));
   }
 
   Future<void> playDoneSound() async {
-    HapticFeedback.heavyImpact();
+    unawaited(HapticFeedback.heavyImpact());
     if (_doneBytes != null) await _sfx.play(BytesSource(_doneBytes!));
   }
 
   /// Louder milestone chime + triple heavy haptic for Challenge Best / Goal.
   Future<void> playMilestoneChime() async {
-    HapticFeedback.heavyImpact();
+    unawaited(HapticFeedback.heavyImpact());
     await _player.setVolume(1.0);
     if (_milestoneBytes != null) {
       await _player.play(BytesSource(_milestoneBytes!));
     }
     await Future.delayed(const Duration(milliseconds: 120));
-    HapticFeedback.heavyImpact();
+    unawaited(HapticFeedback.heavyImpact());
     await Future.delayed(const Duration(milliseconds: 120));
-    HapticFeedback.heavyImpact();
+    unawaited(HapticFeedback.heavyImpact());
   }
 
   void dispose() {
