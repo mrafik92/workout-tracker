@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../database/app_database.dart';
 import '../../providers/database_provider.dart';
 import '../../utils/profile_calculations.dart';
+import '../../widgets/body_measure_sheets.dart';
 import '../../widgets/ui/ui.dart';
 import 'widgets/profile_cards.dart';
 
@@ -107,66 +108,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   // ── Drum pickers ─────────────────────────────────────────────────────────────
 
-  /// Opens a sheet with [picker] and a Done button; returns what [result]
-  /// reads when Done is tapped, or null when the sheet is dismissed.
-  Future<T?> _pickerSheet<T>({
-    required String title,
-    required Widget picker,
-    required T Function() result,
-  }) {
-    return showAppSheet<T>(
-      context,
-      builder: (ctx) => AppSheet(
-        title: title,
-        primary: PrimaryButton(
-          label: 'Done',
-          onPressed: () => Navigator.pop(ctx, result()),
-        ),
-        child: picker,
-      ),
-    );
-  }
-
   Future<void> _showAgePicker() async {
-    final initVal = (_age ?? 25).clamp(10, 100);
-    int selected = initVal;
-    final result = await _pickerSheet<int>(
-      title: 'Age',
-      result: () => selected,
-      picker: WheelPicker(
-        unit: 'yrs',
-        columns: [
-          WheelColumn(
-            itemCount: 91,
-            label: (i) => '${i + 10}',
-            initialIndex: initVal - 10,
-            onChanged: (i) => selected = i + 10,
-          ),
-        ],
-      ),
-    );
+    final result = await showAgeWheelSheet(context, initialAge: _age);
     if (result != null && mounted) setState(() => _age = result);
   }
 
   Future<void> _showHeightPicker() async {
-    final initVal = (_heightCm ?? 170).clamp(100.0, 250.0);
-    final initIdx = (initVal - 100).round();
-    int selected = initIdx + 100;
-    final result = await _pickerSheet<double>(
-      title: 'Height',
-      result: () => selected.toDouble(),
-      picker: WheelPicker(
-        unit: 'cm',
-        columns: [
-          WheelColumn(
-            itemCount: 151,
-            label: (i) => '${i + 100}',
-            initialIndex: initIdx,
-            onChanged: (i) => selected = i + 100,
-          ),
-        ],
-      ),
-    );
+    final result = await showHeightWheelSheet(context, initialCm: _heightCm);
     if (result != null && mounted) setState(() => _heightCm = result);
   }
 
@@ -182,7 +130,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     int selInt = initInt;
     int selDecIdx = initDecIdx;
 
-    final result = await _pickerSheet<double>(
+    final result = await showWheelPickerSheet<double>(
+      context,
       title: title,
       result: () => selInt + (selDecIdx == 1 ? 0.5 : 0.0),
       picker: WheelPicker(

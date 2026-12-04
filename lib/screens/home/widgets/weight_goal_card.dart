@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../models/weight_goal_plan.dart';
+import '../../../providers/user_profile_provider.dart';
 import '../../../providers/weight_goal_providers.dart';
 import '../../../utils/weight_goal_calculations.dart';
 import '../../../widgets/glass_route.dart';
@@ -21,6 +22,9 @@ class WeightGoalCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final vm = ref.watch(weightGoalHomeViewModelProvider);
     final plan = ref.watch(weightGoalPlanProvider);
+    final missingAboutYou = WeightGoalPlan.isMissingAboutYou(
+      ref.watch(userProfileProvider).valueOrNull,
+    );
 
     void open() => Navigator.of(context).push(
       glassRoute(
@@ -37,12 +41,20 @@ class WeightGoalCard extends ConsumerWidget {
               spacing: AppSpace.sm,
               children: [
                 const CardHeader(label: 'Bodyweight'),
-                EmptyState.inline(
-                  icon: Icons.flag_outlined,
-                  title: 'Set your weight goal',
-                  message: 'Get a calorie target and coaching',
-                  action: TextAction(label: 'Set goal', onPressed: open),
-                ),
+                if (missingAboutYou)
+                  EmptyState.inline(
+                    icon: Icons.flag_outlined,
+                    title: 'Finish your weight goal',
+                    message: 'Add your age and height to see your plan',
+                    action: TextAction(label: 'Add details', onPressed: open),
+                  )
+                else
+                  EmptyState.inline(
+                    icon: Icons.flag_outlined,
+                    title: 'Set your weight goal',
+                    message: 'Get a calorie target and coaching',
+                    action: TextAction(label: 'Set goal', onPressed: open),
+                  ),
               ],
             ),
     );

@@ -355,6 +355,66 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('a goal saved without age and height asks for them', (
+      tester,
+    ) async {
+      // Regression (#19): the goal was saved but never shown, because the
+      // plan needs age and height, and nothing said so.
+      await db.userProfileDao.upsertProfile(
+        UserProfilesCompanion(
+          name: const Value(''),
+          gender: const Value('male'),
+          weightKg: const Value(70),
+          targetWeightKg: const Value(66),
+          fitnessGoal: const Value('lose'),
+          activityLevel: const Value('moderate'),
+          planStartDate: Value(daysAgo(3)),
+          planStartWeightKg: const Value(70),
+          planTargetDate: Value(daysAgo(3).add(const Duration(days: 84))),
+          weighInIntervalDays: const Value(14),
+          weighInRemindersEnabled: const Value(false),
+        ),
+      );
+
+      await pump(tester, const WeightHubScreen());
+      expect(find.text('Finish your weight goal'), findsOneWidget);
+      await tester.tap(find.widgetWithText(PrimaryButton, 'Add details'));
+      await tester.pumpAndSettle();
+
+      // Setup keeps the saved goal and asks for the missing details.
+      expect(find.text('About you'), findsOneWidget);
+      expect(find.text('66.0 kg'), findsOneWidget);
+      expect(find.text('Every 2 weeks'), findsOneWidget);
+      PrimaryButton save() =>
+          tester.widget(find.widgetWithText(PrimaryButton, 'Save goal'));
+      expect(save().onPressed, isNull);
+
+      for (final label in ['Age', 'Height']) {
+        await tester.tap(
+          find.descendant(
+            of: find.widgetWithText(LabeledField, label),
+            matching: find.byType(ValueField),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(PrimaryButton, 'Done'));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('25 yrs'), findsOneWidget);
+      expect(find.text('170 cm'), findsOneWidget);
+      expect(save().onPressed, isNotNull);
+
+      await tester.tap(find.widgetWithText(PrimaryButton, 'Save goal'));
+      await tester.pumpAndSettle();
+      final profile = await db.userProfileDao.getProfile();
+      expect(profile!.age, 25);
+      expect(profile.heightCm, 170);
+      expect(profile.weighInIntervalDays, 14);
+      expect(find.text('Finish your weight goal'), findsNothing);
+      expect(find.text('Log weight'), findsOneWidget);
+      await unmount(tester);
+    });
+
     testWidgets('the readout shows calories and macros as stat blocks', (
       tester,
     ) async {

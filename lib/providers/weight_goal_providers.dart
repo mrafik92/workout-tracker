@@ -138,6 +138,8 @@ class WeightGoalActions {
     required DateTime targetDate,
     required int weighInIntervalDays,
     required bool remindersEnabled,
+    int? age,
+    double? heightCm,
   }) async {
     final weeklyRate = WeightGoalPlan(
       goalDirection: goalDirection,
@@ -163,6 +165,9 @@ class WeightGoalActions {
         planTargetDate: Value(targetDate),
         weighInIntervalDays: Value(weighInIntervalDays),
         weighInRemindersEnabled: Value(remindersEnabled),
+        // The plan needs both to exist (WeightGoalPlan.fromProfile).
+        age: age == null ? const Value.absent() : Value(age),
+        heightCm: heightCm == null ? const Value.absent() : Value(heightCm),
       ),
     );
     await rescheduleReminder();

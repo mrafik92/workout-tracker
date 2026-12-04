@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -7,6 +8,7 @@ import '../../providers/home_providers.dart';
 import '../../providers/user_profile_provider.dart';
 import '../../providers/weight_goal_providers.dart';
 import '../../utils/weight_goal_calculations.dart';
+import '../../widgets/body_measure_sheets.dart';
 import '../../widgets/ui/ui.dart';
 import 'widgets/weight_wheel.dart';
 
@@ -29,6 +31,12 @@ class _WeightGoalSetupScreenState extends ConsumerState<WeightGoalSetupScreen> {
   int _cadenceDays = 7;
   bool _remindersEnabled = true;
 
+  /// Age and height drive the calorie target, and a plan is not shown
+  /// without them (#19). Asked for here when the profile lacks either.
+  int? _age;
+  double? _heightCm;
+  bool _askAboutYou = false;
+
   bool _initialized = false;
   bool _saving = false;
 
@@ -50,7 +58,21 @@ class _WeightGoalSetupScreenState extends ConsumerState<WeightGoalSetupScreen> {
     if (_initialized) return;
     final profile = ref.read(userProfileProvider).valueOrNull;
     final latest = ref.read(latestBodyweightProvider).valueOrNull;
-    final plan = ref.read(weightGoalPlanProvider);
+    // A goal saved without age or height has no plan yet; edit it like one
+    // instead of starting over (#19).
+    final plan =
+        ref.read(weightGoalPlanProvider) ??
+        (WeightGoalPlan.isMissingAboutYou(profile)
+            ? WeightGoalPlan.fromProfile(
+                profile!.copyWith(
+                  age: Value(profile.age ?? 30),
+                  heightCm: Value(profile.heightCm ?? 170),
+                ),
+              )
+            : null);
+    _age = profile?.age;
+    _heightCm = profile?.heightCm;
+    _askAboutYou = _age == null || _heightCm == null;
 
     if (plan != null) {
       // Editing an existing plan.
@@ -77,6 +99,8 @@ class _WeightGoalSetupScreenState extends ConsumerState<WeightGoalSetupScreen> {
     final days = _targetDate.difference(DateTime.now()).inHours / 24.0;
     return (days / 7.0).clamp(1 / 7, double.infinity);
   }
+
+  bool get _missingAboutYou => _age == null || _heightCm == null;
 
   bool get _isMaintenance =>
       _goalDirection == 'maintain' ||
@@ -115,8 +139,8 @@ class _WeightGoalSetupScreenState extends ConsumerState<WeightGoalSetupScreen> {
       weighInIntervalDays: _cadenceDays,
       remindersEnabled: _remindersEnabled,
       gender: profile?.gender ?? 'male',
-      age: profile?.age ?? 30,
-      heightCm: profile?.heightCm ?? 170,
+      age: _age ?? 30,
+      heightCm: _heightCm ?? 170,
       activityLevel: profile?.activityLevel ?? 'moderate',
     );
   }
@@ -169,6 +193,7 @@ class _WeightGoalSetupScreenState extends ConsumerState<WeightGoalSetupScreen> {
                   AppSpace.xl,
                 ),
                 children: [
+                  if (_askAboutYou) ...[_aboutYouCard(), gap],
                   _goalCard(),
                   gap,
                   _weightsCard(),
@@ -196,10 +221,66 @@ class _WeightGoalSetupScreenState extends ConsumerState<WeightGoalSetupScreen> {
                 ),
                 child: PrimaryButton(
                   label: _saving ? 'Saving…' : 'Save goal',
-                  onPressed: _saving ? null : () => _onSavePressed(warning),
+                  onPressed: _saving || _missingAboutYou
+                      ? null
+                      : () => _onSavePressed(warning),
                 ),
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _aboutYouCard() {
+    Widget field(String label, String value, String unit, VoidCallback onTap) =>
+        Expanded(
+          child: LabeledField(
+            label: label,
+            child: ValueField(
+              value: value,
+              unit: unit,
+              semanticLabel: label,
+              onTap: onTap,
+            ),
+          ),
+        );
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpace.md,
+        children: [
+          const CardHeader(label: 'About you'),
+          Text(
+            'Your age and height set your calorie target.',
+            style: context.type.meta,
+          ),
+          Row(
+            spacing: AppSpace.md,
+            children: [
+              field('Age', _age?.toString() ?? '', 'yrs', () async {
+                final picked = await showAgeWheelSheet(
+                  context,
+                  initialAge: _age,
+                );
+                if (picked != null && mounted) setState(() => _age = picked);
+              }),
+              field(
+                'Height',
+                _heightCm?.toStringAsFixed(0) ?? '',
+                'cm',
+                () async {
+                  final picked = await showHeightWheelSheet(
+                    context,
+                    initialCm: _heightCm,
+                  );
+                  if (picked != null && mounted) {
+                    setState(() => _heightCm = picked);
+                  }
+                },
+              ),
+            ],
           ),
         ],
       ),
@@ -541,6 +622,8 @@ class _WeightGoalSetupScreenState extends ConsumerState<WeightGoalSetupScreen> {
           targetDate: _targetDate,
           weighInIntervalDays: _cadenceDays,
           remindersEnabled: _remindersEnabled,
+          age: _age,
+          heightCm: _heightCm,
         );
     if (mounted) Navigator.of(context).pop();
   }

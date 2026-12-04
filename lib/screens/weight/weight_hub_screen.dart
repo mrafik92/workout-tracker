@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../database/app_database.dart';
 import '../../models/weight_goal_plan.dart';
 import '../../providers/home_providers.dart';
+import '../../providers/user_profile_provider.dart';
 import '../../providers/weight_goal_providers.dart';
 import '../../utils/weight_goal_calculations.dart';
 import '../../utils/weight_goal_ui.dart';
@@ -25,6 +26,9 @@ class WeightHubScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.colors;
     final plan = ref.watch(weightGoalPlanProvider);
+    final missingAboutYou = WeightGoalPlan.isMissingAboutYou(
+      ref.watch(userProfileProvider).valueOrNull,
+    );
     void openSetup() =>
         Navigator.of(context).push(glassRoute(const WeightGoalSetupScreen()));
 
@@ -45,16 +49,25 @@ class WeightHubScreen extends ConsumerWidget {
           ),
           Expanded(
             child: plan == null
-                ? const Center(
+                ? Center(
                     child: Padding(
-                      padding: EdgeInsets.all(AppSpace.xl),
-                      child: EmptyState(
-                        icon: Icons.flag_outlined,
-                        title: 'Set a weight goal',
-                        message:
-                            'Get a personalized calorie target, macro '
-                            'split and a coach that keeps you on track.',
-                      ),
+                      padding: const EdgeInsets.all(AppSpace.xl),
+                      child: missingAboutYou
+                          ? const EmptyState(
+                              icon: Icons.flag_outlined,
+                              title: 'Finish your weight goal',
+                              message:
+                                  'Your goal is saved. Add your age and '
+                                  'height to see your calorie target and '
+                                  'progress.',
+                            )
+                          : const EmptyState(
+                              icon: Icons.flag_outlined,
+                              title: 'Set a weight goal',
+                              message:
+                                  'Get a personalized calorie target, macro '
+                                  'split and a coach that keeps you on track.',
+                            ),
                     ),
                   )
                 : const _HubContent(),
@@ -71,7 +84,10 @@ class WeightHubScreen extends ConsumerWidget {
                   AppSpace.lg,
                 ),
                 child: plan == null
-                    ? PrimaryButton(label: 'Set goal', onPressed: openSetup)
+                    ? PrimaryButton(
+                        label: missingAboutYou ? 'Add details' : 'Set goal',
+                        onPressed: openSetup,
+                      )
                     : PrimaryButton(
                         label: 'Log weight',
                         icon: Icons.add_rounded,
