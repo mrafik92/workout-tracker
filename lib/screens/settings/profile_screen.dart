@@ -1117,7 +1117,7 @@ class _ResultBox extends StatelessWidget {
               style: TextStyle(
                   fontSize: 10,
                   color: cs.onSurface.withValues(alpha: 0.4))),
-        if (bottom != null) bottom!,
+        ?bottom,
       ]),
     );
   }

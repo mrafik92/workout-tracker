@@ -1318,7 +1318,9 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       _sessionItems[itemIdx].skipped = true;
       if (itemIdx == _currentItemIdx) {
         int next = _currentItemIdx + 1;
-        while (next < _sessionItems.length && _sessionItems[next].skipped) next++;
+        while (next < _sessionItems.length && _sessionItems[next].skipped) {
+          next++;
+        }
         if (next < _sessionItems.length) {
           _activateItemAt(next);
         }
