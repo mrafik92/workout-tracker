@@ -801,7 +801,7 @@ class _WodTileState extends ConsumerState<_WodTile> {
     final t = context.type;
     final exercise = exerciseMap[te.exerciseId];
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
+      padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
       child: Row(
         children: [
           Expanded(

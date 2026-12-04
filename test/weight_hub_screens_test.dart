@@ -216,7 +216,7 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('delete removes a weigh-in', (tester) async {
+    testWidgets('delete asks first, then removes a weigh-in', (tester) async {
       await seedPlan();
       await weighIn(7, 70.5);
       await weighIn(0, 70.2);
@@ -224,6 +224,15 @@ void main() {
 
       await scrollTo(tester, find.byTooltip('Delete weigh-in').last);
       await tester.tap(find.byTooltip('Delete weigh-in').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Delete weigh-in?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(await db.bodyweightDao.getRecentBodyweights(30), hasLength(2));
+
+      await tester.tap(find.byTooltip('Delete weigh-in').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
       await tester.pumpAndSettle();
       final left = await db.bodyweightDao.getRecentBodyweights(30);
       expect(left.map((e) => e.weightKg), [70.5]);

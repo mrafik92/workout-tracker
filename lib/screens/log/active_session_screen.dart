@@ -1110,7 +1110,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: Text(
-                    'Unfinished (${summary.unfinishedExercises.length})',
+                    'Unfinished · ${summary.unfinishedExercises.length}',
                     style: t.meta.copyWith(color: c.danger, fontWeight: FontWeight.w600),
                   ),
                 ),

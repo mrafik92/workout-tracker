@@ -468,13 +468,13 @@ class _ExerciseLibraryScreenState extends ConsumerState<ExerciseLibraryScreen> {
         runSpacing: AppSpace.sm,
         children: [
           Choice(
-            label: 'Custom ($customCount)',
+            label: 'Custom · $customCount',
             selected: _customOnly,
             onSelected: (v) => setState(() => _customOnly = v),
           ),
           if (archivedCount > 0 || _showArchived)
             Choice(
-              label: 'Archived ($archivedCount)',
+              label: 'Archived · $archivedCount',
               selected: _showArchived,
               onSelected: (v) => setState(() => _showArchived = v),
             ),

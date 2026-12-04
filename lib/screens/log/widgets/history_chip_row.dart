@@ -217,7 +217,7 @@ class _SetsTable extends StatelessWidget {
     return Column(children: [
       for (int i = 0; i < sets.length; i++)
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: 3),
+          padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
           child: Row(children: [
             SizedBox(width: 24, child: Text('${i + 1}', style: t.meta)),
             if (showWeight)

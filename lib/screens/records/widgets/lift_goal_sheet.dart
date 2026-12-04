@@ -108,30 +108,30 @@ class _LiftGoalSheetState extends State<LiftGoalSheet> {
         spacing: AppSpace.md,
         children: [
           Expanded(
-            child: TextField(
-              controller: _weight,
-              autofocus: true,
-              style: t.body,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(
-                labelText: 'Target weight',
-                suffixText: 'kg',
+            child: LabeledField(
+              label: 'Target weight',
+              child: TextField(
+                controller: _weight,
+                autofocus: true,
+                style: t.body,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                textInputAction: TextInputAction.next,
+                decoration: const InputDecoration(suffixText: 'kg'),
               ),
             ),
           ),
           Expanded(
-            child: TextField(
-              controller: _reps,
-              style: t.body,
-              keyboardType: TextInputType.number,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => _save(),
-              decoration: const InputDecoration(
-                labelText: 'Target reps',
-                suffixText: 'reps',
+            child: LabeledField(
+              label: 'Target reps',
+              child: TextField(
+                controller: _reps,
+                style: t.body,
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _save(),
+                decoration: const InputDecoration(suffixText: 'reps'),
               ),
             ),
           ),

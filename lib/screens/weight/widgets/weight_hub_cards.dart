@@ -4,7 +4,29 @@ import 'package:intl/intl.dart';
 
 import '../../../database/app_database.dart';
 import '../../../utils/weight_goal_calculations.dart';
+import '../../../utils/weight_goal_ui.dart';
 import '../../../widgets/ui/ui.dart';
+
+/// A weight-goal verdict as a card header's trailing text ("On track",
+/// "Building trend"), in its meaning colour. The Weight Hub's goal card and
+/// Today's bodyweight card both use it, so the two always agree.
+class WeightVerdictText extends StatelessWidget {
+  const WeightVerdictText(this.verdict, {super.key});
+
+  final WeightGoalVerdict verdict;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = WeightGoalStatusStyle.of(verdict, context.colors);
+    return Text(
+      style.label,
+      style: context.type.meta.copyWith(
+        color: style.color,
+        fontWeight: FontWeight.w600,
+      ),
+    );
+  }
+}
 
 /// How much of the history the trend chart shows.
 enum WeightRange { month, quarter, plan }
@@ -88,7 +110,7 @@ class _WeightTrendCardState extends State<WeightTrendCard> {
               ),
               if (latest != null && ref != null)
                 Padding(
-                  padding: const EdgeInsets.only(top: 22),
+                  padding: const EdgeInsets.only(top: AppSpace.xl),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     spacing: 2,

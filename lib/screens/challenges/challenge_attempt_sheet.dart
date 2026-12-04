@@ -299,10 +299,11 @@ class _ChallengeAttemptSheetState
   }
 
   /// "Best 0:37 · goal 1:30 · last 0:37": what the attempt is up against.
+  /// Before the first attempt: "No attempts yet · goal 1:30".
   String _summary(ChallengeViewData data) {
     final prev = data.previousAttempt;
     return [
-      'Best ${data.bestLabel}',
+      data.bestAttempt == null ? 'No attempts yet' : 'Best ${data.bestLabel}',
       'goal ${data.targetLabel}',
       if (prev != null) 'last ${data.formatAttempt(prev)}',
     ].join(' · ');

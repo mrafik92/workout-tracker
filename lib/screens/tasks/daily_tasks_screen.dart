@@ -7,6 +7,7 @@ import '../../providers/daily_tasks_providers.dart';
 import '../../providers/database_provider.dart';
 import '../../services/notification_service.dart';
 import '../../utils/task_icons.dart';
+import '../../utils/task_timing.dart';
 import '../../widgets/celebration_overlay.dart';
 import '../../widgets/reminder_schedule_picker.dart';
 import '../../widgets/ui/ui.dart';
@@ -384,7 +385,7 @@ class _TaskSheetState extends ConsumerState<_TaskSheet> {
               children: [
                 for (final timing in _timings)
                   Choice(
-                    label: timing,
+                    label: taskTimingLabel(timing),
                     selected: _selectedTiming == timing,
                     onSelected: (sel) =>
                         setState(() => _selectedTiming = sel ? timing : null),

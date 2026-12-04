@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../database/daos/sessions_dao.dart';
 import '../../../database/daos/sets_dao.dart';
+import '../../../utils/rir_conversion.dart';
 import '../../../widgets/ui/ui.dart';
 import 'records_format.dart';
 
@@ -72,7 +73,7 @@ class SessionLogRow extends StatelessWidget {
       if (stats != null) ...[
         '${stats.setCount} sets',
         '${fmtThousands(stats.totalVolume)} kg',
-        if (stats.avgRir != null) 'RIR ${stats.avgRir!.toStringAsFixed(1)}',
+        if (stats.avgRir != null) 'RIR ${fmtRir(stats.avgRir!)}',
       ],
     ].join(' · ');
     return ListRow(

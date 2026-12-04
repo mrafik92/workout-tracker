@@ -137,16 +137,12 @@ class _GoalCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.type;
-    final style = WeightGoalStatusStyle.of(progress.verdict, context.colors);
     final fraction = (progress.progressFraction ?? 0).clamp(0.0, 1.0);
     final weeksLeft = progress.weeksRemaining;
     final current = latest?.weightKg ?? plan.startWeightKg;
     final toGo = (plan.targetWeightKg - current).abs();
 
-    final verdict = Text(
-      style.label,
-      style: t.meta.copyWith(color: style.color, fontWeight: FontWeight.w600),
-    );
+    final verdict = WeightVerdictText(progress.verdict);
 
     if (plan.isMaintenance) {
       return AppCard(
@@ -253,9 +249,21 @@ class _LogCard extends ConsumerWidget {
             entry: entries[i],
             previous: i + 1 < entries.length ? entries[i + 1] : null,
             higherIsBetter: higherIsBetter,
-            onDelete: () => ref
-                .read(weightGoalActionsProvider)
-                .deleteWeighIn(entries[i].id),
+            onDelete: () async {
+              final confirmed = await showAppConfirm(
+                context,
+                title: 'Delete weigh-in?',
+                message:
+                    'Remove ${entries[i].weightKg.toStringAsFixed(1)} kg from '
+                    '${DateFormat('EEE, d MMM').format(entries[i].date)}?',
+                confirmLabel: 'Delete',
+                destructive: true,
+              );
+              if (confirmed != true) return;
+              await ref
+                  .read(weightGoalActionsProvider)
+                  .deleteWeighIn(entries[i].id);
+            },
           ),
       ],
     );

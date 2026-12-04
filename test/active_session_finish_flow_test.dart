@@ -148,7 +148,7 @@ void main() {
 
       expect(find.text('0 of 1 exercises done'), findsOneWidget);
       expect(_statValue(tester, 'Sets logged'), '1');
-      expect(find.text('Unfinished (1)'), findsOneWidget);
+      expect(find.text('Unfinished · 1'), findsOneWidget);
       expect(find.text('• Overhead Press'), findsOneWidget);
 
       await _tapReviewFinish(tester);
@@ -189,7 +189,7 @@ void main() {
 
       expect(find.text('2 of 2 exercises done'), findsOneWidget);
       expect(_statValue(tester, 'Skipped'), '1');
-      expect(find.text('Unfinished (1)'), findsNothing);
+      expect(find.text('Unfinished · 1'), findsNothing);
 
       await _tapReviewFinish(tester);
       await tester.pump();
@@ -307,7 +307,7 @@ void main() {
       await _openReview(tester);
 
       expect(find.text('0 of 2 exercises done'), findsOneWidget);
-      expect(find.text('Unfinished (2)'), findsOneWidget);
+      expect(find.text('Unfinished · 2'), findsOneWidget);
       expect(find.text('• Single Arm Row'), findsNWidgets(2));
 
       await _tapReviewFinish(tester);

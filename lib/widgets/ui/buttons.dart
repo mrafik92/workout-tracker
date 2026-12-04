@@ -126,7 +126,7 @@ class _KitButton extends StatelessWidget {
 }
 
 /// A text-only action in `accent`: "Switch", "Show all 5", "Skip", "Finish".
-/// 13 / 600 with a 44 tap target and no container. Use [large] (15 / 600)
+/// 13 / 600 with a 44 tap target and no container. Use [large] (15 / 700, the `button` style)
 /// for the action in a pushed [ScreenHeader].
 ///
 /// Inside a [CardHeader] it switches to a 32 high target on its own so the
@@ -162,7 +162,7 @@ class TextAction extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final base = context.type.link;
-    final style = large ? base.copyWith(fontSize: 15) : base;
+    final style = large ? context.type.button : base;
     final fg = onPressed == null ? c.textFaint : (color ?? c.accent);
     final minHeight = dense || DenseActions.of(context) ? 32.0 : 44.0;
     return Semantics(

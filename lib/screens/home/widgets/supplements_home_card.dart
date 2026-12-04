@@ -5,6 +5,7 @@ import '../../../providers/daily_tasks_providers.dart';
 import '../../../providers/database_provider.dart';
 import '../../../services/notification_service.dart';
 import '../../../utils/task_icons.dart';
+import '../../../utils/task_timing.dart';
 import '../../../widgets/celebration_overlay.dart';
 import '../../../widgets/glass_route.dart';
 import '../../../widgets/ui/ui.dart';
@@ -93,7 +94,7 @@ class _SupplementRow extends ConsumerWidget {
     final subtitleParts = <String>[
       if (task.dose != null && task.dose!.trim().isNotEmpty) task.dose!.trim(),
       if (task.timing != null && task.timing!.trim().isNotEmpty)
-        task.timing!.trim(),
+        taskTimingLabel(task.timing!),
     ];
     if (stats != null) {
       subtitleParts.add('${stats.last7Count} / 7 this week');
@@ -181,7 +182,7 @@ class _SupplementConsistencySheet extends ConsumerWidget {
     final metaParts = <String>[
       if (task.dose != null && task.dose!.trim().isNotEmpty) task.dose!.trim(),
       if (task.timing != null && task.timing!.trim().isNotEmpty)
-        task.timing!.trim(),
+        taskTimingLabel(task.timing!),
     ];
 
     return AppSheet(

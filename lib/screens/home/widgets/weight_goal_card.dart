@@ -4,11 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../models/weight_goal_plan.dart';
 import '../../../providers/weight_goal_providers.dart';
 import '../../../utils/weight_goal_calculations.dart';
-import '../../../utils/weight_goal_ui.dart';
 import '../../../widgets/glass_route.dart';
 import '../../../widgets/ui/ui.dart';
 import '../../weight/weight_goal_setup_screen.dart';
 import '../../weight/weight_hub_screen.dart';
+import '../../weight/widgets/weight_hub_cards.dart';
 
 /// Today's "Bodyweight" card (FR-027 – FR-030): latest weight, progress
 /// from the start weight to the goal and one line of what's next — or an
@@ -58,21 +58,8 @@ class WeightGoalPlanBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = WeightGoalStatusStyle.of(vm.verdict, context.colors);
     final reached = vm.verdict == WeightGoalVerdict.goalReached;
     final current = vm.latestWeightKg ?? vm.trendWeightKg;
-
-    final Widget? badge = switch (vm.verdict) {
-      WeightGoalVerdict.goalReached => const StatusBadge(
-        label: 'Goal reached',
-        tone: BadgeTone.success,
-      ),
-      WeightGoalVerdict.unsafe => StatusBadge(
-        label: style.label,
-        tone: BadgeTone.danger,
-      ),
-      _ => null,
-    };
 
     final p = plan;
     double? progress;
@@ -104,8 +91,7 @@ class WeightGoalPlanBody extends StatelessWidget {
       children: [
         CardHeader(
           label: 'Bodyweight',
-          trailing: badge,
-          value: badge == null ? style.label : null,
+          trailing: WeightVerdictText(vm.verdict),
         ),
         StatBlock(
           value: current != null ? current.toStringAsFixed(1) : '—',

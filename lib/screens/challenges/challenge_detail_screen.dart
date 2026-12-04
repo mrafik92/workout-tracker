@@ -74,7 +74,7 @@ class ChallengeDetailScreen extends ConsumerWidget {
                 children: [
                   ChallengeSummaryCard(
                     completed: completed,
-                    bestLabel: data.bestLabel,
+                    bestLabel: best == null ? '—' : data.bestLabel,
                     targetLabel: data.targetLabel,
                     progress: data.progressFraction,
                     conqueredCount: data.conqueredCount,
@@ -101,6 +101,16 @@ class ChallengeDetailScreen extends ConsumerWidget {
                           best: best?.id == a.id,
                           metTarget: data.isTargetMetBy(a),
                           onDelete: () async {
+                            final confirmed = await showAppConfirm(
+                              context,
+                              title: 'Delete attempt?',
+                              message:
+                                  'Remove the ${data.formatAttempt(a)} attempt '
+                                  'from ${_fmtDate(a.date)}?',
+                              confirmLabel: 'Delete',
+                              destructive: true,
+                            );
+                            if (confirmed != true) return;
                             await ref
                                 .read(databaseProvider)
                                 .challengesDao

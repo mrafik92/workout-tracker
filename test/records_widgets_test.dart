@@ -4,11 +4,15 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/database/app_database.dart';
+import 'package:workout_tracker/database/daos/sessions_dao.dart';
+import 'package:workout_tracker/database/daos/sets_dao.dart';
 import 'package:workout_tracker/models/personal_record_entry.dart';
 import 'package:workout_tracker/providers/session_providers.dart';
 import 'package:workout_tracker/screens/records/widgets/lift_goal_card.dart';
 import 'package:workout_tracker/screens/records/widgets/lift_goal_sheet.dart';
 import 'package:workout_tracker/screens/records/widgets/lift_record_row.dart';
+import 'package:workout_tracker/screens/records/widgets/session_log.dart';
 import 'package:workout_tracker/theme/app_theme.dart';
 import 'package:workout_tracker/widgets/ui/ui.dart';
 
@@ -29,6 +33,40 @@ const _squat = PersonalRecordEntry(
 );
 
 void main() {
+  group('SessionLogRow', () {
+    // Regression: the Log view showed "RIR 1.0" where History shows "RIR 1".
+    for (final (avg, label) in [(1.0, 'RIR 1'), (1.5, 'RIR 1.5')]) {
+      testWidgets('average effort reads $label', (tester) async {
+        final session = WorkoutSession(
+          syncId: 's',
+          updatedAt: DateTime.utc(2026, 12, 1),
+          id: 1,
+          date: DateTime(2026, 12, 1),
+          workoutName: 'Push Day A',
+        );
+        await tester.pumpWidget(
+          _host(
+            SessionLogRow(
+              entry: SessionWithProgram(session: session),
+              stats: SessionSetStats(
+                sessionId: 1,
+                totalVolume: 1000,
+                setCount: 3,
+                avgRir: avg,
+                topWeight: 80,
+                exerciseCount: 1,
+                prCount: 0,
+              ),
+              onTap: () {},
+            ),
+          ),
+        );
+        expect(find.textContaining(label), findsOneWidget);
+        expect(find.textContaining('RIR 1.0'), findsNothing);
+      });
+    }
+  });
+
   group('LiftGoalCard', () {
     Future<void> pump(
       WidgetTester tester, {
