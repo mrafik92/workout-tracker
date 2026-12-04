@@ -9,14 +9,29 @@ enum AccentScheme {
   /// Royal blue button and a soft blue accent (the default).
   blue('Blue', 'Blue button, blue data'),
 
-  /// Black-and-white interface; blue only in data, charts and progress.
-  mono('Mono', 'White button, blue only in data'),
+  /// A deeper, more saturated blue.
+  cobalt('Cobalt', 'Deep cobalt blue'),
 
   /// A soft blue-violet, with dark text on buttons.
   periwinkle('Periwinkle', 'Soft blue-violet, dark button text'),
 
+  /// Black-and-white interface; blue only in data, charts and progress.
+  mono('Mono', 'White button, blue only in data'),
+
+  /// A calm blue-green.
+  teal('Teal', 'Calm blue-green'),
+
+  /// A muted, earthy grey-green.
+  sage('Sage', 'Earthy grey-green'),
+
+  /// A warm, earthy clay.
+  terracotta('Terracotta', 'Earthy clay orange'),
+
   /// A warm amber tuned to sit with green and red.
-  amber('Amber', 'Warm amber, dark button text');
+  amber('Amber', 'Warm amber, dark button text'),
+
+  /// A soft pink.
+  rose('Rose', 'Soft pink');
 
   const AccentScheme(this.label, this.description);
 
@@ -34,8 +49,11 @@ enum BackgroundStyle {
   /// Cool slate with neutral cards lifted by a soft shadow.
   slate('Slate', 'Cool slate with lifted cards'),
 
-  /// True black with grey cards and a soft light streak behind Today.
-  black('Black', 'True black with a light streak');
+  /// True black with grey cards and a glowing progress chart behind Today.
+  black('Black', 'True black with a glowing chart'),
+
+  /// Warm earthy brown with lifted cards and warm grey text.
+  earth('Earth', 'Warm earthy brown');
 
   const BackgroundStyle(this.label, this.description);
 
@@ -213,6 +231,18 @@ class AppColors extends ThemeExtension<AppColors> {
     cardShadow: const Color(0x00000000),
   );
 
+  /// [dark] on a warm earthy brown, with warm greys for secondary text, for
+  /// [BackgroundStyle.earth].
+  static final darkEarth = dark.copyWith(
+    background: const Color(0xFF1C1A17),
+    surface: const Color(0xFF2B2824),
+    surfaceHigh: const Color(0xFF393530),
+    sheet: const Color(0xFF23201C),
+    tabBar: const Color(0xFF393530),
+    textMuted: const Color(0xFFB9B3A8),
+    textFaint: const Color(0xFF78736B),
+  );
+
   /// The palette for [brightness] in [scheme]: [dark] or [light] with the
   /// scheme's accent tokens. Every result passes the same contrast checks
   /// (test/theme_contrast_test.dart).
@@ -224,7 +254,11 @@ class AppColors extends ThemeExtension<AppColors> {
     final isDark = brightness == Brightness.dark;
     final base = !isDark
         ? light
-        : (background == BackgroundStyle.black ? darkBlack : dark);
+        : switch (background) {
+            BackgroundStyle.slate => dark,
+            BackgroundStyle.black => darkBlack,
+            BackgroundStyle.earth => darkEarth,
+          };
     final colors = _withScheme(base, isDark, scheme);
     return isDark && background == BackgroundStyle.black
         ? colors.copyWith(cardTint: colors.accent.withValues(alpha: 0.07))
@@ -271,6 +305,56 @@ class AppColors extends ThemeExtension<AppColors> {
                 onTabSelected: const Color(0xFF4F5BD5),
                 heroGlow: const Color(0x244F5BD5),
               );
+      case AccentScheme.cobalt:
+        return _accented(
+          base,
+          isDark,
+          darkAccent: const Color(0xFF7A9BFF),
+          darkOnTab: const Color(0xFFAFC3FF),
+          lightAccent: const Color(0xFF2F4FD8),
+          cta: const Color(0xFF3358F0),
+          onCta: const Color(0xFFFFFFFF),
+        );
+      case AccentScheme.teal:
+        return _accented(
+          base,
+          isDark,
+          darkAccent: const Color(0xFF4CC7C2),
+          darkOnTab: const Color(0xFF85D9D6),
+          lightAccent: const Color(0xFF0A6B67),
+          cta: const Color(0xFF4CC7C2),
+          onCta: const Color(0xFF0E1F1E),
+        );
+      case AccentScheme.sage:
+        return _accented(
+          base,
+          isDark,
+          darkAccent: const Color(0xFFA3C4A0),
+          darkOnTab: const Color(0xFFBDD5BB),
+          lightAccent: const Color(0xFF4A6E4B),
+          cta: const Color(0xFFA3C4A0),
+          onCta: const Color(0xFF16201A),
+        );
+      case AccentScheme.terracotta:
+        return _accented(
+          base,
+          isDark,
+          darkAccent: const Color(0xFFE8946E),
+          darkOnTab: const Color(0xFFF0BBA2),
+          lightAccent: const Color(0xFFA3502C),
+          cta: const Color(0xFFE08660),
+          onCta: const Color(0xFF1C1C20),
+        );
+      case AccentScheme.rose:
+        return _accented(
+          base,
+          isDark,
+          darkAccent: const Color(0xFFF497B6),
+          darkOnTab: const Color(0xFFF8BACF),
+          lightAccent: const Color(0xFFAE3A66),
+          cta: const Color(0xFFF497B6),
+          onCta: const Color(0xFF2A1520),
+        );
       case AccentScheme.amber:
         return isDark
             ? base.copyWith(
@@ -290,6 +374,29 @@ class AppColors extends ThemeExtension<AppColors> {
                 heroGlow: const Color(0x248F5200),
               );
     }
+  }
+
+  /// A scheme whose accent tints the selected tab and the hero glow (18% /
+  /// 24% in dark, 14% in light); the button is [cta] with [onCta] in both
+  /// brightnesses, and light mode uses the darker [lightAccent] for text.
+  static AppColors _accented(
+    AppColors base,
+    bool isDark, {
+    required Color darkAccent,
+    required Color darkOnTab,
+    required Color lightAccent,
+    required Color cta,
+    required Color onCta,
+  }) {
+    final accent = isDark ? darkAccent : lightAccent;
+    return base.copyWith(
+      accent: accent,
+      cta: cta,
+      onCta: onCta,
+      tabSelected: accent.withValues(alpha: isDark ? 0.18 : 0.14),
+      onTabSelected: isDark ? darkOnTab : lightAccent,
+      heroGlow: accent.withValues(alpha: isDark ? 0.24 : 0.14),
+    );
   }
 
   /// A tinted fill: [color] at about 15% over [surface]. The only way to

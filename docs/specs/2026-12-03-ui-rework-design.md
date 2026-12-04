@@ -202,6 +202,14 @@ both brightnesses (`theme_contrast_test.dart` runs all of them).
 | Mono | `#6FAAEA` / `#EEEEF1`, dark text | `#3065C0` / `#1C1C20` | Black-and-white UI; blue only in data, charts and progress. The original rule 3. |
 | Periwinkle | `#8E9BFA` / `#8E9BFA`, `#161A3D` text | `#4F5BD5` / `#8E9BFA` | A soft blue-violet, friendlier than blue and distinct from green and red. |
 | Amber | `#F5A83C` / `#F5A83C`, dark text | `#8F5200` / `#F5A83C` | Warm, tuned to the brightness of green and red. |
+| Cobalt | `#7A9BFF` / `#3358F0`, white text | `#2F4FD8` / `#3358F0` | A deeper, more saturated blue. |
+| Teal | `#4CC7C2` / `#4CC7C2`, `#0E1F1E` text | `#0A6B67` / `#4CC7C2` | Calm blue-green. |
+| Sage | `#A3C4A0` / `#A3C4A0`, `#16201A` text | `#4A6E4B` / `#A3C4A0` | Earthy grey-green; paler and greyer than `success`. |
+| Terracotta | `#E8946E` / `#E08660`, dark text | `#A3502C` / `#E08660` | Earthy clay. |
+| Rose | `#F497B6` / `#F497B6`, `#2A1520` text | `#AE3A66` / `#F497B6` | Soft pink. |
+
+Added 2026-12-04: Cobalt, Teal, Sage, Terracotta and Rose go through `AppColors._accented` (selected tab at
+accent 18%/14% with a lighter accent icon in dark, hero glow at 24%/14%).
 
 ### 6.2 Background styles (added 2026-12-04)
 
@@ -211,6 +219,7 @@ Hub → Appearance → Background picks a `BackgroundStyle` for dark mode, store
 | Style | Ground | Cards / insets / sheet | Extras |
 |---|---|---|---|
 | Slate | `#181C21` | `#2F3237` / `#3D4045` / `#25292F` | Soft `cardShadow` under cards (after Philips Hue). |
+| Earth | `#1C1A17` | `#2B2824` / `#393530` / `#23201C` | Warm earthy brown with `cardShadow`; secondary text warmed to `#B9B3A8` / `#78736B`. |
 | Black | `#0C0C0D` | `#1E1F21` / `#2C2E31` / `#18191B` | No card shadow. Cards fade to `cardTint` (accent at 7%) at their right edge, and Today's ground carries a faint wash (neighbouring hue 5% left, accent 7% right). An `AccentBackdrop` behind the top of Today: rising bars of light with a trend line (progressive overload), beside the title, in the accent and a neighbouring hue (accent hue + 55°), fading out downwards, with the Today header left unfilled so it shows through (after Revolut). The one exception to "nothing painted on the background". |
 
 ## 7. How each ticket is verified
