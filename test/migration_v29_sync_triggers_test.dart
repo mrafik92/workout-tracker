@@ -58,7 +58,8 @@ void main() {
       // No rows lost.
       final tasks = await db.dailyTasksDao.getAllTasks();
       expect(tasks.map((t) => t.name), ['Creatine']);
-      expect(raw.select('PRAGMA user_version').single.values.single, 29);
+      expect(raw.select('PRAGMA user_version').single.values.single,
+          db.schemaVersion);
     });
 
     test('is idempotent across reopen', () async {

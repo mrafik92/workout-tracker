@@ -75,6 +75,7 @@ void main() {
           wodNumber: 1,
           name: 'Lower A',
           restSeconds: 90,
+          setupSeconds: 60,
           isArchived: false,
           sortOrder: 0,
           syncId: 'wod-1',

@@ -106,7 +106,7 @@ class AppDatabase extends _$AppDatabase {
   ];
 
   @override
-  int get schemaVersion => 29;
+  int get schemaVersion => 30;
 
   /// Deletions of synced rows, recorded by the `trg_sync_del_<table>`
   /// triggers (#42): `(table_name, sync_id, deleted_at)` with `deleted_at` in
@@ -555,6 +555,10 @@ class AppDatabase extends _$AppDatabase {
                     wodTemplates.reminderMinute,
                     wodTemplates.isArchived,
                     wodTemplates.sortOrder,
+                    // Added in v30; the rebuild uses today's table, so a
+                    // column from a later version is new here too.
+                    if (!colNames.contains('setup_seconds'))
+                      wodTemplates.setupSeconds,
                   ],
                 ));
               }
@@ -676,6 +680,20 @@ class AppDatabase extends _$AppDatabase {
           }
           if (from < 29) {
             await _ensureSyncTriggers();
+          }
+          if (from < 30) {
+            final tables = await customSelect(
+              "SELECT name FROM sqlite_master WHERE type='table'",
+            ).get();
+            final tableNames = tables.map((r) => r.read<String>('name')).toSet();
+            if (tableNames.contains('wod_templates')) {
+              final cols =
+                  await customSelect('PRAGMA table_info(wod_templates)').get();
+              final colNames = cols.map((r) => r.read<String>('name')).toSet();
+              if (!colNames.contains('setup_seconds')) {
+                await m.addColumn(wodTemplates, wodTemplates.setupSeconds);
+              }
+            }
           }
           if (from >= 3 && from < 8) {
             final cols = await customSelect(

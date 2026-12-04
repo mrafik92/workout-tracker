@@ -10,6 +10,8 @@ class WodTemplates extends Table with SyncColumnsMixin {
   TextColumn get name => text().withLength(min: 1, max: 100)();
   TextColumn get notes => text().nullable()();
   IntColumn get restSeconds => integer().withDefault(const Constant(90))();
+  /// Seconds of the Set up stage before a new exercise (schema v30). 0 = off.
+  IntColumn get setupSeconds => integer().withDefault(const Constant(60))();
 
   // ── Flash workout fields (only meaningful when phaseId is null) ────────────
   /// Weekday reminder bitmask: bit 0 = Monday … bit 6 = Sunday. Null = none.

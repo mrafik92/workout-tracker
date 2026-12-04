@@ -1686,6 +1686,7 @@ class _WorkoutBuilder {
         wodNumber: 1,
         name: 'QA Workout',
         restSeconds: 0,
+        setupSeconds: 60,
         isArchived: false,
         sortOrder: 0,
         syncId: 'wod-100',
