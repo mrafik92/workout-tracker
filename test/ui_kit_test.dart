@@ -567,6 +567,55 @@ void main() {
         expect(tester.getSize(find.byType(Segmented<String>)).height, 40);
       });
 
+      testWidgets('a soft Choice fills with wash(accent) and accent text', (
+        tester,
+      ) async {
+        final theme = _theme(name);
+        await tester.pumpWidget(
+          _host(
+            theme,
+            Column(
+              children: [
+                Choice(label: 'Chest', selected: true, onSelected: (_) {}),
+                Choice(
+                  label: 'Triceps',
+                  selected: true,
+                  soft: true,
+                  onSelected: (_) {},
+                ),
+                Choice(
+                  label: 'Abs',
+                  selected: false,
+                  soft: true,
+                  onSelected: (_) {},
+                ),
+              ],
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final c = theme.extension<AppColors>()!;
+        Color fillOf(String label) {
+          final box = tester.widget<AnimatedContainer>(
+            find.ancestor(
+              of: find.text(label),
+              matching: find.byType(AnimatedContainer),
+            ),
+          );
+          return (box.decoration! as BoxDecoration).color!;
+        }
+
+        Color textOf(String label) =>
+            tester.widget<Text>(find.text(label)).style!.color!;
+
+        expect(fillOf('Chest'), c.cta);
+        expect(textOf('Chest'), c.onCta);
+        expect(fillOf('Triceps'), c.wash(c.accent));
+        expect(textOf('Triceps'), c.accent);
+        expect(fillOf('Abs'), c.surfaceHigh, reason: 'soft only when selected');
+        expect(textOf('Abs'), c.text);
+      });
+
       testWidgets('ProgressBar, StatBlock, RingTimer, charts', (tester) async {
         final theme = _theme(name);
         await tester.pumpWidget(

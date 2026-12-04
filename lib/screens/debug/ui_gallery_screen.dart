@@ -861,6 +861,11 @@ class _GalleryBodyState extends State<_GalleryBody> {
             spacing: AppSpace.md,
             children: [
               const CardHeader(label: 'Muscles worked'),
+              Text(
+                'First pick is primary (white); the rest are secondary '
+                '(soft blue).',
+                style: context.type.meta,
+              ),
               Wrap(
                 spacing: AppSpace.sm,
                 runSpacing: AppSpace.sm,
@@ -869,6 +874,7 @@ class _GalleryBodyState extends State<_GalleryBody> {
                     Choice(
                       label: m,
                       selected: _muscles.contains(m),
+                      soft: _muscles.isNotEmpty && _muscles.first != m,
                       onSelected: (on) => setState(
                         () => on ? _muscles.add(m) : _muscles.remove(m),
                       ),

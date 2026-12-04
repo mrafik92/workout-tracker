@@ -82,16 +82,28 @@ class Segmented<T> extends StatelessWidget {
 /// pickers, weekdays. `surfaceHigh`, radius 10, height 36, `body` text.
 /// Selected: `cta` fill with `onCta` text. This is a control, not a
 /// metadata pill: never use it to display a fact.
+///
+/// Where a pick has two ranks (a primary and secondary muscles), pass
+/// [soft] for the second rank: when selected it fills with `wash(accent)`
+/// and `accent` text, so the white primary still stands out.
 class Choice extends StatelessWidget {
   const Choice({
     super.key,
     required this.label,
     required this.selected,
     required this.onSelected,
+    this.soft = false,
+    this.semanticValue,
   });
 
   final String label;
   final bool selected;
+
+  /// Second-rank selection: `wash(accent)` fill, `accent` text.
+  final bool soft;
+
+  /// What screen readers hear after the label ("primary", "secondary").
+  final String? semanticValue;
 
   /// Called with the new selection state. Null disables the choice.
   final ValueChanged<bool>? onSelected;
@@ -100,11 +112,16 @@ class Choice extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final body = context.type.body;
-    final fg = onSelected == null ? c.textFaint : (selected ? c.onCta : c.text);
+    final soft = selected && this.soft;
+    final fg = onSelected == null
+        ? c.textFaint
+        : (soft ? c.accent : (selected ? c.onCta : c.text));
+    final fill = soft ? c.wash(c.accent) : (selected ? c.cta : c.surfaceHigh);
     return Semantics(
       button: true,
       selected: selected,
       enabled: onSelected != null,
+      value: semanticValue,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onSelected == null ? null : () => onSelected!(!selected),
@@ -113,7 +130,7 @@ class Choice extends StatelessWidget {
           height: 36,
           padding: const EdgeInsets.symmetric(horizontal: 14),
           decoration: BoxDecoration(
-            color: selected ? c.cta : c.surfaceHigh,
+            color: fill,
             borderRadius: BorderRadius.circular(AppRadius.tile),
           ),
           child: Row(
