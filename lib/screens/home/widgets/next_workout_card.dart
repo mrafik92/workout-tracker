@@ -120,8 +120,12 @@ class _NextWodContentState extends ConsumerState<_NextWodContent> {
   @override
   Widget build(BuildContext context) {
     final t = context.type;
+    final week = widget.result.weekNumberInProgram;
+    final totalWeeks = widget.result.totalProgramWeeks;
     final meta = [
-      'Week ${widget.result.weekNumberInProgram}',
+      totalWeeks != null && totalWeeks > 0
+          ? 'Week $week of $totalWeeks'
+          : 'Week $week',
       ?_lastDoneLabel(widget.result.lastSessionDate),
     ].join(' · ');
 
@@ -147,6 +151,10 @@ class _NextWodContentState extends ConsumerState<_NextWodContent> {
           ),
           const SizedBox(height: 2),
           Text(meta, style: t.meta),
+          if (week != null && totalWeeks != null && totalWeeks > 0) ...[
+            const SizedBox(height: AppSpace.sm),
+            ProgressBar(value: week / totalWeeks),
+          ],
           const SizedBox(height: AppSpace.lg),
           if (_hasProgress)
             Row(

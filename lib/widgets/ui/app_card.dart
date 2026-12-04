@@ -154,7 +154,9 @@ class CardHeader extends StatelessWidget {
         Expanded(
           child: Text(
             eyebrow ? label.toUpperCase() : label,
-            style: eyebrow ? t.eyebrow : t.meta,
+            style: eyebrow
+                ? t.eyebrow.copyWith(color: context.colors.accent)
+                : t.meta,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),

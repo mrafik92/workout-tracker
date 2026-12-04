@@ -1076,17 +1076,39 @@ class _GalleryBodyState extends State<_GalleryBody> {
           ),
         ),
         const GroupLabel('Tab bar'),
-        Center(
-          child: AppTabBar(
-            fade: false,
-            items: const [
-              AppTabItem('Today'),
-              AppTabItem('Progress'),
-              AppTabItem('Hub'),
-            ],
-            selectedIndex: _tab,
-            onSelected: (i) => setState(() => _tab = i),
-          ),
+        AppTabBar(
+          fade: false,
+          showLabels: false,
+          items: const [
+            AppTabItem(
+              'Today',
+              icon: Icons.today_outlined,
+              selectedIcon: Icons.today_rounded,
+            ),
+            AppTabItem(
+              'Progress',
+              icon: Icons.insights_outlined,
+              selectedIcon: Icons.insights_rounded,
+            ),
+            AppTabItem(
+              'Hub',
+              icon: Icons.grid_view_outlined,
+              selectedIcon: Icons.grid_view_rounded,
+            ),
+          ],
+          selectedIndex: _tab,
+          onSelected: (i) => setState(() => _tab = i),
+        ),
+        const SizedBox(height: AppSpace.sm),
+        AppTabBar(
+          fade: false,
+          items: const [
+            AppTabItem('Today'),
+            AppTabItem('Progress'),
+            AppTabItem('Hub'),
+          ],
+          selectedIndex: _tab,
+          onSelected: (i) => setState(() => _tab = i),
         ),
         const GroupLabel('Empty state'),
         AppCard(

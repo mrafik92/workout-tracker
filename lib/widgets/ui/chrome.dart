@@ -136,12 +136,18 @@ class ScreenHeader extends StatelessWidget {
 
 /// One destination of an [AppTabBar].
 class AppTabItem {
-  const AppTabItem(this.label, {this.icon});
+  const AppTabItem(this.label, {this.icon, this.selectedIcon});
 
+  /// The destination's name: shown as text, or read out by screen readers
+  /// when the bar shows icons only.
   final String label;
 
-  /// Optional icon before the label. The shell uses labels only.
+  /// Optional icon (outlined), shown before the label, or alone when the
+  /// bar's `showLabels` is false.
   final IconData? icon;
+
+  /// The filled variant of [icon], shown while the item is selected.
+  final IconData? selectedIcon;
 }
 
 /// The floating tab bar: a centred `tabBar` pill with one soft shadow.
@@ -156,6 +162,7 @@ class AppTabBar extends StatelessWidget {
     required this.selectedIndex,
     required this.onSelected,
     this.fade = true,
+    this.showLabels = true,
   });
 
   final List<AppTabItem> items;
@@ -164,6 +171,12 @@ class AppTabBar extends StatelessWidget {
 
   /// Draw the background fade behind the bar (off for inline previews).
   final bool fade;
+
+  /// Show each item's label as text. When false, items with an icon show
+  /// the icon alone and keep the label for screen readers.
+  final bool showLabels;
+
+  bool _iconOnly(AppTabItem item) => !showLabels && item.icon != null;
 
   @override
   Widget build(BuildContext context) {
@@ -185,49 +198,70 @@ class AppTabBar extends StatelessWidget {
         ],
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
         children: [
           for (var i = 0; i < items.length; i++)
-            Semantics(
-              button: true,
-              selected: i == selectedIndex,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onSelected(i),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  curve: Curves.easeOutCubic,
-                  height: 40,
-                  constraints: const BoxConstraints(minWidth: 76),
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  decoration: BoxDecoration(
-                    color: i == selectedIndex ? c.tabSelected : c.tabBar,
-                    borderRadius: BorderRadius.circular(AppRadius.full),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      if (items[i].icon != null) ...[
-                        Icon(
-                          items[i].icon,
-                          size: 18,
-                          color: i == selectedIndex
-                              ? c.onTabSelected
-                              : c.textMuted,
-                        ),
-                        const SizedBox(width: 6),
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: i == selectedIndex,
+                label: _iconOnly(items[i]) ? items[i].label : null,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => onSelected(i),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    curve: Curves.easeOutCubic,
+                    height: 40,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpace.sm,
+                    ),
+                    decoration: BoxDecoration(
+                      color: i == selectedIndex ? c.tabSelected : c.tabBar,
+                      borderRadius: BorderRadius.circular(AppRadius.full),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        if (_iconOnly(items[i]))
+                          Icon(
+                            i == selectedIndex
+                                ? items[i].selectedIcon ?? items[i].icon
+                                : items[i].icon,
+                            size: 22,
+                            color: i == selectedIndex
+                                ? c.onTabSelected
+                                : c.textMuted,
+                          )
+                        else ...[
+                          if (items[i].icon != null) ...[
+                            Icon(
+                              i == selectedIndex
+                                  ? items[i].selectedIcon ?? items[i].icon
+                                  : items[i].icon,
+                              size: 18,
+                              color: i == selectedIndex
+                                  ? c.onTabSelected
+                                  : c.textMuted,
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                          Flexible(
+                            child: Text(
+                              items[i].label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: i == selectedIndex
+                                  ? t.meta.copyWith(
+                                      color: c.onTabSelected,
+                                      fontWeight: FontWeight.w700,
+                                    )
+                                  : t.meta,
+                            ),
+                          ),
+                        ],
                       ],
-                      Text(
-                        items[i].label,
-                        style: i == selectedIndex
-                            ? t.meta.copyWith(
-                                color: c.onTabSelected,
-                                fontWeight: FontWeight.w700,
-                              )
-                            : t.meta,
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -256,10 +290,13 @@ class AppTabBar extends StatelessWidget {
         ColoredBox(
           color: c.background,
           child: Padding(
-            padding: EdgeInsets.only(
-              bottom: (bottom > 0 ? bottom : AppSpace.md) + AppSpace.xs,
+            padding: EdgeInsets.fromLTRB(
+              AppSpace.gutter,
+              0,
+              AppSpace.gutter,
+              (bottom > 0 ? bottom : AppSpace.md) + AppSpace.xs,
             ),
-            child: Center(heightFactor: 1, child: pill),
+            child: pill,
           ),
         ),
       ],

@@ -96,36 +96,36 @@ class AppColors extends ThemeExtension<AppColors> {
   });
 
   static const dark = AppColors(
-    accent: Color(0xFF7FBCF0),
+    accent: Color(0xFF6FAAEA),
     success: Color(0xFF52CD86),
     danger: Color(0xFFEF6567),
     gold: Color(0xFFEEC651),
     onSolid: Color(0xFF17171A),
-    cta: Color(0xFFEEEEF1),
-    onCta: Color(0xFF1C1C20),
-    background: Color(0xFF1C1C20),
+    cta: Color(0xFF3464CC),
+    onCta: Color(0xFFFFFFFF),
+    background: Color(0xFF111113),
     surface: Color(0xFF26262B),
     surfaceHigh: Color(0xFF333339),
     sheet: Color(0xFF222226),
     text: Color(0xFFEEEEF1),
-    textMuted: Color(0xFF9D9EA5),
+    textMuted: Color(0xFFB2B3BA),
     textFaint: Color(0xFF6F7077),
     divider: Color(0x0FFFFFFF), // white at 6%
     tabBar: Color(0xFF333339),
-    tabSelected: Color(0x1FEEEEF1), // text at 12%
-    onTabSelected: Color(0xFFEEEEF1),
+    tabSelected: Color(0x2E6FAAEA), // accent at 18%
+    onTabSelected: Color(0xFF9DC5F1), // lighter accent: 5:1 on its wash
     tabBarShadow: Color(0x59000000), // black at 35%
-    heroGlow: Color(0x3D7FBCF0), // accent at 24%
+    heroGlow: Color(0x3D6FAAEA), // accent at 24%
     scrim: Color(0x99000000), // black at 60%
   );
 
   static const light = AppColors(
-    accent: Color(0xFF2A69A8),
+    accent: Color(0xFF3065C0),
     success: Color(0xFF177A45),
     danger: Color(0xFFC8373B),
     gold: Color(0xFF8A6700),
     onSolid: Color(0xFFFFFFFF),
-    cta: Color(0xFF1C1C20),
+    cta: Color(0xFF3464CC),
     onCta: Color(0xFFFFFFFF),
     background: Color(0xFFF4F4F6),
     surface: Color(0xFFFFFFFF),
@@ -136,10 +136,10 @@ class AppColors extends ThemeExtension<AppColors> {
     textFaint: Color(0xFF8E8F96),
     divider: Color(0x14000000), // black at 8%
     tabBar: Color(0xFFFFFFFF),
-    tabSelected: Color(0xFF1C1C20),
-    onTabSelected: Color(0xFFFFFFFF),
+    tabSelected: Color(0x243065C0), // accent at 14%
+    onTabSelected: Color(0xFF3065C0),
     tabBarShadow: Color(0x1F000000), // black at 12%
-    heroGlow: Color(0x242A69A8), // accent at 14%
+    heroGlow: Color(0x243065C0), // accent at 14%
     scrim: Color(0x66000000), // black at 40%
   );
 

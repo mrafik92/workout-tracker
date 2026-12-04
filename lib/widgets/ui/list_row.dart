@@ -87,7 +87,13 @@ class ListRow extends StatelessWidget {
     final showChevron = chevron ?? (onTap != null && trailing == null);
     final lead =
         leading ??
-        (icon != null ? IconTile(icon: icon!, active: iconActive) : null);
+        (icon != null
+            ? IconTile(
+                icon: icon!,
+                active: iconActive,
+                color: destructive ? c.danger : null,
+              )
+            : null);
 
     final row = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: AppSpace.rowMin),
