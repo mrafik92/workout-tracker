@@ -53,7 +53,10 @@ enum BackgroundStyle {
   black('Black', 'True black with a glowing chart'),
 
   /// Warm earthy brown with lifted cards and warm grey text.
-  earth('Earth', 'Warm earthy brown');
+  earth('Earth', 'Warm earthy brown'),
+
+  /// The session screen's ground (cast iron and chalk) for the whole app.
+  iron('Iron', 'Warm cast-iron black');
 
   const BackgroundStyle(this.label, this.description);
 
@@ -243,6 +246,51 @@ class AppColors extends ThemeExtension<AppColors> {
     textFaint: const Color(0xFF78736B),
   );
 
+  /// [dark] on the session's cast-iron ground with chalk text, for
+  /// [BackgroundStyle.iron]. The ground, cards, sheet and text are the
+  /// [session] values; the accent and meaning colours stay the app's.
+  static final darkIron = dark.copyWith(
+    background: _Iron.background,
+    surface: _Iron.surface,
+    surfaceHigh: _Iron.surfaceHigh,
+    sheet: _Iron.sheet,
+    tabBar: _Iron.surfaceHigh,
+    text: _Iron.chalk,
+    textMuted: _Iron.textMuted,
+    textFaint: _Iron.textFaint,
+  );
+
+  /// Iron and chalk (session spec §6.1): the active session's fixed palette.
+  /// It ignores the accent scheme, the background style and the brightness;
+  /// [AppThemeData.session] builds the session theme from it.
+  ///
+  /// [danger] is the 25 kg plate red. It is a fill (Stop, delete) and an
+  /// icon colour: as small text it is under 4.5:1 on this ground.
+  static const session = AppColors(
+    accent: Color(0xFF7DA7F5),
+    success: Color(0xFF57C987),
+    danger: Color(0xFFD64538),
+    gold: Color(0xFFEFC12E),
+    onSolid: _Iron.background,
+    cta: _Iron.chalk,
+    onCta: _Iron.background,
+    background: _Iron.background,
+    surface: _Iron.surface,
+    surfaceHigh: _Iron.surfaceHigh,
+    sheet: _Iron.sheet,
+    text: _Iron.chalk,
+    textMuted: _Iron.textMuted,
+    textFaint: _Iron.textFaint,
+    divider: Color(0x0FFFFFFF), // white at 6%
+    tabBar: _Iron.surfaceHigh,
+    tabSelected: Color(0x2E7DA7F5), // accent at 18%
+    onTabSelected: Color(0xFFBCD0F9),
+    tabBarShadow: Color(0x59000000), // black at 35%
+    cardShadow: Color(0x00000000),
+    heroGlow: Color(0x3D7DA7F5), // accent at 24%
+    scrim: Color(0x99000000), // black at 60%
+  );
+
   /// The palette for [brightness] in [scheme]: [dark] or [light] with the
   /// scheme's accent tokens. Every result passes the same contrast checks
   /// (test/theme_contrast_test.dart).
@@ -258,6 +306,7 @@ class AppColors extends ThemeExtension<AppColors> {
             BackgroundStyle.slate => dark,
             BackgroundStyle.black => darkBlack,
             BackgroundStyle.earth => darkEarth,
+            BackgroundStyle.iron => darkIron,
           };
     final colors = _withScheme(base, isDark, scheme);
     return isDark && background == BackgroundStyle.black
@@ -529,6 +578,212 @@ class AppColors extends ThemeExtension<AppColors> {
   }
 }
 
+/// The cast-iron and chalk values shared by [AppColors.session],
+/// [AppColors.darkIron] and the session floods.
+abstract final class _Iron {
+  static const background = Color(0xFF131210);
+  static const surface = Color(0xFF1F1D1A);
+  static const surfaceHigh = Color(0xFF2C2925);
+  static const sheet = Color(0xFF1B1917);
+  static const chalk = Color(0xFFF2EEE6);
+  static const textMuted = Color(0xFFA9A398);
+  static const textFaint = Color(0xFF77716A);
+
+  /// The Done button's sub-label on chalk.
+  static const onChalkMuted = Color(0xFF4B463D);
+}
+
+// ─── Session floods ───────────────────────────────────────────────────────────
+//
+// Session spec §6.1. A flood is the colour that rises or drains behind a
+// session stage (the level is the timer). Each set carries the ink that
+// reads on it; `StateFlood` (widgets/ui/state_flood.dart) hands the right
+// set to each copy of the stage through `SessionInk`.
+
+/// One flood and the ink that sits on it: text, muted text, the inset fill
+/// for secondary buttons and chips, and the primary button.
+@immutable
+class FloodColors {
+  /// The fill behind the stage.
+  final Color flood;
+
+  /// Titles, numerals, body text on [flood].
+  final Color text;
+
+  /// Labels and metadata on [flood].
+  final Color muted;
+
+  /// Secondary buttons, chips and tracks on [flood] (a translucent white or
+  /// iron, so it reads as a step of the flood itself).
+  final Color inset;
+
+  /// The primary button's fill and label. Chalk with iron on the dark
+  /// floods; iron with chalk on yellow and white.
+  final Color primary;
+  final Color onPrimary;
+
+  /// A secondary line inside the primary button (the Done button's "Log
+  /// 82.5 kg × 8").
+  final Color onPrimaryMuted;
+
+  const FloodColors({
+    required this.flood,
+    required this.text,
+    required this.muted,
+    required this.inset,
+    required this.primary,
+    required this.onPrimary,
+    required this.onPrimaryMuted,
+  });
+
+  /// The iron ground itself (Lift, Finish, and the part of a stage above the
+  /// level): chalk text, the [AppColors.session] surface as inset.
+  static const ground = FloodColors(
+    flood: _Iron.background,
+    text: _Iron.chalk,
+    muted: _Iron.textMuted,
+    inset: _Iron.surface,
+    primary: _Iron.chalk,
+    onPrimary: _Iron.background,
+    onPrimaryMuted: _Iron.onChalkMuted,
+  );
+
+  /// Rest: the 20 kg plate blue.
+  static const rest = FloodColors(
+    flood: Color(0xFF2450B8),
+    text: _Iron.chalk,
+    muted: Color(0xFFD6DFF6),
+    inset: Color(0x29FFFFFF), // white at 16%
+    primary: _Iron.chalk,
+    onPrimary: _Iron.background,
+    onPrimaryMuted: _Iron.onChalkMuted,
+  );
+
+  /// Rest after a new best: the 15 kg plate yellow, iron text.
+  static const best = FloodColors(
+    flood: Color(0xFFEFC12E),
+    text: _Iron.background,
+    muted: Color(0xFF57450A),
+    inset: Color(0x1F131210), // iron at 12%
+    primary: _Iron.background,
+    onPrimary: _Iron.chalk,
+    onPrimaryMuted: _Iron.textMuted,
+  );
+
+  /// Set up for the next exercise: the 5 kg plate white, iron text.
+  static const setUp = FloodColors(
+    flood: Color(0xFFE9E4DA),
+    text: _Iron.background,
+    muted: Color(0xFF57524A),
+    inset: Color(0x1A131210), // iron at 10%
+    primary: _Iron.background,
+    onPrimary: _Iron.chalk,
+    onPrimaryMuted: _Iron.textMuted,
+  );
+
+  /// A timed hold: the 10 kg plate green, rising.
+  static const hold = FloodColors(
+    flood: Color(0xFF1F7A49),
+    text: _Iron.chalk,
+    muted: Color(0xFFE6F3EA),
+    inset: Color(0x29FFFFFF), // white at 16%
+    primary: _Iron.chalk,
+    onPrimary: _Iron.background,
+    onPrimaryMuted: _Iron.onChalkMuted,
+  );
+
+  static FloodColors lerp(FloodColors a, FloodColors b, double t) {
+    Color mix(Color x, Color y) => Color.lerp(x, y, t)!;
+    return FloodColors(
+      flood: mix(a.flood, b.flood),
+      text: mix(a.text, b.text),
+      muted: mix(a.muted, b.muted),
+      inset: mix(a.inset, b.inset),
+      primary: mix(a.primary, b.primary),
+      onPrimary: mix(a.onPrimary, b.onPrimary),
+      onPrimaryMuted: mix(a.onPrimaryMuted, b.onPrimaryMuted),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is FloodColors &&
+      other.flood == flood &&
+      other.text == text &&
+      other.muted == muted &&
+      other.inset == inset &&
+      other.primary == primary &&
+      other.onPrimary == onPrimary &&
+      other.onPrimaryMuted == onPrimaryMuted;
+
+  @override
+  int get hashCode => Object.hash(
+        flood,
+        text,
+        muted,
+        inset,
+        primary,
+        onPrimary,
+        onPrimaryMuted,
+      );
+}
+
+/// The session floods as a theme extension, registered with the same values
+/// in every theme (`context.floods.rest`), so a session view reads them the
+/// same way whatever theme it is pumped in.
+@immutable
+class SessionFloods extends ThemeExtension<SessionFloods> {
+  final FloodColors ground;
+  final FloodColors rest;
+  final FloodColors best;
+  final FloodColors setUp;
+  final FloodColors hold;
+
+  const SessionFloods({
+    required this.ground,
+    required this.rest,
+    required this.best,
+    required this.setUp,
+    required this.hold,
+  });
+
+  static const standard = SessionFloods(
+    ground: FloodColors.ground,
+    rest: FloodColors.rest,
+    best: FloodColors.best,
+    setUp: FloodColors.setUp,
+    hold: FloodColors.hold,
+  );
+
+  @override
+  SessionFloods copyWith({
+    FloodColors? ground,
+    FloodColors? rest,
+    FloodColors? best,
+    FloodColors? setUp,
+    FloodColors? hold,
+  }) =>
+      SessionFloods(
+        ground: ground ?? this.ground,
+        rest: rest ?? this.rest,
+        best: best ?? this.best,
+        setUp: setUp ?? this.setUp,
+        hold: hold ?? this.hold,
+      );
+
+  @override
+  SessionFloods lerp(SessionFloods? other, double t) {
+    if (other == null) return this;
+    return SessionFloods(
+      ground: FloodColors.lerp(ground, other.ground, t),
+      rest: FloodColors.lerp(rest, other.rest, t),
+      best: FloodColors.lerp(best, other.best, t),
+      setUp: FloodColors.lerp(setUp, other.setUp, t),
+      hold: FloodColors.lerp(hold, other.hold, t),
+    );
+  }
+}
+
 // ─── Type scale ───────────────────────────────────────────────────────────────
 //
 // Spec §3.2. Inter everywhere, tabular figures on every style so numbers
@@ -573,6 +828,25 @@ class AppTypography extends ThemeExtension<AppTypography> {
   /// 11 / 500, faint. Chart axis labels.
   final TextStyle axis;
 
+  // Session numerals (session spec §6.2): Barlow Condensed 700, tabular
+  // figures, in the text colour. Session views recolour them from
+  // `SessionInk`.
+
+  /// 190, line height 0.9. The rest countdown.
+  final TextStyle sessionTimer;
+
+  /// 170, line height 0.9. The set-up countdown.
+  final TextStyle sessionSetUp;
+
+  /// 116, line height 0.9. Weight and reps on Lift; the hold timer.
+  final TextStyle sessionValue;
+
+  /// 56, line height 1.0. Time, sets and volume on Finish.
+  final TextStyle sessionStat;
+
+  /// 44, line height 1.0. The next set ("82.5 kg × 8").
+  final TextStyle sessionNext;
+
   const AppTypography({
     required this.display,
     required this.title,
@@ -586,7 +860,15 @@ class AppTypography extends ThemeExtension<AppTypography> {
     required this.link,
     required this.badge,
     required this.axis,
+    required this.sessionTimer,
+    required this.sessionSetUp,
+    required this.sessionValue,
+    required this.sessionStat,
+    required this.sessionNext,
   });
+
+  /// The session numerals' typeface, declared under `fonts:` in pubspec.yaml.
+  static const String numeralFamily = 'BarlowCondensed';
 
   /// The app's typeface, declared under `fonts:` in pubspec.yaml.
   static const String fontFamily = 'Inter';
@@ -599,6 +881,12 @@ class AppTypography extends ThemeExtension<AppTypography> {
       letterSpacing: 0,
       decoration: TextDecoration.none,
     );
+    TextStyle numeral(double size, double height) => b.copyWith(
+          fontFamily: numeralFamily,
+          fontSize: size,
+          fontWeight: FontWeight.w700,
+          height: height,
+        );
     return AppTypography(
       display: b.copyWith(
           fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: -0.4, height: 1.15),
@@ -622,6 +910,11 @@ class AppTypography extends ThemeExtension<AppTypography> {
       badge: b.copyWith(fontSize: 12, fontWeight: FontWeight.w700, height: 1.25),
       axis: b.copyWith(
           fontSize: 11, fontWeight: FontWeight.w500, height: 1.2, color: c.textFaint),
+      sessionTimer: numeral(190, 0.9),
+      sessionSetUp: numeral(170, 0.9),
+      sessionValue: numeral(116, 0.9),
+      sessionStat: numeral(56, 1),
+      sessionNext: numeral(44, 1),
     );
   }
 
@@ -639,6 +932,11 @@ class AppTypography extends ThemeExtension<AppTypography> {
     TextStyle? link,
     TextStyle? badge,
     TextStyle? axis,
+    TextStyle? sessionTimer,
+    TextStyle? sessionSetUp,
+    TextStyle? sessionValue,
+    TextStyle? sessionStat,
+    TextStyle? sessionNext,
   }) =>
       AppTypography(
         display: display ?? this.display,
@@ -653,6 +951,11 @@ class AppTypography extends ThemeExtension<AppTypography> {
         link: link ?? this.link,
         badge: badge ?? this.badge,
         axis: axis ?? this.axis,
+        sessionTimer: sessionTimer ?? this.sessionTimer,
+        sessionSetUp: sessionSetUp ?? this.sessionSetUp,
+        sessionValue: sessionValue ?? this.sessionValue,
+        sessionStat: sessionStat ?? this.sessionStat,
+        sessionNext: sessionNext ?? this.sessionNext,
       );
 
   @override
@@ -672,6 +975,11 @@ class AppTypography extends ThemeExtension<AppTypography> {
       link: mix(link, other.link),
       badge: mix(badge, other.badge),
       axis: mix(axis, other.axis),
+      sessionTimer: mix(sessionTimer, other.sessionTimer),
+      sessionSetUp: mix(sessionSetUp, other.sessionSetUp),
+      sessionValue: mix(sessionValue, other.sessionValue),
+      sessionStat: mix(sessionStat, other.sessionStat),
+      sessionNext: mix(sessionNext, other.sessionNext),
     );
   }
 }
@@ -741,6 +1049,11 @@ extension AppColorsContext on BuildContext {
   AppTypography get type =>
       Theme.of(this).extension<AppTypography>() ??
       AppTypography.from(colors);
+
+  /// The session floods (`context.floods.rest`). The same values in every
+  /// theme; falls back to [SessionFloods.standard] outside the app theme.
+  SessionFloods get floods =>
+      Theme.of(this).extension<SessionFloods>() ?? SessionFloods.standard;
 }
 
 // ─── Theme builder ────────────────────────────────────────────────────────────
@@ -757,6 +1070,10 @@ class AppThemeData {
   );
   static ThemeData light([AccentScheme scheme = AccentScheme.blue]) =>
       _build(AppColors.of(Brightness.light, scheme), Brightness.light);
+
+  /// The active session's theme: always dark, always [AppColors.session],
+  /// whatever the app's brightness, colour scheme or background.
+  static ThemeData session() => _build(AppColors.session, Brightness.dark);
 
   /// Every Material role is a token or a step between two, so no widget
   /// picks up a seed tint. Only the few roles the kit never shows directly
@@ -829,7 +1146,7 @@ class AppThemeData {
     return ThemeData(
       colorScheme: colorScheme,
       useMaterial3: true,
-      extensions: [colors, type],
+      extensions: [colors, type, SessionFloods.standard],
       textTheme: baseText.apply(
         bodyColor: colors.text,
         displayColor: colors.text,

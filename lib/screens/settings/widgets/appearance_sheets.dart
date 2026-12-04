@@ -99,8 +99,9 @@ class BackgroundStyleSwatch extends StatelessWidget {
   }
 }
 
-/// Hub → Appearance → Background: Slate or Black (dark mode only). Resolves
-/// to the tapped style, or null when dismissed.
+/// Hub → Appearance → Background: one row per [BackgroundStyle] (Slate,
+/// Black, Earth, Iron; dark mode only). Resolves to the tapped style, or
+/// null when dismissed.
 Future<BackgroundStyle?> showBackgroundStyleSheet(
   BuildContext context, {
   required BackgroundStyle current,

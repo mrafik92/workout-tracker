@@ -1204,6 +1204,13 @@ class _GalleryBodyState extends State<_GalleryBody> {
             ],
           ),
         ),
+
+        // ── Active session (always the session theme) ─────────────────────
+        const GroupLabel('Session floods'),
+        const _SessionFloodsDemo(),
+        gap,
+        const GroupLabel('Numeral stepper'),
+        const _NumeralStepperDemo(),
       ],
     );
   }
@@ -1349,6 +1356,243 @@ class _Swatch extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The four session floods ([StateFlood]) draining on a loop (Hold rises),
+/// in the session theme whatever the gallery's brightness. Tap to pause.
+class _SessionFloodsDemo extends StatefulWidget {
+  const _SessionFloodsDemo();
+
+  @override
+  State<_SessionFloodsDemo> createState() => _SessionFloodsDemoState();
+}
+
+class _SessionFloodsDemoState extends State<_SessionFloodsDemo>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _drain = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 8),
+    value: 1,
+  )..reverse(from: 1);
+
+  @override
+  void initState() {
+    super.initState();
+    _drain.addStatusListener((status) {
+      if (status == AnimationStatus.dismissed) _drain.reverse(from: 1);
+    });
+  }
+
+  @override
+  void dispose() {
+    _drain.dispose();
+    super.dispose();
+  }
+
+  void _toggle() {
+    if (_drain.isAnimating) {
+      _drain.stop();
+    } else {
+      _drain.reverse();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Theme(
+      data: AppThemeData.session(),
+      child: Builder(
+        builder: (context) {
+          final floods = context.floods;
+          final rise = ReverseAnimation(_drain);
+          Widget tile(String name, FloodColors flood, Animation<double> level,
+                  String time, String action) =>
+              Expanded(
+                child: SizedBox(
+                  height: 220,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadius.card),
+                    child: StateFlood(
+                      flood: flood,
+                      level: level,
+                      child: _FloodSample(
+                        stage: name,
+                        time: time,
+                        action: action,
+                      ),
+                    ),
+                  ),
+                ),
+              );
+          return GestureDetector(
+            onTap: _toggle,
+            child: Column(
+              spacing: AppSpace.sm,
+              children: [
+                Row(
+                  spacing: AppSpace.sm,
+                  children: [
+                    tile('Rest', floods.rest, _drain, '1:12', 'Start set 3'),
+                    tile('New best', floods.best, _drain, '1:12', 'Start'),
+                  ],
+                ),
+                Row(
+                  spacing: AppSpace.sm,
+                  children: [
+                    tile('Set up', floods.setUp, _drain, '0:48', "I'm ready"),
+                    tile('Hold', floods.hold, rise, '0:27', 'Stop'),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// A small stage for the flood demo: every colour from [SessionInk].
+class _FloodSample extends StatelessWidget {
+  const _FloodSample({
+    required this.stage,
+    required this.time,
+    required this.action,
+  });
+
+  final String stage;
+  final String time;
+  final String action;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SessionInk.of(context);
+    final t = context.type;
+    return Padding(
+      padding: const EdgeInsets.all(AppSpace.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(stage, style: t.meta.copyWith(color: ink.muted)),
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(time, style: t.sessionStat.copyWith(color: ink.text)),
+            ),
+          ),
+          Row(
+            spacing: AppSpace.xs,
+            children: [
+              Container(
+                height: 36,
+                width: 36,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: ink.inset,
+                  borderRadius: BorderRadius.circular(AppRadius.tile),
+                ),
+                child: Text('+15', style: t.badge.copyWith(color: ink.text)),
+              ),
+              Expanded(
+                child: Container(
+                  height: 36,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: ink.primary,
+                    borderRadius: BorderRadius.circular(AppRadius.tile),
+                  ),
+                  child: Text(
+                    action,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: t.badge.copyWith(color: ink.onPrimary),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Weight and reps as [NumeralStepper]s on the session ground: plus and
+/// minus step 2.5 kg and 1 rep, a vertical drag steps too, a tap on a
+/// numeral shows a snack bar where the screen opens the keypad.
+class _NumeralStepperDemo extends StatefulWidget {
+  const _NumeralStepperDemo();
+
+  @override
+  State<_NumeralStepperDemo> createState() => _NumeralStepperDemoState();
+}
+
+class _NumeralStepperDemoState extends State<_NumeralStepperDemo> {
+  double _kg = 82.5;
+  int _reps = 8;
+
+  String get _kgText =>
+      _kg == _kg.roundToDouble() ? _kg.toStringAsFixed(0) : '$_kg';
+
+  void _keypad(String what) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text('Keypad for $what')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Theme(
+      data: AppThemeData.session(),
+      child: Builder(
+        builder: (context) => ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          child: ColoredBox(
+            color: context.colors.background,
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpace.card),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: AppSpace.md,
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: NumeralStepper(
+                      value: _kgText,
+                      label: 'kg',
+                      valueSemantics: 'Weight $_kgText kilograms, tap to type',
+                      decrementSemantics: 'Less weight',
+                      incrementSemantics: 'More weight',
+                      onDecrement: _kg <= 0
+                          ? null
+                          : () => setState(() => _kg -= 2.5),
+                      onIncrement: () => setState(() => _kg += 2.5),
+                      onTapValue: () => _keypad('weight'),
+                    ),
+                  ),
+                  Expanded(
+                    flex: 2,
+                    child: NumeralStepper(
+                      value: '$_reps',
+                      label: 'reps',
+                      valueSemantics: '$_reps reps, tap to type',
+                      decrementSemantics: 'Fewer reps',
+                      incrementSemantics: 'More reps',
+                      onDecrement: _reps <= 1
+                          ? null
+                          : () => setState(() => _reps--),
+                      onIncrement: () => setState(() => _reps++),
+                      onTapValue: () => _keypad('reps'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
