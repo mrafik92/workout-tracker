@@ -89,22 +89,12 @@ class _NextWodContentState extends ConsumerState<_NextWodContent> {
   }
 
   Future<void> _onRestart() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Restart workout?'),
-        content: const Text('Your saved progress will be lost.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Restart'),
-          ),
-        ],
-      ),
+    final confirmed = await showAppConfirm(
+      context,
+      title: 'Restart workout?',
+      message: 'Your saved progress will be lost.',
+      confirmLabel: 'Restart',
+      destructive: true,
     );
     if (confirmed == true && mounted) {
       await _clearProgress();
@@ -113,25 +103,13 @@ class _NextWodContentState extends ConsumerState<_NextWodContent> {
   }
 
   Future<void> _onCancel() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Discard workout?'),
-        content: const Text('Your saved progress will be discarded.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Keep'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(ctx).colorScheme.error,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Discard'),
-          ),
-        ],
-      ),
+    final confirmed = await showAppConfirm(
+      context,
+      title: 'Discard workout?',
+      message: 'Your saved progress will be discarded.',
+      cancelLabel: 'Keep',
+      confirmLabel: 'Discard',
+      destructive: true,
     );
     if (confirmed == true && mounted) {
       await _clearProgress();
