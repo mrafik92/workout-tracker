@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../../models/next_wod_result.dart';
 import '../../models/weight_suggestion.dart';
 import '../../models/wod_item.dart';
@@ -10,6 +9,7 @@ import '../../widgets/glass_route.dart';
 import '../../widgets/ui/ui.dart';
 import '../log/active_session_screen.dart';
 import '../settings/widgets/program_widgets.dart';
+import '../../services/workout_progress_store.dart';
 
 String _lastDoneLabel(DateTime? date) {
   if (date == null) return 'Never done';
@@ -40,16 +40,13 @@ class _WeekWodsScreenState extends ConsumerState<WeekWodsScreen> {
   }
 
   Future<void> _loadProgress() async {
-    final prefs = await SharedPreferences.getInstance();
     final wods = await ref.read(allCurrentPhaseWodsProvider.future);
+    final has = {
+      for (final r in wods)
+        r.wodTemplate.id: await WorkoutProgressStore.has(r.wodTemplate.id),
+    };
     if (!mounted) return;
-    setState(() {
-      for (final r in wods) {
-        _hasProgress[r.wodTemplate.id] = prefs.containsKey(
-          'workout_progress_${r.wodTemplate.id}',
-        );
-      }
-    });
+    setState(() => _hasProgress.addAll(has));
   }
 
   Future<void> _startWod(NextWodResult result, {bool resume = false}) async {
@@ -69,8 +66,8 @@ class _WeekWodsScreenState extends ConsumerState<WeekWodsScreen> {
       destructive: true,
     );
     if (confirmed != true || !mounted) return;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('workout_progress_$wodId');
+    await WorkoutProgressStore.clear(wodId);
+    if (!mounted) return;
     setState(() => _hasProgress[wodId] = false);
   }
 

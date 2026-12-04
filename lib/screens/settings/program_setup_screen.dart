@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:drift/drift.dart' show Value;
-import 'package:shared_preferences/shared_preferences.dart';
 import '../../database/app_database.dart';
 import '../../providers/database_provider.dart';
 import '../../providers/exercise_providers.dart';
@@ -14,6 +13,7 @@ import '../reports/weekly_muscle_report_screen.dart';
 import 'widgets/program_widgets.dart';
 import 'wod_exercise_setup_screen.dart';
 import 'wod_setup_screen.dart';
+import '../../services/workout_progress_store.dart';
 
 class ProgramSetupScreen extends ConsumerStatefulWidget {
   final Program? existingProgram;
@@ -495,8 +495,7 @@ class _WodListState extends ConsumerState<_WodList> {
     await ref.read(databaseProvider).programsDao.deleteWodTemplate(wod.id);
     // A half-logged session of a deleted workout can never be resumed.
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove('workout_progress_${wod.id}');
+      await WorkoutProgressStore.clear(wod.id);
     } catch (_) {}
     await _renumber(wods);
   }

@@ -1,13 +1,13 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:drift/drift.dart' show Value;
-import 'package:shared_preferences/shared_preferences.dart';
 import '../../database/app_database.dart';
+import '../../models/workout_progress.dart';
 import '../../services/notification_service.dart';
+import '../../services/workout_progress_store.dart';
 import '../../services/personal_record_detection.dart';
 import '../../models/exercise_tracking_mode.dart';
 import '../../models/next_wod_result.dart';
@@ -156,7 +156,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   // ── Resume prompt ──────────────────────────────────────────────────────────────
   bool _showResumePrompt = false;
   int? _savedAtMs;
-  String? _pendingResumeJson;
+  WorkoutProgress? _pendingResume;
 
   // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -390,16 +390,15 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       }
     }
 
-    final prefs = await SharedPreferences.getInstance();
-    final savedJson = prefs.getString('workout_progress_${widget.result.wodTemplate.id}');
-    if (savedJson != null) {
-      final data = jsonDecode(savedJson) as Map<String, dynamic>;
-      _savedAtMs = data['savedAt'] as int?;
-      _pendingResumeJson = savedJson;
+    final saved =
+        await WorkoutProgressStore.load(widget.result.wodTemplate.id);
+    if (saved != null) {
+      _savedAtMs = saved.savedAtMs;
+      _pendingResume = saved;
       if (widget.autoResume) {
-        _applyResumeData(data);
+        _applyResumeData(saved);
         await _refreshAllPrBaselines(notify: false);
-        setState(() { _loading = false; _pendingResumeJson = null; });
+        setState(() { _loading = false; _pendingResume = null; });
       } else {
         setState(() { _loading = false; _showResumePrompt = true; });
       }
@@ -409,28 +408,27 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     }
   }
 
-  void _applyResumeData(Map<String, dynamic> data) {
-    final savedSets = data['sets'] as Map<String, dynamic>;
-    for (final entry in savedSets.entries) {
-      final exerciseId = int.parse(entry.key);
-      final list = (entry.value as List).map((s) {
-        final m = s as Map<String, dynamic>;
-        return SetData(weightKg: (m['w'] as num).toDouble(), reps: m['r'] as int, durationSeconds: m['d'] as int);
-      }).toList();
-      _setData[exerciseId] = list;
+  void _applyResumeData(WorkoutProgress saved) {
+    for (final entry in saved.sets.entries) {
+      _setData[entry.key] = [
+        for (final s in entry.value)
+          SetData(
+            weightKg: s.weightKg,
+            reps: s.reps,
+            durationSeconds: s.durationSeconds,
+          ),
+      ];
     }
-    _currentItemIdx = data['itemIdx'] as int? ?? 0;
-    _currentSetIdx = data['setIdx'] as int;
-    _circuitExerciseIdx = data['circuitExIdx'] as int? ?? 0;
+    _currentItemIdx = saved.itemIdx;
+    _currentSetIdx = saved.setIdx;
+    _circuitExerciseIdx = saved.circuitExIdx;
 
     // Restore skip state
-    final savedItems = data['items'] as List<dynamic>?;
-    if (savedItems != null && savedItems.length == _sessionItems.length) {
+    final savedItems = saved.items;
+    if (savedItems.length == _sessionItems.length) {
       for (int i = 0; i < savedItems.length; i++) {
-        final m = savedItems[i] as Map<String, dynamic>;
-        _sessionItems[i].skipped = m['skipped'] as bool? ?? false;
-        final skippedSets = ((m['skippedSets'] as List<dynamic>?) ?? []).cast<int>();
-        _sessionItems[i].skippedSets.addAll(skippedSets);
+        _sessionItems[i].skipped = savedItems[i].skipped;
+        _sessionItems[i].skippedSets.addAll(savedItems[i].skippedSets);
       }
     }
   }
@@ -893,51 +891,49 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   // ── Save / restore ────────────────────────────────────────────────────────────
 
   Future<void> _saveProgress() async {
-    final prefs = await SharedPreferences.getInstance();
-    final setsJson = <String, dynamic>{};
-    for (final e in _setData.entries) {
-      setsJson[e.key.toString()] = e.value
-          .map((s) => {'w': s.weightKg, 'r': s.reps, 'd': s.durationSeconds})
-          .toList();
-    }
-    final itemsJson = _sessionItems.map((si) => switch (si.wodItem) {
-      StandaloneWodExercise(:final entry) => {
-        'type': 'standalone',
-        'exerciseId': entry.templateExercise.exerciseId,
-        'isAdHoc': si.isAdHoc,
-        'skipped': si.skipped,
-        'skippedSets': si.skippedSets.toList(),
-      },
-      WodCircuit(:final groupId) => {
-        'type': 'circuit',
-        'groupId': groupId,
-        'skipped': si.skipped,
-      },
-    }).toList();
-
-    await prefs.setString(
-      'workout_progress_${widget.result.wodTemplate.id}',
-      jsonEncode({
-        'itemIdx': _currentItemIdx,
-        'setIdx': _currentSetIdx,
-        'circuitExIdx': _circuitExerciseIdx,
-        'sets': setsJson,
-        'items': itemsJson,
-        'savedAt': DateTime.now().millisecondsSinceEpoch,
-      }),
+    await WorkoutProgressStore.save(
+      widget.result.wodTemplate.id,
+      WorkoutProgress(
+        itemIdx: _currentItemIdx,
+        setIdx: _currentSetIdx,
+        circuitExIdx: _circuitExerciseIdx,
+        sets: {
+          for (final e in _setData.entries)
+            e.key: [
+              for (final s in e.value)
+                SavedSet(
+                  weightKg: s.weightKg,
+                  reps: s.reps,
+                  durationSeconds: s.durationSeconds,
+                ),
+            ],
+        },
+        items: [
+          for (final si in _sessionItems)
+            switch (si.wodItem) {
+              StandaloneWodExercise(:final entry) => SavedItem.standalone(
+                  exerciseId: entry.templateExercise.exerciseId,
+                  isAdHoc: si.isAdHoc,
+                  skipped: si.skipped,
+                  skippedSets: si.skippedSets.toList(),
+                ),
+              WodCircuit(:final groupId) =>
+                SavedItem.circuit(groupId: groupId, skipped: si.skipped),
+            },
+        ],
+        savedAtMs: DateTime.now().millisecondsSinceEpoch,
+      ),
     );
   }
 
-  Future<void> _clearProgress() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('workout_progress_${widget.result.wodTemplate.id}');
-  }
+  Future<void> _clearProgress() =>
+      WorkoutProgressStore.clear(widget.result.wodTemplate.id);
 
   void _resumeWorkout() {
-    if (_pendingResumeJson == null) return;
-    final data = jsonDecode(_pendingResumeJson!) as Map<String, dynamic>;
-    _applyResumeData(data);
-    setState(() { _showResumePrompt = false; _pendingResumeJson = null; });
+    final saved = _pendingResume;
+    if (saved == null) return;
+    _applyResumeData(saved);
+    setState(() { _showResumePrompt = false; _pendingResume = null; });
   }
 
   Future<void> _restartWorkout() async {
@@ -950,7 +946,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     );
     if (confirmed == true && mounted) {
       await _clearProgress();
-      setState(() { _showResumePrompt = false; _pendingResumeJson = null; });
+      setState(() { _showResumePrompt = false; _pendingResume = null; });
     }
   }
 

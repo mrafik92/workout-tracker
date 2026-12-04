@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../../../models/next_wod_result.dart';
 import '../../../providers/next_workout_provider.dart';
 import '../../../widgets/glass_route.dart';
 import '../../../widgets/ui/ui.dart';
 import '../../log/active_session_screen.dart';
 import '../week_wods_screen.dart';
+import '../../../services/workout_progress_store.dart';
 
 /// "Last done 6 days ago", or null when the workout was never done.
 String? _lastDoneLabel(DateTime? date) {
@@ -60,7 +60,7 @@ class _NextWodContent extends ConsumerStatefulWidget {
 class _NextWodContentState extends ConsumerState<_NextWodContent> {
   bool _hasProgress = false;
 
-  String get _prefsKey => 'workout_progress_${widget.result.wodTemplate.id}';
+  int get _wodId => widget.result.wodTemplate.id;
 
   @override
   void initState() {
@@ -69,14 +69,11 @@ class _NextWodContentState extends ConsumerState<_NextWodContent> {
   }
 
   Future<void> _checkProgress() async {
-    final prefs = await SharedPreferences.getInstance();
-    if (mounted) setState(() => _hasProgress = prefs.containsKey(_prefsKey));
+    final has = await WorkoutProgressStore.has(_wodId);
+    if (mounted) setState(() => _hasProgress = has);
   }
 
-  Future<void> _clearProgress() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_prefsKey);
-  }
+  Future<void> _clearProgress() => WorkoutProgressStore.clear(_wodId);
 
   Future<void> _onStartOrResume({bool resume = false}) async {
     HapticFeedback.mediumImpact();
