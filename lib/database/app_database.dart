@@ -78,6 +78,10 @@ class AppDatabase extends _$AppDatabase {
   /// Test-only constructor that accepts an explicit [QueryExecutor].
   AppDatabase.forTesting(super.e);
 
+  /// Opens the database now, running any pending migration, instead of on
+  /// whatever screen touches it first. Throws if open/migration fails.
+  Future<void> ensureOpen() => customSelect('SELECT 1').get();
+
   static const List<String> _kSyncedTables = [
     'exercises',
     'workout_sessions',

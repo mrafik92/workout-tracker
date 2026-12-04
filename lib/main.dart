@@ -82,7 +82,7 @@ Future<StartupResult> runAppStartup(ProviderContainer container) async {
   try {
     // Forces any pending schema migration to run now, on startup, rather
     // than on whatever screen happens to touch the DB first.
-    await db.customSelect('SELECT 1').get();
+    await db.ensureOpen();
   } catch (e) {
     debugPrint('Startup: database open/migration failed (fatal): $e');
     return StartupResult.fatal(e);

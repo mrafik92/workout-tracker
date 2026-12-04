@@ -5,13 +5,17 @@ the screen the user drives while performing a workout: logging sets, resting,
 reordering exercises, swapping/adding exercises, and finishing the session.
 
 It was refactored from a single 3,000-line file into a feature-first structure so
-the UI (widgets) is cleanly separated from the screen's logic (the state class).
+the UI (widgets) is cleanly separated from the screen's logic. The session's rules
+live in a plain-Dart controller (#44) that is unit-tested without a widget tree.
 
 ## Layout
 
 ```
 lib/screens/log/
-  active_session_screen.dart     # ConsumerStatefulWidget + state/logic + build() composition
+  active_session_controller.dart # ActiveSessionController: session items, set values, cursors
+                                  #   and every rule that moves them (no Flutter, no Riverpod)
+  active_session_screen.dart     # ConsumerStatefulWidget: timers, audio, notifications, sheets,
+                                  #   DB loads/saves, build() composition
   session_formatters.dart        # fmtW / fmtSec / fmtRpe — pure display formatters
   models/
     session_models.dart          # SetData, SessionItem, CardState (in-memory session state)
@@ -40,21 +44,41 @@ lib/screens/log/
 
 ## Responsibilities
 
-### `active_session_screen.dart` — the only stateful/logic file
-`_ActiveSessionScreenState` owns **all** session logic and mutable state. Its
-methods are grouped by `// ──` banner comments:
+### `active_session_controller.dart` — the session's rules
+`ActiveSessionController` holds the session state that defines progress and every
+rule that changes it. It has no Flutter or Riverpod dependency, so
+`test/active_session_controller_test.dart` covers it directly.
 
-- **State fields**: data maps (`_setData`, `_lastSets`, `_prData`, `_historyExpanded`),
-  the mutable `_sessionItems` list, progress cursors (`_currentItemIdx`,
-  `_currentSetIdx`, `_circuitExerciseIdx`), rest/exercise timers, audio players,
-  circuit autopilot, and resume-prompt state.
-- **Lifecycle / Load**: init, app-lifecycle handling, initial load + resume restore.
-- **Done set / PR / RPE**: `_onDoneSet` advances the cursor, detects PRs, and opens
-  the RPE sheet.
+- **State**: `items` (the `SessionItem`s), `setData` (logged values per slot,
+  keyed by template-exercise id, #41), cursors `currentItemIdx` / `currentSetIdx`
+  / `circuitExerciseIdx`, and `allExercisesDone`. `newItemId()` and
+  `newSyntheticTemplateExerciseId()` hand out ids for ad-hoc and swapped items.
+- **Completion**: `cardStateFor`, `standaloneSetLogged`, `circuitSlotLogged`,
+  `activateItemAt`, `currentEntry` / `currentCircuit` and the circuit labels.
+- **Done set**: `advanceAfterDoneSet` moves the cursor and returns a
+  `DoneSetOutcome` (rest or auto-start the next exercise).
+- **Mutations**: `updateSet`, `skipExercise`, `skipSet`, `reorder`, `removeItem`,
+  `removeCircuitExercise`.
+- **Save / resume / finish**: `toProgress` / `applyProgress` (the
+  `WorkoutProgress` format, #45), `completionSummary` for Review & finish, and
+  `completedSetRows` for the stored session.
+
+### `active_session_screen.dart` — effects and composition
+`_ActiveSessionScreenState` owns one controller (`_s`) and calls it inside
+`setState`. It keeps everything with side effects or UI. Its methods are grouped
+by `// ──` banner comments:
+
+- **State fields**: history/PR maps (`_lastSets`, `_prData`, `_historyExpanded`, …),
+  rest/exercise timers, audio, circuit autopilot, and resume-prompt state.
+- **Lifecycle / Load**: init, app-lifecycle handling, loading history and PRs,
+  building the initial set values, and resume restore (`_s.applyProgress`).
+- **Done set / PR / RIR**: `_onDoneSet` calls `_s.advanceAfterDoneSet`, then
+  detects PRs, opens the RIR sheet, and starts rest or the countdown.
 - **Rest / Exercise timers + Audio + Notification**: countdowns and sound cues.
-- **Save / restore / Finish**: SharedPreferences autosave, resume, and persisting
-  the finished session to the database.
-- **Mutations**: skip, edit, reorder, remove, swap, and add exercises.
+- **Save / restore / Finish**: autosave through `WorkoutProgressStore`, resume,
+  and saving the finished session in one transaction (#38).
+- **Mutations**: thin wrappers that call the controller, then save progress; swap
+  and add, which load history from the DB, stay here.
 - **Action sheets**: bottom sheets that call into the mutations.
 - **build()**: pure composition — wires the widgets in `widgets/` to state + callbacks.
 
@@ -67,7 +91,7 @@ constructor parameters and callbacks** (e.g. `onDoneSet`, `onReorder`,
 - `SessionItem` — wraps a `WodItem` with per-session metadata (`id`, `skipped`,
   `isAdHoc`, `skippedSets`). `id` is a stable unique key used for
   `ReorderableListView` and is preserved across swaps.
-- `CardState` — `active | completed | upcoming`, derived by `_cardStateFor(i)`.
+- `CardState` — `active | completed | upcoming`, derived by `ActiveSessionController.cardStateFor(i)`.
 
 ## State management
 
@@ -75,23 +99,24 @@ constructor parameters and callbacks** (e.g. `onDoneSet`, `onReorder`,
   access and providers. Matches the rest of the app.
 - **`setState`** for local, per-session UI state inside `_ActiveSessionScreenState`.
 
-There is intentionally **no ViewModel/controller** — the logic lives in the state
-class. This was a deliberate "no behavior change" refactor; extracting a controller
-is a possible future step but was out of scope.
+The controller is a plain object owned by the screen, not a Riverpod provider:
+the session lives exactly as long as the screen. Moving the swap/add flows
+(which also read the DB) into it is a possible next step.
 
 ## Key invariants (read before editing reorder / completion logic)
 
-- **Completion is index-based**: `_cardStateFor(i)` = `completed` if
-  `_sessionItems[i].skipped` **or** `i < _currentItemIdx`; `active` if
-  `i == _currentItemIdx`; else `upcoming`.
+- **Completion is index-based**: `cardStateFor(i)` = `completed` if
+  `items[i].skipped` **or** `i < currentItemIdx`; `active` if
+  `i == currentItemIdx`; else `upcoming`.
 - **Reorder is drag-and-drop only** (there is no Move Up/Down). Completed/skipped
   cards render **without a drag handle** (`dragIndex: null`), so a done exercise
-  cannot be dragged. `_onReorder` keeps `_currentItemIdx` fixed and clamps drops so
-  the completed region (indices `< _currentItemIdx`) never changes — this prevents
-  an exercise from being falsely marked done during a reorder.
+  cannot be dragged. `ActiveSessionController.reorder` keeps `currentItemIdx` fixed
+  and clamps drops so the completed region (indices `< currentItemIdx`) never
+  changes — this prevents an exercise from being falsely marked done during a
+  reorder.
 - **Reorder is in-memory**: the reordered order is not restored after an app-kill
   resume (resume reapplies skip state by position). Changing this requires
-  persisting item identity/order in `_saveProgress` / `_applyResumeData`.
+  persisting item identity/order in `toProgress` / `applyProgress`.
 
 ## Conventions for extending this feature
 
@@ -99,6 +124,8 @@ is a possible future step but was out of scope.
   class (matches `screens/home/widgets/`). Keep single-use sub-widgets private in the
   same file.
 - Widgets stay logic-free: pass data in, emit events via callbacks.
-- New session logic goes into `_ActiveSessionScreenState`, under the appropriate
-  `// ──` section, and is exposed to widgets through callbacks in `build()`.
+- New session rules go into `ActiveSessionController`, with a unit test. Side
+  effects (timers, sound, notifications, sheets, DB) go into
+  `_ActiveSessionScreenState`, which exposes them to widgets through callbacks in
+  `build()`.
 - Reuse `session_formatters.dart` for number/time formatting; don't re-implement.

@@ -65,9 +65,7 @@ class _WodExerciseSetupScreenState
       widget.wodTemplateId,
     );
     final groups = await db.programsDao.getGroupsForWod(widget.wodTemplateId);
-    final wodResult = await (db.select(
-      db.wodTemplates,
-    )..where((w) => w.id.equals(widget.wodTemplateId))).getSingleOrNull();
+    final wodResult = await db.programsDao.getWodTemplate(widget.wodTemplateId);
 
     final items = <_Item>[
       for (final e in standaloneExercises) _StandaloneItem(e),

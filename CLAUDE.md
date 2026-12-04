@@ -69,10 +69,11 @@ lib/
   `ref.refreshOn(const [DataScope.sessions, …])` (`providers/data_changes_provider.dart`) for the tables
   it reads, so it refreshes after any write. Screens don't `ref.invalidate` DB-backed providers after
   writing; only providers backed by SharedPreferences still need that.
-- **Active session** (`lib/screens/log/`) is the most complex area: a 2.8k-line
-  `active_session_screen.dart` state class owns all logic, and the widgets are logic-free. **Read
-  [`lib/screens/log/ARCHITECTURE.md`](lib/screens/log/ARCHITECTURE.md) before touching it.** That file covers
-  index-based completion, reorder clamping, and the resume rules.
+- **Active session** (`lib/screens/log/`) is the most complex area. `ActiveSessionController` holds the
+  session's rules (cursors, completion, advance, skip/reorder/remove, save/resume, finish rows) as plain,
+  unit-tested Dart; `active_session_screen.dart` keeps timers, audio, notifications, sheets and DB work; the
+  widgets are logic-free. **Read [`lib/screens/log/ARCHITECTURE.md`](lib/screens/log/ARCHITECTURE.md) before
+  touching it.** That file covers index-based completion, reorder clamping, and the resume rules.
 
 ## Domain rules that bite
 
