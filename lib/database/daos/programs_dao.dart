@@ -221,6 +221,7 @@ class ProgramsDao extends DatabaseAccessor<AppDatabase>
           name: Value(wod.name),
           notes: Value(wod.notes),
           restSeconds: Value(wod.restSeconds),
+          setupSeconds: Value(wod.setupSeconds),
         ));
         // Copy circuits first, then map old groupId → new groupId
         final groups = await getGroupsForWod(wod.id);

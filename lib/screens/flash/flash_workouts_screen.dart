@@ -177,6 +177,7 @@ Future<void> showFlashWorkoutDialog(
         wodNumber: 0,
         name: form.name,
         restSeconds: Value(form.restSeconds),
+        setupSeconds: Value(form.setupSeconds),
         reminderDays: Value(form.reminderDays),
         reminderHour: Value(form.reminderHour),
         reminderMinute: Value(form.reminderMinute),
@@ -198,6 +199,7 @@ Future<void> showFlashWorkoutDialog(
         id: Value(existing.id),
         name: Value(form.name),
         restSeconds: Value(form.restSeconds),
+        setupSeconds: Value(form.setupSeconds),
         reminderDays: Value(form.reminderDays),
         reminderHour: Value(form.reminderHour),
         reminderMinute: Value(form.reminderMinute),
@@ -239,6 +241,7 @@ Future<void> showFlashWorkoutDialog(
 class _FlashWorkoutFormData {
   final String name;
   final int restSeconds;
+  final int setupSeconds;
   final int? reminderDays;
   final int? reminderHour;
   final int? reminderMinute;
@@ -246,14 +249,15 @@ class _FlashWorkoutFormData {
   const _FlashWorkoutFormData({
     required this.name,
     required this.restSeconds,
+    required this.setupSeconds,
     required this.reminderDays,
     required this.reminderHour,
     required this.reminderMinute,
   });
 }
 
-/// "New flash workout" / "Edit flash workout": name, default rest and the
-/// reminder. Pops a [_FlashWorkoutFormData] on save.
+/// "New flash workout" / "Edit flash workout": name, default rest, set-up
+/// time and the reminder. Pops a [_FlashWorkoutFormData] on save.
 class _FlashWorkoutSheet extends StatefulWidget {
   final WodTemplate? existing;
   const _FlashWorkoutSheet({required this.existing});
@@ -269,6 +273,7 @@ class _FlashWorkoutSheetState extends State<_FlashWorkoutSheet> {
   int _reminderMinute = 30;
   int _reminderDays = 0x7F;
   int _restSeconds = 60;
+  int _setupSeconds = 60;
 
   bool get _isEditing => widget.existing != null;
 
@@ -281,6 +286,7 @@ class _FlashWorkoutSheetState extends State<_FlashWorkoutSheet> {
     _reminderMinute = wod?.reminderMinute ?? 30;
     _reminderDays = wod?.reminderDays ?? 0x7F;
     _restSeconds = wod?.restSeconds ?? 60;
+    _setupSeconds = wod?.setupSeconds ?? 60;
     if (wod?.reminderHour != null && wod?.reminderMinute != null) {
       _reminderEnabled = true;
     }
@@ -301,6 +307,7 @@ class _FlashWorkoutSheetState extends State<_FlashWorkoutSheet> {
       _FlashWorkoutFormData(
         name: name,
         restSeconds: _restSeconds,
+        setupSeconds: _setupSeconds,
         reminderDays: _reminderEnabled ? _reminderDays : null,
         reminderHour: _reminderEnabled ? _reminderHour : null,
         reminderMinute: _reminderEnabled ? _reminderMinute : null,
@@ -345,6 +352,22 @@ class _FlashWorkoutSheetState extends State<_FlashWorkoutSheet> {
                   : null,
               onIncrement: _restSeconds < 300
                   ? () => setState(() => _restSeconds += 15)
+                  : null,
+            ),
+          ),
+          LabeledField(
+            label: 'Set-up time',
+            child: ValueField(
+              // 0 turns the Set up stage off for this workout.
+              value: _setupSeconds == 0 ? 'Off' : '$_setupSeconds',
+              unit: _setupSeconds == 0 ? null : 's',
+              semanticLabel: 'Set-up time',
+              onDecrement: _setupSeconds > 0
+                  ? () => setState(
+                      () => _setupSeconds = (_setupSeconds - 15).clamp(0, 300))
+                  : null,
+              onIncrement: _setupSeconds < 300
+                  ? () => setState(() => _setupSeconds += 15)
                   : null,
             ),
           ),
