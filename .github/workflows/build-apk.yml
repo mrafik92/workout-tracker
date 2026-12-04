@@ -1,19 +1,37 @@
 name: Build APK
 
+# Every push to main: run the CI gate, then build a signed release APK and
+# publish it as a GitHub release.
+#
+# Tags use the `apk-<version>-<run>` scheme. The `build-N` tags in this fork
+# came from upstream and point at old commits, so they must not be reused.
 on:
   push:
     branches:
       - main
-      - bug-fixes-aug-2026
   workflow_dispatch:
 
+concurrency:
+  # Queue releases instead of cancelling, so every main commit gets an APK.
+  group: build-apk
+  cancel-in-progress: false
+
 jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
   build:
     name: Build Android APK
+    needs: ci
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     permissions:
       contents: write
+    env:
+      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
 
     steps:
       - name: Checkout code
@@ -25,32 +43,18 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version: 3.41.5
-          channel: stable
-          cache: true
+      - name: Set up Flutter project
+        uses: ./.github/actions/setup-flutter
 
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Generate code (build_runner)
-        timeout-minutes: 15
-        run: dart run build_runner build --delete-conflicting-outputs
-
-      - name: Decode signing keystore
+      - name: Configure release signing
+        if: env.HAS_KEYSTORE == 'true'
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        run: |
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/release.keystore
-
-      - name: Create key.properties
-        env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/release.keystore
           cat > android/key.properties <<EOF
           storePassword=$ANDROID_KEYSTORE_PASSWORD
           keyPassword=$ANDROID_KEY_PASSWORD
@@ -58,30 +62,49 @@ jobs:
           storeFile=release.keystore
           EOF
 
-      - name: Build release APK
-        timeout-minutes: 20
-        run: flutter build apk --release
+      - name: Warn about debug signing
+        if: env.HAS_KEYSTORE != 'true'
+        run: |
+          echo "::warning::ANDROID_KEYSTORE_BASE64 secret is not set. The APK is signed with the DEBUG key: it cannot update a release-signed install."
 
       - name: Read app version
         id: version
         run: |
-          VERSION=$(grep -E '^version:' pubspec.yaml | sed 's/version:[[:space:]]*//' | tr -d '\r')
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          VERSION=$(grep -E '^version:' pubspec.yaml | sed 's/version:[[:space:]]*//; s/+.*//' | tr -d '\r')
+          {
+            echo "name=$VERSION"
+            echo "tag=apk-$VERSION-${{ github.run_number }}"
+            echo "file=workout-tracker-$VERSION-${{ github.run_number }}.apk"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build release APK
+        # --build-number makes versionCode increase on every build, so each APK
+        # installs as an update over the previous one.
+        run: |
+          flutter build apk --release \
+            --build-name=${{ steps.version.outputs.name }} \
+            --build-number=${{ github.run_number }}
+          mv build/app/outputs/flutter-apk/app-release.apk "${{ steps.version.outputs.file }}"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: workout-tracker-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: ${{ steps.version.outputs.file }}
+          path: ${{ steps.version.outputs.file }}
           if-no-files-found: error
+          retention-days: 30
 
-      - name: Publish APK as a release asset
+      - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-${{ github.run_number }}
-          name: Workout Tracker ${{ steps.version.outputs.version }} (build ${{ github.run_number }})
+          tag_name: ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: >-
+            Workout Tracker ${{ steps.version.outputs.name }} (build ${{ github.run_number }})${{ env.HAS_KEYSTORE != 'true' && ' — debug-signed' || '' }}
+          prerelease: ${{ env.HAS_KEYSTORE != 'true' }}
           body: |
-            Automated release APK built from `${{ github.ref_name }}` (${{ github.sha }}).
-            App version: `${{ steps.version.outputs.version }}`
-          files: build/app/outputs/flutter-apk/app-release.apk
+            Automated APK from `${{ github.ref_name }}` @ ${{ github.sha }}.
+            Version `${{ steps.version.outputs.name }}`, versionCode `${{ github.run_number }}`.
+            Signing: ${{ env.HAS_KEYSTORE == 'true' && 'release key' || '**debug key (not upgrade-safe)**' }}.
+          files: ${{ steps.version.outputs.file }}
           fail_on_unmatched_files: true

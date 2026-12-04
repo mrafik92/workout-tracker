@@ -9,26 +9,33 @@ predate schema v20 and are partly stale. **The code is the source of truth.**
 
 ## Toolchain & commands
 
-- Flutter **3.41.5 stable** (pinned in `.github/workflows/build-apk.yml`), Dart 3.11.3. Use exactly this
-  version so the regenerated `*.g.dart` files match.
+- Flutter **3.41.5 stable** (pinned in `.github/actions/setup-flutter/action.yml`), Dart 3.11.3. Use exactly
+  this version so the regenerated `*.g.dart` files match. Android builds need **JDK 17 or 21** (CI uses 17).
+  Gradle 8.14 can't run on JDK 27+, so set `JAVA_HOME` explicitly if the default JDK is newer.
 - Run these in this order after any change to a table, DAO, or `@DriftDatabase`:
 
 ```sh
 flutter pub get
 dart run build_runner build --delete-conflicting-outputs   # regenerates *.g.dart
-flutter analyze                                            # flutter_lints, no NEW issues (see baseline)
+flutter analyze                                            # must report "No issues found!" (CI-enforced)
 flutter test                                               # all tests
 flutter test test/migration_v28_sync_uuids_test.dart       # single file
 flutter test --plain-name 'substring of test name'         # single test
 flutter run                                                 # device/emulator
 ```
 
-- Baseline (2026-12-04): all 288 tests pass. `flutter analyze` reports exactly one known issue: the
-  drift `TableMigration` experimental warning in the v22 migration (`lib/database/app_database.dart`).
 - Generated `*.g.dart` files **are committed**. Regenerate and commit them with any schema/DAO change.
   Never hand-edit them.
-- CI (`build-apk.yml`) runs only on push to `main`: pub get → build_runner → signed `flutter build apk --release`
-  → GitHub release `build-N`. CI does **not** run analyze or tests, so run them locally before pushing.
+- **CI** (`.github/workflows/`):
+  - `ci.yml` runs on every PR and as a reusable gate. It fails if the committed `*.g.dart` files are stale,
+    if `flutter analyze` reports anything (infos included), or if any test fails.
+  - `build-apk.yml` runs on push to `main`: it runs `ci.yml`, then builds a release APK with
+    `versionCode = run_number` and publishes a GitHub release tagged `apk-<version>-<run>`. Never reuse
+    the `build-N` tags; they were inherited from upstream.
+  - Signing uses the fork's `ANDROID_KEYSTORE_BASE64` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS` /
+    `ANDROID_KEY_PASSWORD` secrets. If they're missing, the build falls back to the debug key and is
+    published as a "debug-signed" prerelease. Locally, a gitignored `android/key.properties` enables
+    release signing.
 
 ## Architecture
 
