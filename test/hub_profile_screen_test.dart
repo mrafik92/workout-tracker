@@ -182,6 +182,46 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('background offers Iron and it survives a restart', (
+      tester,
+    ) async {
+      final container = await pump(tester, const SettingsScreen());
+
+      await tester.tap(find.text('Background'));
+      await tester.pumpAndSettle();
+      expect(find.text('Warm cast-iron black'), findsOneWidget);
+      await tester.tap(find.text('Iron'));
+      await tester.pumpAndSettle();
+
+      expect(container.read(themeProvider).background, BackgroundStyle.iron);
+      expect(find.text('Iron'), findsOneWidget); // the row's value
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('theme_background'), 'iron');
+      // A fresh start reads it back.
+      expect(ThemeNotifier.preload(prefs).background, BackgroundStyle.iron);
+      await unmount(tester);
+    });
+
+    test('Iron swaps the dark ground only and keeps the scheme', () {
+      final iron = AppColors.of(
+        Brightness.dark,
+        AccentScheme.teal,
+        BackgroundStyle.iron,
+      );
+      expect(iron.background, const Color(0xFF131210));
+      expect(iron.background, AppColors.session.background);
+      expect(
+        iron.accent,
+        AppColors.of(Brightness.dark, AccentScheme.teal).accent,
+      );
+      expect(
+        AppColors.of(Brightness.light, AccentScheme.blue, BackgroundStyle.iron),
+        AppColors.light,
+      );
+      // The app default does not change.
+      expect(BackgroundStyle.fromName(null), BackgroundStyle.slate);
+    });
+
     test('black swaps the dark ground only', () {
       final black = AppColors.of(
         Brightness.dark,

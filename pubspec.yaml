@@ -37,6 +37,9 @@ dependencies:
   flutter_local_notifications: ^18.0.0
   timezone: ^0.9.4
 
+  # Keeps the screen on during a session (lib/services/screen_wake_lock.dart)
+  wakelock_plus: ^1.7.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -66,3 +69,8 @@ flutter:
           weight: 700
         - asset: assets/fonts/Inter-ExtraBold.ttf
           weight: 800
+    # Session numerals (SIL OFL, assets/fonts/BarlowCondensed-OFL.txt).
+    - family: BarlowCondensed
+      fonts:
+        - asset: assets/fonts/BarlowCondensed-Bold.ttf
+          weight: 700
