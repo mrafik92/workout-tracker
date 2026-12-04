@@ -232,25 +232,19 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
   }
 
   /// The sets that carry the gold PR badge: per exercise, the first set at
-  /// that exercise's all-time top weight. This is the same rule the
-  /// session's PR count uses (one PR per exercise whose top weight was hit
-  /// in this session), so the badges add up to the PRs stat.
+  /// that exercise's all-time top weight ([SetsDao.watchTopWeightByExercise],
+  /// archived exercises included). The session's PR count in
+  /// [SetsDao.getAllSessionStats] uses the same rule, so the badges add up
+  /// to the PRs stat.
   Set<int> _prSetIds(List<WorkoutSet> sets) {
-    final records = ref.watch(personalRecordsProvider).asData?.value;
-    if (records == null) return const {};
-    final topKg = {
-      for (final r in records)
-        if (r.maxWeightKg > 0) r.exerciseId: r.maxWeightKg,
-    };
+    final topKg = ref.watch(topWeightByExerciseProvider).asData?.value;
+    if (topKg == null) return const {};
     final ids = <int>{};
     final marked = <int>{};
     for (final s in sets) {
-      final top = topKg[s.exerciseId];
-      if (top == null || s.weightKg <= 0 || marked.contains(s.exerciseId)) {
-        continue;
-      }
-      if (_exerciseMap[s.exerciseId]?.isTimedMode ?? false) continue;
-      if (sameRecordWeight(s.weightKg, top)) {
+      if (s.weightKg <= 0 || marked.contains(s.exerciseId)) continue;
+      // Exact: the top weight is one of the stored weights.
+      if (s.weightKg == topKg[s.exerciseId]) {
         ids.add(s.id);
         marked.add(s.exerciseId);
       }

@@ -235,6 +235,11 @@ class _ExerciseLibraryScreenState extends ConsumerState<ExerciseLibraryScreen> {
                             : 'Edit muscles',
                         icon: Icons.tune_rounded,
                         onPressed: () async {
+                          // Unfocus the Name field itself, not the sheet's
+                          // scope: the scope remembers its focused child and
+                          // hands focus (and the keyboard) back to it when
+                          // the picker pops (#23).
+                          FocusManager.instance.primaryFocus?.unfocus();
                           final result = await showMuscleAssignmentSheet(
                             ctx,
                             initial: assignments,

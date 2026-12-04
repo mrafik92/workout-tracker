@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -7,6 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workout_tracker/database/app_database.dart';
 import 'package:workout_tracker/providers/database_provider.dart';
+import 'package:workout_tracker/providers/home_providers.dart';
+import 'package:workout_tracker/screens/weight/weight_goal_setup_screen.dart';
 import 'package:workout_tracker/screens/weight/weight_hub_screen.dart';
 import 'package:workout_tracker/screens/weight/widgets/weight_hub_cards.dart';
 import 'package:workout_tracker/screens/weight/widgets/weight_wheel.dart';
@@ -314,6 +318,100 @@ void main() {
       // The plan restarts today.
       final start = profile.planStartDate!;
       expect(DateTime.now().difference(start).inMinutes, lessThan(5));
+      await unmount(tester);
+    });
+
+    testWidgets('waits for the latest weigh-in before filling the form', (
+      tester,
+    ) async {
+      // Regression (#18): the form read the latest weigh-in once, before it
+      // had loaded, and fell back to the plan's start weight (70 kg).
+      await seedPlan();
+      final latest = StreamController<BodyweightEntry?>();
+      addTearDown(latest.close);
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.75;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            latestBodyweightProvider.overrideWith((ref) => latest.stream),
+          ],
+          child: MaterialApp(
+            theme: AppThemeData.dark(),
+            home: const WeightGoalSetupScreen(),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Save goal'), findsNothing);
+
+      latest.add(entry(1, daysAgo(0), 68.4));
+      await tester.pumpAndSettle();
+      expect(find.text('68.4 kg'), findsOneWidget);
+      expect(find.text('70.0 kg'), findsNothing);
+      await unmount(tester);
+    });
+
+    testWidgets('a goal saved without age and height asks for them', (
+      tester,
+    ) async {
+      // Regression (#19): the goal was saved but never shown, because the
+      // plan needs age and height, and nothing said so.
+      await db.userProfileDao.upsertProfile(
+        UserProfilesCompanion(
+          name: const Value(''),
+          gender: const Value('male'),
+          weightKg: const Value(70),
+          targetWeightKg: const Value(66),
+          fitnessGoal: const Value('lose'),
+          activityLevel: const Value('moderate'),
+          planStartDate: Value(daysAgo(3)),
+          planStartWeightKg: const Value(70),
+          planTargetDate: Value(daysAgo(3).add(const Duration(days: 84))),
+          weighInIntervalDays: const Value(14),
+          weighInRemindersEnabled: const Value(false),
+        ),
+      );
+
+      await pump(tester, const WeightHubScreen());
+      expect(find.text('Finish your weight goal'), findsOneWidget);
+      await tester.tap(find.widgetWithText(PrimaryButton, 'Add details'));
+      await tester.pumpAndSettle();
+
+      // Setup keeps the saved goal and asks for the missing details.
+      expect(find.text('About you'), findsOneWidget);
+      expect(find.text('66.0 kg'), findsOneWidget);
+      expect(find.text('Every 2 weeks'), findsOneWidget);
+      PrimaryButton save() =>
+          tester.widget(find.widgetWithText(PrimaryButton, 'Save goal'));
+      expect(save().onPressed, isNull);
+
+      for (final label in ['Age', 'Height']) {
+        await tester.tap(
+          find.descendant(
+            of: find.widgetWithText(LabeledField, label),
+            matching: find.byType(ValueField),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(PrimaryButton, 'Done'));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('25 yrs'), findsOneWidget);
+      expect(find.text('170 cm'), findsOneWidget);
+      expect(save().onPressed, isNotNull);
+
+      await tester.tap(find.widgetWithText(PrimaryButton, 'Save goal'));
+      await tester.pumpAndSettle();
+      final profile = await db.userProfileDao.getProfile();
+      expect(profile!.age, 25);
+      expect(profile.heightCm, 170);
+      expect(profile.weighInIntervalDays, 14);
+      expect(find.text('Finish your weight goal'), findsNothing);
+      expect(find.text('Log weight'), findsOneWidget);
       await unmount(tester);
     });
 

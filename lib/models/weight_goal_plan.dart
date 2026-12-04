@@ -60,6 +60,16 @@ class WeightGoalPlan {
 
   /// Derives a plan from the user's profile row. Returns null when no
   /// active plan exists (setup was never completed / plan fields are null).
+  /// True when a goal was saved but the profile lacks the age or height
+  /// that [fromProfile] needs, so the goal cannot be shown yet (#19).
+  static bool isMissingAboutYou(UserProfile? profile) =>
+      profile != null &&
+      profile.planStartDate != null &&
+      profile.planStartWeightKg != null &&
+      profile.planTargetDate != null &&
+      profile.targetWeightKg != null &&
+      (profile.age == null || profile.heightCm == null);
+
   static WeightGoalPlan? fromProfile(UserProfile? profile) {
     if (profile == null ||
         profile.planStartDate == null ||

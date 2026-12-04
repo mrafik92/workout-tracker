@@ -171,19 +171,28 @@ class WeightGoalCalculations {
 
   /// null = safe, 'warn' = aggressive, 'danger' = not recommended.
   /// [rateKgPerWeek] is a positive magnitude.
+  /// Two weekly rates closer than this are the same pace. Stored rates are
+  /// derived from dates and weights, so the recommended 0.5 kg can come back
+  /// as 0.5004; the pace options and the warnings both use this tolerance so
+  /// that a rate never matches "Recommended" and draws a warning (#20).
+  static const double paceToleranceKgPerWeek = 0.01;
+
+  /// Whether [rateKgPerWeek] is the same pace as [optionKgPerWeek].
+  static bool isSamePace(double rateKgPerWeek, double optionKgPerWeek) =>
+      (rateKgPerWeek - optionKgPerWeek).abs() < paceToleranceKgPerWeek;
+
+  /// null = safe, 'warn' = aggressive, 'danger' = not recommended. A rate
+  /// within [paceToleranceKgPerWeek] of a threshold counts as that threshold.
   static String? paceWarningFor(String goalDirection, double rateKgPerWeek) {
-    switch (goalDirection) {
-      case 'lose':
-        if (rateKgPerWeek >= 1.0) return 'danger';
-        if (rateKgPerWeek > 0.5) return 'warn';
-        return null;
-      case 'build':
-        if (rateKgPerWeek >= 0.75) return 'danger';
-        if (rateKgPerWeek > 0.25) return 'warn';
-        return null;
-      default:
-        return null;
-    }
+    final (warnAbove, dangerFrom) = switch (goalDirection) {
+      'lose' => (0.5, 1.0),
+      'build' => (0.25, 0.75),
+      _ => (null, null),
+    };
+    if (warnAbove == null || dangerFrom == null) return null;
+    if (rateKgPerWeek > dangerFrom - paceToleranceKgPerWeek) return 'danger';
+    if (rateKgPerWeek >= warnAbove + paceToleranceKgPerWeek) return 'warn';
+    return null;
   }
 
   // ── Tolerance band (FR-018) ──────────────────────────────────────────────

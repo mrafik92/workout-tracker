@@ -14,6 +14,7 @@ import 'package:workout_tracker/models/wod_item.dart';
 import 'package:workout_tracker/providers/database_provider.dart';
 import 'package:workout_tracker/screens/log/active_session_screen.dart';
 import 'package:workout_tracker/screens/log/widgets/history_chip_row.dart';
+import 'package:workout_tracker/screens/log/widgets/resume_prompt_overlay.dart';
 import 'package:workout_tracker/screens/log/widgets/check_circle_button.dart';
 import 'package:workout_tracker/screens/log/widgets/circuit_card.dart';
 import 'package:workout_tracker/screens/log/widgets/set_row.dart';
@@ -66,6 +67,40 @@ void main() {
       expect(find.text('Finish with unfinished work?'), findsNothing);
       await _finishOverlay(tester);
       expect(await _sessionCount(harness.db), 1);
+    },
+  );
+
+  testWidgets(
+    'Finish does nothing while the resume prompt is up',
+    (tester) async {
+      // Regression (#24): the header's Finish stayed active behind the
+      // resume / restart / discard prompt.
+      final harness = await _pumpActiveSession(
+        tester,
+        autoResume: false,
+        configure: (builder) async {
+          final squat = await builder.addStandalone('Back Squat', sets: 2);
+          return _SavedProgress.completeStandalone(
+            wodId: builder.wodId,
+            exerciseIds: [squat.exercise.id],
+            loggedSetsByExercise: {
+              squat.exercise.id: [
+                _setJson(weight: 100, reps: 5),
+                _setJson(weight: 102.5, reps: 5),
+              ],
+            },
+            currentSetIdx: 2,
+          );
+        },
+      );
+
+      expect(find.byType(ResumePromptOverlay), findsOneWidget);
+      final finish = find.widgetWithText(TextAction, 'Finish');
+      expect(tester.widget<TextAction>(finish).onPressed, isNull);
+      await tester.tap(finish, warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(find.text('Review & finish'), findsNothing);
+      expect(await _sessionCount(harness.db), 0);
     },
   );
 
@@ -979,6 +1014,7 @@ void main() {
 Future<_Harness> _pumpActiveSession(
   WidgetTester tester, {
   required Future<_SavedProgress> Function(_WorkoutBuilder builder) configure,
+  bool autoResume = true,
 }) async {
   await tester.binding.setSurfaceSize(const Size(1200, 1600));
   final db = AppDatabase.forTesting(NativeDatabase.memory());
@@ -994,7 +1030,10 @@ Future<_Harness> _pumpActiveSession(
       overrides: [databaseProvider.overrideWithValue(db)],
       child: MaterialApp(
         theme: ThemeData.dark(useMaterial3: true),
-        home: ActiveSessionScreen(result: builder.result(), autoResume: true),
+        home: ActiveSessionScreen(
+          result: builder.result(),
+          autoResume: autoResume,
+        ),
       ),
     ),
   );
