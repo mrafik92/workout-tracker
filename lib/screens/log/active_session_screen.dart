@@ -37,6 +37,7 @@ import 'widgets/numeric_keypad.dart';
 import 'widgets/rest_view.dart';
 import 'widgets/rir_row.dart';
 import 'widgets/session_top_bar.dart';
+import 'widgets/set_up_view.dart';
 import 'widgets/resume_prompt_overlay.dart';
 import 'widgets/countdown_overlay.dart';
 
@@ -113,13 +114,27 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   Timer? _doneGuardTimer;
   static const Duration _doneGuardTime = Duration(milliseconds: 400);
 
-  // ── Rest timer ─────────────────────────────────────────────────────────────────
-  Timer? _restTimer;
-  int _restSecondsLeft = 90;
-  int _restTotalSeconds = 90;
-  DateTime? _restEndsAt;
+  // ── Stage timer (Rest and Set up) ──────────────────────────────────────────────
+  /// Ticks the countdown of the Rest or Set up stage, whichever is up.
+  Timer? _stageTimer;
+  int _stageSecondsLeft = 90;
+  int _stageTotalSeconds = 90;
+  DateTime? _stageEndsAt;
 
   bool get _resting => _s.stage == SessionStage.rest;
+  bool get _settingUp => _s.stage == SessionStage.setUp;
+
+  /// The Set up that follows the current rest (spec §3: set-up time is
+  /// added to the rest), in seconds; 0 when the rest leads back to Lift.
+  int _setupAfterRest = 0;
+
+  /// True while a Set up that directly follows a logged set is up: only
+  /// then does it ask for that set's RIR (spec §5 "RIR").
+  bool _setUpFollowsSet = false;
+
+  /// The newest note of the exercise being set up, by exercise id; loaded
+  /// when Set up starts.
+  ({int exerciseId, String? note})? _setUpNote;
 
   // ── Exercise timer ─────────────────────────────────────────────────────────────
   Timer? _exerciseTicker;
@@ -157,7 +172,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_wakeLock.disable());
-    _restTimer?.cancel();
+    _stageTimer?.cancel();
     _exerciseTicker?.cancel();
     _countdownTimer?.cancel();
     _doneGuardTimer?.cancel();
@@ -176,16 +191,23 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     }
     if (state != AppLifecycleState.resumed) return;
     unawaited(_wakeLock.enable());
-    if (_resting && _restEndsAt != null) {
-      final remaining = _restEndsAt!.difference(DateTime.now()).inSeconds;
+    if ((_resting || _settingUp) && _stageEndsAt != null) {
+      final endedAt = _stageEndsAt!;
+      final remaining = endedAt.difference(DateTime.now()).inSeconds;
       if (remaining <= 0) {
-        _restTimer?.cancel();
-        _restEndsAt = null;
-        NotificationService.cancelRestTimerAlert();
-        _sound.playBeep();
-        _enterStageAfterRest();
+        _stageTimer?.cancel();
+        _stageEndsAt = null;
+        if (_resting) {
+          NotificationService.cancelRestTimerAlert();
+          _sound.playBeep();
+          // The set-up ran on from the rest's end while the app was away.
+          _enterStageAfterRest(restEndedAt: endedAt);
+        } else {
+          _sound.playGoSound();
+          _enterLift(afterSetUp: true);
+        }
       } else {
-        setState(() => _restSecondsLeft = remaining);
+        setState(() => _stageSecondsLeft = remaining);
         _drainLevel(remaining);
       }
     }
@@ -430,7 +452,8 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   }
 
   /// Logs the set at the cursor and moves the loop on (session spec §3):
-  /// Rest when the outcome has one, otherwise straight back to Lift. A new
+  /// Rest when the outcome has one, Set up when the next set is a different
+  /// exercise and there is no rest, otherwise straight back to Lift. A new
   /// best turns the rest's flood to `best` and plays the chime; nothing is
   /// shown on top and nothing waits for a tap.
   void _onDoneSet() {
@@ -448,9 +471,9 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
 
     late final DoneSetOutcome outcome;
     setState(() {
-      // S10 passes the workout's set-up time here.
       outcome = _s.advanceAfterDoneSet(
         defaultRestSeconds: widget.result.wodTemplate.restSeconds,
+        setupSeconds: widget.result.wodTemplate.setupSeconds,
       );
       _resetTimedSet();
       _lastLogged = _LoggedSet(
@@ -464,12 +487,15 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     });
     if (best != null) unawaited(_sound.playMilestoneChime());
 
+    _setupAfterRest = outcome.setupSeconds;
     switch (outcome.nextStage) {
       case SessionStage.rest:
         _startRest(outcome.restStageSeconds);
-      // Set up (S10) and Finish (S11) are not built yet: both go to Lift,
-      // which shows the save action once every set is logged.
       case SessionStage.setUp:
+        _setupAfterRest = 0;
+        _startSetUp(outcome.setupSeconds, followsSet: true);
+      // Finish (S11) is not built yet: it goes to Lift, which shows the
+      // save action once every set is logged.
       case SessionStage.finish:
       case SessionStage.lift:
       case SessionStage.hold:
@@ -506,32 +532,139 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   // ── Stages ────────────────────────────────────────────────────────────────────
 
   /// Back to Lift for the set at the cursor. In a circuit, a timed station
-  /// starts itself after the 3-2-1 countdown (the autopilot).
-  void _enterLift() {
-    _restTimer?.cancel();
-    _restEndsAt = null;
+  /// starts itself: at once after a Set up ([afterSetUp], whose last ticks
+  /// and go sound are the count-in), otherwise after the 3-2-1 countdown
+  /// (the autopilot).
+  void _enterLift({bool afterSetUp = false}) {
+    _stageTimer?.cancel();
+    _stageEndsAt = null;
+    _setupAfterRest = 0;
+    _setUpFollowsSet = false;
     _level.stop();
     _level.value = 0;
     setState(() => _s.enterStage(SessionStage.lift));
     unawaited(_saveProgress());
     _updateNotification();
+    if (afterSetUp &&
+        _s.isCircuit &&
+        !_s.allExercisesDone &&
+        _s.currentEntry.exercise.isTimedMode) {
+      _startExerciseTimer();
+      return;
+    }
     Future.delayed(const Duration(milliseconds: 200), () {
       if (mounted) _maybeAutoStartCountdown();
     });
   }
 
-  /// Where the loop goes when a rest ends. S10 adds Set up here.
-  void _enterStageAfterRest() => _enterLift();
+  /// Where the loop goes when a rest ends: Set up when one follows the rest
+  /// (counted from [restEndedAt], default now, so a set-up that ran out
+  /// while the app was away goes straight on to Lift), otherwise Lift.
+  void _enterStageAfterRest({DateTime? restEndedAt}) {
+    final setup = _setupAfterRest;
+    _setupAfterRest = 0;
+    if (setup <= 0) {
+      _enterLift();
+      return;
+    }
+    final endsAt = (restEndedAt ?? DateTime.now()).add(Duration(seconds: setup));
+    final left = (endsAt.difference(DateTime.now()).inMilliseconds / 1000).ceil();
+    if (left <= 0) {
+      _enterLift(afterSetUp: true);
+      return;
+    }
+    _startSetUp(left, total: setup);
+  }
+
+  // ── Set up ────────────────────────────────────────────────────────────────────
+
+  /// Starts the Set up stage for the set at the cursor: [seconds] to go,
+  /// out of [total] (default [seconds]). The white level drains like a
+  /// rest's; at zero the go sound plays and Lift follows (spec §3, §5).
+  void _startSetUp(int seconds, {int? total, bool followsSet = false}) {
+    _stageTimer?.cancel();
+    final endsAt = DateTime.now().add(Duration(seconds: seconds));
+    _stageEndsAt = endsAt;
+    setState(() {
+      _stageTotalSeconds = max(total ?? seconds, seconds);
+      _stageSecondsLeft = seconds;
+      _setUpFollowsSet = followsSet;
+      _s.enterStage(SessionStage.setUp, endsAtMs: endsAt.millisecondsSinceEpoch);
+    });
+    _drainLevel(seconds);
+    unawaited(_saveProgress());
+    _updateNotification();
+    final next = _s.upcomingSet;
+    if (next != null) unawaited(_loadSetUpNote(next.exerciseId));
+    _startStageTicker();
+  }
+
+  /// "I'm ready": ends the set-up now. Ignored for a moment after Done, so
+  /// the second tap of a double tap does not skip the set-up it opened.
+  void _endSetUp() {
+    if (!_settingUp || _doneGuard) return;
+    _stageTimer?.cancel();
+    _enterLift(afterSetUp: true);
+  }
+
+  void _onSetUpComplete() {
+    _stageTimer?.cancel();
+    _stageEndsAt = null;
+    _sound.playGoSound();
+    _enterLift(afterSetUp: true);
+  }
+
+  /// Loads the newest note of [exerciseId] for the Set up view.
+  Future<void> _loadSetUpNote(int exerciseId) async {
+    final notes =
+        await ref.read(databaseProvider).exerciseNotesDao.getNotesForExercise(exerciseId);
+    if (!mounted) return;
+    final text = notes.isEmpty ? null : notes.first.note.trim();
+    setState(() => _setUpNote = (
+          exerciseId: exerciseId,
+          note: text == null || text.isEmpty ? null : text,
+        ));
+  }
+
+  /// The set-up that follows a rest resumed after an app kill, where the
+  /// outcome of the set before it is gone: the rule of
+  /// [ActiveSessionController.advanceAfterDoneSet] read back from the
+  /// cursor. A rest that ends at the start of a new item leads into the
+  /// workout's set-up time, unless the item before it ended on the same
+  /// exercise; a rest inside an item (between sets or rounds) has none.
+  int _setupAfterResumedRest() {
+    final next = _s.upcomingSet;
+    if (next == null) return 0;
+    final itemIdx = next.itemIdx;
+    final atItemStart = switch (_s.items[itemIdx].wodItem) {
+      StandaloneWodExercise(:final entry) => next.setIdx ==
+          _s.nextNonSkippedSet(itemIdx, 0, entry.templateExercise.targetSets),
+      WodCircuit() => next.setIdx == 0 && next.circuitExerciseIdx == 0,
+    };
+    if (!atItemStart) return 0;
+    var prev = itemIdx - 1;
+    while (prev >= 0 && _s.items[prev].skipped) {
+      prev--;
+    }
+    if (prev < 0) return 0;
+    final prevExerciseId = switch (_s.items[prev].wodItem) {
+      StandaloneWodExercise(:final entry) => entry.templateExercise.exerciseId,
+      WodCircuit(:final exercises) => exercises.last.templateExercise.exerciseId,
+    };
+    if (prevExerciseId == next.exerciseId) return 0;
+    final setup = widget.result.wodTemplate.setupSeconds;
+    return setup > 0 ? setup : 0;
+  }
 
   // ── Rest timer ────────────────────────────────────────────────────────────────
 
   void _startRest(int seconds) {
-    _restTimer?.cancel();
+    _stageTimer?.cancel();
     final endsAt = DateTime.now().add(Duration(seconds: seconds));
-    _restEndsAt = endsAt;
+    _stageEndsAt = endsAt;
     setState(() {
-      _restTotalSeconds = seconds;
-      _restSecondsLeft = seconds;
+      _stageTotalSeconds = seconds;
+      _stageSecondsLeft = seconds;
       _s.enterStage(SessionStage.rest, endsAtMs: endsAt.millisecondsSinceEpoch);
     });
     _drainLevel(seconds);
@@ -542,19 +675,30 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       title: 'Rest complete!',
       body: _getCurrentRestLabel(),
     );
-    // Counted by ticks so the countdown and the level move together; the
-    // end time is re-read when the app comes back to the foreground.
-    _restTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+    _startStageTicker();
+  }
+
+  /// Ticks the Rest or Set up countdown once a second, with the last-ten
+  /// ticks, and ends the stage at zero. Counted by ticks so the countdown
+  /// and the level move together; the end time is re-read when the app
+  /// comes back to the foreground.
+  void _startStageTicker() {
+    _stageTimer?.cancel();
+    _stageTimer = Timer.periodic(const Duration(seconds: 1), (t) {
       if (!mounted) { t.cancel(); return; }
-      final left = _restSecondsLeft - 1;
+      final left = _stageSecondsLeft - 1;
       if (left <= 0) {
         t.cancel();
-        setState(() => _restSecondsLeft = 0);
-        _onRestComplete();
+        setState(() => _stageSecondsLeft = 0);
+        if (_settingUp) {
+          _onSetUpComplete();
+        } else {
+          _onRestComplete();
+        }
         return;
       }
       if (left <= 10) _sound.playTick();
-      setState(() => _restSecondsLeft = left);
+      setState(() => _stageSecondsLeft = left);
     });
   }
 
@@ -562,34 +706,41 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   /// [seconds].
   void _drainLevel(int seconds) {
     _level.stop();
-    if (_restTotalSeconds <= 0 || seconds <= 0) {
+    if (_stageTotalSeconds <= 0 || seconds <= 0) {
       _level.value = 0;
       return;
     }
-    _level.value = (seconds / _restTotalSeconds).clamp(0.0, 1.0);
+    _level.value = (seconds / _stageTotalSeconds).clamp(0.0, 1.0);
     _level.animateTo(0,
         duration: Duration(seconds: seconds), curve: Curves.linear);
   }
 
-  /// −15 / +15 on the rest. The total grows when the rest outgrows it, so
-  /// the level never overfills.
+  /// −15 / +15 on the rest or the set-up. The total grows when the stage
+  /// outgrows it, so the level never overfills. Down to zero ends the stage.
   void _adjustRest(int delta) {
-    if (!_resting) return;
-    final left = (_restSecondsLeft + delta).clamp(0, 3600);
+    if (!_resting && !_settingUp) return;
+    final stage = _s.stage;
+    final left = (_stageSecondsLeft + delta).clamp(0, 3600);
     if (left <= 0) {
-      _skipRest();
+      if (stage == SessionStage.setUp) {
+        _stageTimer?.cancel();
+        _enterLift(afterSetUp: true);
+      } else {
+        _skipRest();
+      }
       return;
     }
     final endsAt = DateTime.now().add(Duration(seconds: left));
-    _restEndsAt = endsAt;
+    _stageEndsAt = endsAt;
     setState(() {
-      _restSecondsLeft = left;
-      if (left > _restTotalSeconds) _restTotalSeconds = left;
-      _s.enterStage(SessionStage.rest, endsAtMs: endsAt.millisecondsSinceEpoch);
+      _stageSecondsLeft = left;
+      if (left > _stageTotalSeconds) _stageTotalSeconds = left;
+      _s.enterStage(stage, endsAtMs: endsAt.millisecondsSinceEpoch);
     });
     _drainLevel(left);
     unawaited(_saveProgress());
     _updateNotification();
+    if (stage != SessionStage.rest) return;
     NotificationService.scheduleRestTimerAlert(
       endsAt: endsAt,
       title: 'Rest complete!',
@@ -598,7 +749,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   }
 
   void _skipRest() {
-    _restTimer?.cancel();
+    _stageTimer?.cancel();
     NotificationService.cancelRestTimerAlert();
     _enterStageAfterRest();
   }
@@ -665,8 +816,8 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   // ── Audio ─────────────────────────────────────────────────────────────────────
 
   void _onRestComplete() {
-    _restTimer?.cancel();
-    _restEndsAt = null;
+    _stageTimer?.cancel();
+    _stageEndsAt = null;
     _sound.playBeep();
     NotificationService.showRestCompleteAlert(
       title: 'Rest complete!',
@@ -723,7 +874,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     } else if (_resting) {
       title = 'Rest';
       body = _getCurrentRestLabel();
-      chronoMs = _restEndsAt?.millisecondsSinceEpoch;
+      chronoMs = _stageEndsAt?.millisecondsSinceEpoch;
       countDown = true;
     } else if (_timedRunning) {
       title = current.exercise.name;
@@ -770,16 +921,24 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     _restoreStage();
   }
 
-  /// Picks the stage back up after a resume: a rest whose timer is still
-  /// running continues for the time left; anything else is Lift (the
-  /// controller's resume rule). Set up resumes as Lift until S10 adds it.
+  /// Picks the stage back up after a resume: a rest or set-up whose timer
+  /// is still running continues for the time left (a rest still leads into
+  /// the set-up it was followed by); anything else is Lift (the
+  /// controller's resume rule).
   void _restoreStage() {
     final endsAt = _s.stageEndsAtMs;
-    if (_s.stage == SessionStage.rest && endsAt != null) {
+    final stage = _s.stage;
+    if ((stage == SessionStage.rest || stage == SessionStage.setUp) &&
+        endsAt != null) {
       final left =
           ((endsAt - DateTime.now().millisecondsSinceEpoch) / 1000).ceil();
       if (left > 0) {
-        _startRest(left);
+        if (stage == SessionStage.rest) {
+          _startRest(left);
+          _setupAfterRest = _setupAfterResumedRest();
+        } else {
+          _startSetUp(left);
+        }
         return;
       }
     }
@@ -980,7 +1139,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       return;
     }
 
-    _restTimer?.cancel();
+    _stageTimer?.cancel();
     _countdownTimer?.cancel();
     _exerciseTicker?.cancel();
     unawaited(NotificationService.cancelRestTimerAlert());
@@ -2080,11 +2239,12 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   static const int _timeStep = 5;
   static const int _minHoldSeconds = 5;
 
-  /// The stage the screen shows. Set up (S10) and Finish (S11) show as Lift
-  /// until they are built.
+  /// The stage the screen shows. Finish (S11) shows as Lift until it is
+  /// built, and so does a Set up with nothing left to set up.
   SessionStage get _shownStage => switch (_s.stage) {
         SessionStage.rest => SessionStage.rest,
         SessionStage.hold => SessionStage.hold,
+        SessionStage.setUp when _s.upcomingSet != null => SessionStage.setUp,
         _ => SessionStage.lift,
       };
 
@@ -2108,6 +2268,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
             SessionStage.rest =>
               (_lastLogged?.isNewBest ?? false) ? floods.best : floods.rest,
             SessionStage.hold => floods.hold,
+            SessionStage.setUp => floods.setUp,
             _ => null,
           };
 
@@ -2159,6 +2320,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       view = switch (stage) {
         SessionStage.rest => margins(_restView(context)),
         SessionStage.hold => _holdView(),
+        SessionStage.setUp => _setUpView(),
         _ => _s.allExercisesDone
             ? margins(_AllLoggedView(
                 setsLogged: _s.completionSummary().setsLogged,
@@ -2548,6 +2710,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
         next.entry.templateExercise.id == logged.slotId;
     final nextUnit = next?.circuitExerciseIdx != null ? 'round' : 'set';
     final newExercise = next != null && !sameSlot;
+    final setUp = _setupAfterRest;
 
     return RestView(
       logged: loggedLine,
@@ -2557,9 +2720,9 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
           ? null
           : () => unawaited(_editLoggedSet(context, logged.entry, logged.setIdx,
               unitLabel: logged.isCircuit ? 'Round' : 'Set')),
-      countdown: fmtSec(_restSecondsLeft),
-      countdownSemantics: '${_spokenDuration(_restSecondsLeft)} of rest left',
-      total: 'of ${fmtSec(_restTotalSeconds)}',
+      countdown: fmtSec(_stageSecondsLeft),
+      countdownSemantics: '${_spokenDuration(_stageSecondsLeft)} of rest left',
+      total: 'of ${fmtSec(_stageTotalSeconds)}',
       rir: _rirRowFor(logged),
       nextLabel: next == null
           ? 'Next'
@@ -2575,9 +2738,63 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
           : null,
       nextHistory: newExercise ? _historyLine(next.entry, next.setIdx) : null,
       nextAdvice: newExercise ? suggestionText(next.entry.suggestion) : null,
+      setUpHint: setUp > 0 ? '${fmtSec(setUp)} to set up after this rest' : null,
       onAdjust: _adjustRest,
-      primaryLabel: next == null ? 'Start now' : 'Start $nextUnit ${next.setNumber}',
+      primaryLabel: setUp > 0
+          ? 'Skip to set-up'
+          : next == null
+              ? 'Start now'
+              : 'Start $nextUnit ${next.setNumber}',
       onPrimary: _skipRest,
+    );
+  }
+
+  // ── Set up ────────────────────────────────────────────────────────────────────
+
+  /// "3 sets · 8–12 reps · target RIR 2"; in a circuit, the round instead
+  /// of the set count.
+  static String _planLine(UpcomingSet next) {
+    final te = next.entry.templateExercise;
+    final timed = next.entry.exercise.isTimedMode;
+    final count = next.circuitExerciseIdx != null
+        ? 'Round ${next.setNumber} of ${next.totalSets}'
+        : '${next.totalSets} ${next.totalSets == 1 ? 'set' : 'sets'}';
+    final lo = te.repRangeMin;
+    final hi = te.repRangeMax;
+    final String? range;
+    if (timed) {
+      range = lo <= 0 ? null : (hi > lo ? '${fmtSec(lo)}–${fmtSec(hi)}' : fmtSec(lo));
+    } else {
+      range = lo <= 0 && hi <= 0
+          ? null
+          : hi > lo ? '$lo–$hi reps' : '${max(lo, hi)} reps';
+    }
+    final rir = te.targetRir;
+    return [
+      count,
+      ?range,
+      if (rir != null && !timed) 'target RIR ${fmtRir(rir)}',
+    ].join(' · ');
+  }
+
+  Widget _setUpView() {
+    final next = _s.upcomingSet!;
+    final values = next.values;
+    final unit = next.circuitExerciseIdx != null ? 'round' : 'set';
+    final timed = next.entry.exercise.isTimedMode;
+    final note = _setUpNote;
+    return SetUpView(
+      name: next.entry.exercise.name,
+      plan: _planLine(next),
+      countdown: fmtSec(_stageSecondsLeft),
+      countdownSemantics:
+          '${_spokenDuration(_stageSecondsLeft)} of set-up time left',
+      load: values == null ? '' : _fmtValues(next.entry.exercise.mode, values),
+      loadLabel: '${timed ? 'Hold' : 'Load'} for $unit ${next.setNumber}',
+      note: note != null && note.exerciseId == next.exerciseId ? note.note : null,
+      rirRow: _setUpFollowsSet ? _rirRowFor(_lastLogged) : null,
+      onAdjust: _adjustRest,
+      onReady: _endSetUp,
     );
   }
 
