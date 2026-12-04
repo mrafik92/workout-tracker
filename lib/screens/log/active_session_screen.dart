@@ -1053,10 +1053,16 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     );
   }
 
+  /// Finish waits while the session is loading or saving, and while the
+  /// resume prompt or the circuit countdown covers the list: the user has
+  /// not chosen what to do with saved progress yet (#24).
+  bool get _canFinish =>
+      !_saving && !_loading && !_showResumePrompt && !_countingDown;
+
   /// Entry point for the deliberate finish path (FR-002). Opens the review
   /// summary; only completes after an explicit confirmation (FR-003/FR-013).
   Future<void> _reviewAndFinish() async {
-    if (_saving || _loading || _sessionItems.isEmpty) return;
+    if (!_canFinish || _sessionItems.isEmpty) return;
     final summary = _computeCompletionSummary();
     final wantsFinish = await _showReviewSheet(summary);
     if (wantsFinish != true || !mounted) return;
@@ -2447,7 +2453,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
                 : TextAction(
                     label: 'Finish',
                     large: true,
-                    onPressed: _loading ? null : _reviewAndFinish,
+                    onPressed: _canFinish ? _reviewAndFinish : null,
                   ),
           ),
           // Workout progress (exercises done / total).
@@ -2490,7 +2496,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
                             padding: const EdgeInsets.only(top: AppSpace.md),
                             child: PrimaryButton(
                               label: 'Finish workout',
-                              onPressed: _saving ? null : _reviewAndFinish,
+                              onPressed: _canFinish ? _reviewAndFinish : null,
                             ),
                           ),
                     itemCount: _sessionItems.length,
