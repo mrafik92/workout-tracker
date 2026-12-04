@@ -9,7 +9,9 @@ class WorkoutProgress {
   ///
   /// - 1: [sets] keyed by exercise id.
   /// - 2: [sets] keyed by the slot's template-exercise id (#41), so the same
-  ///   exercise twice in one workout keeps separate sets.
+  ///   exercise twice in one workout keeps separate sets. The optional
+  ///   [stage] / [stageEndsAtMs] fields came later without a bump: readers
+  ///   that don't know them ignore them, and their absence means Lift.
   static const int currentVersion = 2;
 
   /// The format version this blob was decoded from.
@@ -28,6 +30,15 @@ class WorkoutProgress {
   /// When the progress was saved, in ms since epoch (local clock).
   final int? savedAtMs;
 
+  /// The session-loop stage that was showing (`SessionStage.name`, e.g.
+  /// `rest` or `setUp`), and when its timer ends in ms since epoch. Both are
+  /// optional: blobs written before the loop have neither, and a stage
+  /// without a timer is saved without an end. On resume a stage that is
+  /// missing, has no end, or has already ended means Lift (see
+  /// `ActiveSessionController.resumeStage`).
+  final String? stage;
+  final int? stageEndsAtMs;
+
   const WorkoutProgress({
     this.version = currentVersion,
     required this.itemIdx,
@@ -36,6 +47,8 @@ class WorkoutProgress {
     required this.sets,
     required this.items,
     this.savedAtMs,
+    this.stage,
+    this.stageEndsAtMs,
   });
 
   Map<String, dynamic> toJson() => {
@@ -49,6 +62,8 @@ class WorkoutProgress {
         },
         'items': [for (final i in items) i.toJson()],
         if (savedAtMs != null) 'savedAt': savedAtMs,
+        if (stage != null) 'stage': stage,
+        if (stageEndsAtMs != null) 'stageEndsAt': stageEndsAtMs,
       };
 
   /// Decodes [json]. Throws [FormatException] when it isn't a progress blob.
@@ -73,6 +88,8 @@ class WorkoutProgress {
             SavedItem.fromJson(i as Map<String, dynamic>),
         ],
         savedAtMs: (json['savedAt'] as num?)?.toInt(),
+        stage: json['stage'] as String?,
+        stageEndsAtMs: (json['stageEndsAt'] as num?)?.toInt(),
       );
     } on FormatException {
       rethrow;

@@ -63,3 +63,13 @@ class ExerciseHistory {
 }
 
 enum CardState { active, completed, upcoming }
+
+/// The stage of the session loop (spec 2026-12-04 §3): one set per screen.
+///
+/// - [lift]: the set at the cursor is being performed; Done logs it.
+/// - [rest]: the timed rest after a logged set.
+/// - [setUp]: the timed walk to the next, different exercise (or circuit
+///   station). It follows the rest, or the set directly when there is none.
+/// - [hold]: a timed set is running.
+/// - [finish]: the last set is logged; the summary is shown.
+enum SessionStage { lift, rest, setUp, hold, finish }
