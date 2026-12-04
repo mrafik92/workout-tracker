@@ -10,14 +10,20 @@ import '../../../utils/constants.dart';
 import '../../../utils/exercise_deduplicator.dart';
 import '../../settings/widgets/muscle_assignment_sheet.dart';
 
-import '../../../theme/app_theme.dart';
+import '../../../widgets/ui/ui.dart';
+
 class ExerciseLibrarySheet extends ConsumerStatefulWidget {
   final String title;
   final void Function(Exercise) onSelected;
-  const ExerciseLibrarySheet({super.key, required this.title, required this.onSelected});
+  const ExerciseLibrarySheet({
+    super.key,
+    required this.title,
+    required this.onSelected,
+  });
 
   @override
-  ConsumerState<ExerciseLibrarySheet> createState() => _ExerciseLibrarySheetState();
+  ConsumerState<ExerciseLibrarySheet> createState() =>
+      _ExerciseLibrarySheetState();
 }
 
 class _ExerciseLibrarySheetState extends ConsumerState<ExerciseLibrarySheet> {
@@ -33,8 +39,9 @@ class _ExerciseLibrarySheetState extends ConsumerState<ExerciseLibrarySheet> {
     // sheet is short-lived, so there's no need to keep a live Drift stream
     // subscription open for the athlete's whole exercise-picking flow.
     final dao = ref.read(databaseProvider).exercisesDao;
-    Future.wait([dao.getAllExercises(), dao.getAllMuscleAssignmentMap()])
-        .then((results) {
+    Future.wait([dao.getAllExercises(), dao.getAllMuscleAssignmentMap()]).then((
+      results,
+    ) {
       if (mounted) {
         setState(() {
           _all = results[0] as List<Exercise>;
@@ -65,20 +72,22 @@ class _ExerciseLibrarySheetState extends ConsumerState<ExerciseLibrarySheet> {
         .map((m) => m.muscle)
         .firstOrNull;
     final category =
-        (primary != null ? regionForMuscle(primary) : null) ?? primary ?? 'Other';
+        (primary != null ? regionForMuscle(primary) : null) ??
+        primary ??
+        'Other';
 
     final db = ref.read(databaseProvider);
-    final id = await db.exercisesDao.insertExercise(ExercisesCompanion(
-      name: Value(name),
-      category: Value(category),
-    ));
+    final id = await db.exercisesDao.insertExercise(
+      ExercisesCompanion(name: Value(name), category: Value(category)),
+    );
     if (assignments.isNotEmpty) {
       await db.exercisesDao.setMusclesForExercise(id, assignments);
     }
     ref.invalidate(exercisesProvider);
     ref.invalidate(exerciseMuscleMapProvider);
-    final created = (await db.exercisesDao.getAllExercises())
-        .firstWhere((e) => e.id == id);
+    final created = (await db.exercisesDao.getAllExercises()).firstWhere(
+      (e) => e.id == id,
+    );
     if (mounted) widget.onSelected(created);
   }
 
@@ -92,92 +101,64 @@ class _ExerciseLibrarySheetState extends ConsumerState<ExerciseLibrarySheet> {
   @override
   Widget build(BuildContext context) {
     final filtered = _filtered;
-    final showCreate = _query.isNotEmpty &&
+    final showCreate =
+        _query.isNotEmpty &&
         filtered.every((e) => e.name.toLowerCase() != _query.toLowerCase());
     final muscleMap = _muscleMap;
 
-    return DraggableScrollableSheet(
-      initialChildSize: 0.75, minChildSize: 0.5, maxChildSize: 0.95, expand: false,
-      builder: (ctx, scroll) => Container(
-        decoration: BoxDecoration(
-          color: Theme.of(ctx).colorScheme.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-        ),
-        child: Column(children: [
-          const SizedBox(height: 10),
-          Container(width: 36, height: 3, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2))),
-          const SizedBox(height: 12),
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text(widget.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
-          const SizedBox(height: 12),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: TextField(
-              autofocus: true,
-              decoration: InputDecoration(
-                hintText: 'Search exercises...',
-                prefixIcon: const Icon(Icons.search, size: 18),
-                filled: true,
-                fillColor: Colors.white.withValues(alpha: 0.07),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-                contentPadding: const EdgeInsets.symmetric(vertical: 10),
-              ),
-              onChanged: (v) => setState(() => _query = v),
+    return AppSheet(
+      title: widget.title,
+      scrollableChild: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            autofocus: true,
+            style: context.type.body,
+            decoration: const InputDecoration(
+              hintText: 'Search exercises',
+              prefixIcon: Icon(Icons.search_rounded, size: 20),
             ),
+            onChanged: (v) => setState(() => _query = v),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpace.sm),
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
-                : ListView(controller: scroll, children: [
-                    if (showCreate)
-                      ListTile(
-                        leading: Icon(Icons.add_circle_outline, color: Theme.of(context).colorScheme.primary),
-                        title: Text('Create "$_query"', style: const TextStyle(fontWeight: FontWeight.w700)),
-                        subtitle: const Text('Add to exercise library'),
-                        onTap: () => _createAndSelect(_query),
-                      ),
-                    for (final ex in filtered)
-                      ListTile(
-                        title: Row(
-                          children: [
-                            Flexible(child: Text(ex.name)),
-                            if (_isUnmapped(ex, muscleMap)) ...[
-                              const SizedBox(width: 8),
-                              const _UnmappedPill(),
-                            ],
-                          ],
+                : ListView.builder(
+                    padding: const EdgeInsets.only(bottom: AppSpace.lg),
+                    itemCount: filtered.length + (showCreate ? 1 : 0),
+                    itemBuilder: (context, i) {
+                      if (showCreate && i == 0) {
+                        return ListRow(
+                          icon: Icons.add_rounded,
+                          iconActive: true,
+                          title: 'Create "$_query"',
+                          subtitle: 'Add to exercise library',
+                          chevron: false,
+                          onTap: () => _createAndSelect(_query),
+                        );
+                      }
+                      final ex = filtered[i - (showCreate ? 1 : 0)];
+                      final unmapped = _isUnmapped(ex, muscleMap);
+                      return Semantics(
+                        hint: unmapped
+                            ? 'This exercise will not count toward muscle '
+                                  'volume until assigned.'
+                            : null,
+                        child: ListRow(
+                          title: ex.name,
+                          subtitle: unmapped
+                              ? '${ex.mode.shortLabel} · muscles not set'
+                              : ex.mode.shortLabel,
+                          chevron: false,
+                          onTap: () => widget.onSelected(ex),
                         ),
-                        subtitle: Text(ex.mode.shortLabel, style: const TextStyle(fontSize: 11)),
-                        onTap: () => widget.onSelected(ex),
-                      ),
-                  ]),
+                      );
+                    },
+                  ),
           ),
-        ]),
-      ),
-    );
-  }
-}
-
-class _UnmappedPill extends StatelessWidget {
-  const _UnmappedPill();
-
-  @override
-  Widget build(BuildContext context) {
-    final amber = context.colors.gold;
-    return Semantics(
-      label: 'This exercise will not count toward muscle volume until assigned.',
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        decoration: BoxDecoration(
-          color: amber.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: context.colors.outline(amber.withValues(alpha: 0.3))),
-        ),
-        child: Text(
-          'Unmapped',
-          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: amber),
-        ),
+        ],
       ),
     );
   }

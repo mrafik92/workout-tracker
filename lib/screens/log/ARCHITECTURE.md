@@ -25,13 +25,16 @@ lib/screens/log/
     set_row.dart                 # SetRowItem (per-set row: number, ValueFields, done toggle)
                                   #   + SetRow (editable fields of the current set)
     check_circle_button.dart     # 44 DoneToggle that marks the current set done
-    rpe_sheet.dart               # Optional RPE (rate of perceived exertion) picker sheet
+    rir_sheet.dart               # Optional RIR (reps in reserve) picker sheet (showRirSheet)
+    numeric_keypad.dart          # In-app keypad sheet for weight / reps / duration
+    exercise_notes_sheet.dart    # Saved notes for an exercise
+    exercise_swap_sheet.dart     # Saved variations + "Other exercise…"
     exercise_card.dart           # ExerciseCard — a single standalone exercise
     circuit_card.dart            # CircuitCard + CircuitExerciseSection + RoundRowItem
     config_stepper.dart          # ConfigStepper used when adding an exercise
     exercise_library_sheet.dart  # ExerciseLibrarySheet — searchable exercise picker
     rest_pill.dart               # Rest timer card (RingTimer + Skip) above the list
-    resume_prompt_overlay.dart   # ResumePromptOverlay (+ PromptAction) resume/restart/discard
+    resume_prompt_overlay.dart   # ResumePromptOverlay: resume / restart / discard panel
     countdown_overlay.dart       # CountdownOverlay for circuit autopilot ("3…2…1")
 ```
 
