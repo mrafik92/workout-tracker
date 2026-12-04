@@ -339,6 +339,18 @@ class ExercisesDao extends DatabaseAccessor<AppDatabase>
     return mergedCount;
   }
 
+  /// Whether the global exercise catalog has been seeded into this database
+  /// (any row with a `canonical_key`). Catalog rows are never hard-deleted,
+  /// so false means a fresh or reset database (#46).
+  Future<bool> hasGlobalCatalog() async {
+    final row = await (selectOnly(exercises)
+          ..addColumns([exercises.id])
+          ..where(exercises.canonicalKey.isNotNull())
+          ..limit(1))
+        .getSingleOrNull();
+    return row != null;
+  }
+
   /// Atomically upgrades or initializes the local exercise library to
   /// [kGlobalExerciseCatalog] (v1):
   ///  1. Renames legacy default exercise rows in-place (preserving `id` and

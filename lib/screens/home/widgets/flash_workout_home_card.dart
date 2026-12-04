@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -68,7 +69,7 @@ class _FlashWorkoutRowState extends ConsumerState<FlashWorkoutRow> {
       ).push(glassRoute(WodExerciseSetupScreen(wodTemplateId: widget.wod.id)));
       return;
     }
-    HapticFeedback.mediumImpact();
+    unawaited(HapticFeedback.mediumImpact());
     await Navigator.of(context).push(
       glassRoute(ActiveSessionScreen(result: result, autoResume: _hasProgress)),
     );

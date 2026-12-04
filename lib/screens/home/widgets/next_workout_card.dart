@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -76,13 +77,13 @@ class _NextWodContentState extends ConsumerState<_NextWodContent> {
   Future<void> _clearProgress() => WorkoutProgressStore.clear(_wodId);
 
   Future<void> _onStartOrResume({bool resume = false}) async {
-    HapticFeedback.mediumImpact();
+    unawaited(HapticFeedback.mediumImpact());
     await Navigator.of(context).push(
       glassRoute(
         ActiveSessionScreen(result: widget.result, autoResume: resume),
       ),
     );
-    _checkProgress();
+    await _checkProgress();
   }
 
   Future<void> _onRestart() async {

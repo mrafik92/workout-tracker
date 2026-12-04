@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -409,7 +410,7 @@ class _FlashWorkoutTileState extends ConsumerState<_FlashWorkoutTile> {
       widget.onEditExercises();
       return;
     }
-    HapticFeedback.mediumImpact();
+    unawaited(HapticFeedback.mediumImpact());
     await Navigator.of(
       context,
     ).push(glassRoute(ActiveSessionScreen(result: result)));

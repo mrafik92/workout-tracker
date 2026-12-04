@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -50,11 +51,11 @@ class _WeekWodsScreenState extends ConsumerState<WeekWodsScreen> {
   }
 
   Future<void> _startWod(NextWodResult result, {bool resume = false}) async {
-    HapticFeedback.mediumImpact();
+    unawaited(HapticFeedback.mediumImpact());
     await Navigator.of(
       context,
     ).push(glassRoute(ActiveSessionScreen(result: result, autoResume: resume)));
-    _loadProgress();
+    await _loadProgress();
   }
 
   Future<void> _discardProgress(int wodId) async {
