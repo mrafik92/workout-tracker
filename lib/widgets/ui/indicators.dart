@@ -278,7 +278,9 @@ class RangeBar extends StatelessWidget {
 /// A labelled number: `meta` [label] over a `stat` [value] with its [unit]
 /// in muted text ("Volume this week" / "18.4 t"). [small] uses `statSmall`
 /// for secondary numbers. [caption] adds a `meta` line underneath
-/// ("13 weight up · 0 reps up · 0 held").
+/// ("13 weight up · 0 reps up · 0 held"). [captionColor] colours that line
+/// when it is a verdict ("Normal weight" in `success`): the number stays
+/// neutral and only the verdict's text carries the meaning colour.
 class StatBlock extends StatelessWidget {
   const StatBlock({
     super.key,
@@ -286,6 +288,7 @@ class StatBlock extends StatelessWidget {
     required this.value,
     this.unit,
     this.caption,
+    this.captionColor,
     this.small = false,
   });
 
@@ -293,6 +296,10 @@ class StatBlock extends StatelessWidget {
   final String value;
   final String? unit;
   final String? caption;
+
+  /// A meaning colour for a verdict caption (`success`, `warning`,
+  /// `danger`). Also bolds it so it reads as a verdict, not metadata.
+  final Color? captionColor;
   final bool small;
 
   @override
@@ -319,7 +326,15 @@ class StatBlock extends StatelessWidget {
         ),
         if (caption != null) ...[
           const SizedBox(height: AppSpace.xs),
-          Text(caption!, style: t.meta),
+          Text(
+            caption!,
+            style: captionColor == null
+                ? t.meta
+                : t.meta.copyWith(
+                    color: captionColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+          ),
         ],
       ],
     );

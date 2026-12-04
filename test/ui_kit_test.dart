@@ -124,6 +124,95 @@ void main() {
         expect(longPresses, 1);
       });
 
+      testWidgets('ListRow destructive and StatBlock verdict colours', (
+        tester,
+      ) async {
+        final theme = _theme(name);
+        final c = theme.extension<AppColors>()!;
+        await tester.pumpWidget(
+          _host(
+            theme,
+            Column(
+              children: [
+                ListRow(
+                  icon: Icons.delete_outline_rounded,
+                  title: 'Clear history',
+                  destructive: true,
+                  onTap: () {},
+                ),
+                StatBlock(
+                  label: 'BMI',
+                  value: '23.9',
+                  caption: 'Normal weight',
+                  captionColor: c.success,
+                ),
+                const StatBlock(value: '1980', caption: 'To lose weight'),
+              ],
+            ),
+          ),
+        );
+        expect(
+          tester.widget<Text>(find.text('Clear history')).style?.color,
+          c.danger,
+        );
+        expect(
+          tester.widget<Text>(find.text('Normal weight')).style?.color,
+          c.success,
+        );
+        expect(
+          tester.widget<Text>(find.text('To lose weight')).style?.color,
+          c.textMuted,
+        );
+      });
+
+      testWidgets('WheelPicker reports the item under its band', (
+        tester,
+      ) async {
+        final theme = _theme(name);
+        int? kg;
+        int? half;
+        await tester.pumpWidget(
+          _host(
+            theme,
+            WheelPicker(
+              unit: 'kg',
+              separators: const ['.'],
+              columns: [
+                WheelColumn(
+                  itemCount: 271,
+                  label: (i) => '${i + 30}',
+                  initialIndex: 39,
+                  onChanged: (i) => kg = i + 30,
+                ),
+                WheelColumn(
+                  itemCount: 2,
+                  width: 56,
+                  label: (i) => i == 1 ? '5' : '0',
+                  initialIndex: 0,
+                  onChanged: (i) => half = i,
+                ),
+              ],
+            ),
+          ),
+        );
+        expect(find.text('69'), findsOneWidget);
+        expect(find.text('kg'), findsOneWidget);
+        expect(find.text('.'), findsOneWidget);
+        expect(tester.getSize(find.byType(WheelPicker)).height, 220);
+        await tester.drag(
+          find.byType(ListWheelScrollView).first,
+          const Offset(0, -44),
+        );
+        await tester.pumpAndSettle();
+        expect(kg, 70);
+        await tester.drag(
+          find.byType(ListWheelScrollView).last,
+          const Offset(0, -44),
+        );
+        await tester.pumpAndSettle();
+        expect(half, 1);
+      });
+
       testWidgets('CardHeader with value, delta, badge and action', (
         tester,
       ) async {

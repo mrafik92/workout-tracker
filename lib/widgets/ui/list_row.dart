@@ -31,7 +31,9 @@ class ListRowInset extends InheritedWidget {
 /// A row with [onTap] gets a chevron unless [trailing] is given or
 /// [chevron] is false. [onLongPress] adds a secondary action (delete a
 /// record) on rows that also open something on tap. [done] mutes the title (for completed tasks: pair it
-/// with a green [DoneToggle], never strike-through).
+/// with a green [DoneToggle], never strike-through). [destructive] draws
+/// the title in `danger` for an action that deletes or clears data
+/// ("Clear all sessions and PRs"); the icon stays muted.
 class ListRow extends StatelessWidget {
   const ListRow({
     super.key,
@@ -46,6 +48,7 @@ class ListRow extends StatelessWidget {
     this.onLongPress,
     this.chevron,
     this.done = false,
+    this.destructive = false,
   });
 
   final String title;
@@ -72,6 +75,9 @@ class ListRow extends StatelessWidget {
   /// is no [trailing] widget.
   final bool? chevron;
   final bool done;
+
+  /// Title in `danger`: a row that deletes or clears data.
+  final bool destructive;
 
   @override
   Widget build(BuildContext context) {
@@ -102,7 +108,11 @@ class ListRow extends StatelessWidget {
                     title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: done ? t.body.copyWith(color: c.textMuted) : t.body,
+                    style: done
+                        ? t.body.copyWith(color: c.textMuted)
+                        : destructive
+                        ? t.body.copyWith(color: c.danger)
+                        : t.body,
                   ),
                   if (subtitle != null)
                     Text(

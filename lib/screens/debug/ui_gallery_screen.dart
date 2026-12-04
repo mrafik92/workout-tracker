@@ -514,6 +514,19 @@ class _GalleryBodyState extends State<_GalleryBody> {
           ],
         ),
 
+        const GroupLabel('Data'),
+        AppCard.rows(
+          children: [
+            ListRow(
+              icon: Icons.delete_outline_rounded,
+              title: 'Clear all sessions & PRs',
+              subtitle: 'Permanently removes workout history',
+              destructive: true,
+              onTap: () => _snack('Clear history'),
+            ),
+          ],
+        ),
+
         // ── Data ──────────────────────────────────────────────────────────
         const GroupLabel('Data'),
         AppCard(
@@ -656,6 +669,60 @@ class _GalleryBodyState extends State<_GalleryBody> {
                     ),
                   ),
                 ],
+              ),
+            ],
+          ),
+        ),
+
+        gap,
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: AppSpace.md,
+            children: [
+              const CardHeader(label: 'Your estimates'),
+              Row(
+                children: [
+                  Expanded(
+                    child: StatBlock(
+                      label: 'BMI',
+                      value: '23.9',
+                      caption: 'Normal weight',
+                      captionColor: context.colors.success,
+                    ),
+                  ),
+                  const Expanded(
+                    child: StatBlock(
+                      label: 'Daily calories',
+                      value: '1980',
+                      unit: 'kcal',
+                      caption: 'To lose weight',
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const GroupLabel('Wheel picker'),
+        AppCard(
+          child: WheelPicker(
+            height: 176,
+            unit: 'kg',
+            separators: const ['.'],
+            columns: [
+              WheelColumn(
+                itemCount: 271,
+                label: (i) => '${i + 30}',
+                initialIndex: 39,
+                onChanged: (_) {},
+              ),
+              WheelColumn(
+                itemCount: 2,
+                width: 56,
+                label: (i) => i == 1 ? '5' : '0',
+                initialIndex: 0,
+                onChanged: (_) {},
               ),
             ],
           ),

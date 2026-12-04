@@ -133,3 +133,138 @@ class Choice extends StatelessWidget {
     );
   }
 }
+
+/// One drum column of a [WheelPicker]: an age, the whole kilos of a weight,
+/// the half-kilo digit. The selected item is `statSmall` in `text`; the
+/// others fade out with distance. No fill of its own: the [WheelPicker]
+/// draws the selection band behind every column.
+class WheelColumn {
+  const WheelColumn({
+    required this.itemCount,
+    required this.label,
+    required this.initialIndex,
+    required this.onChanged,
+    this.width = 88,
+  });
+
+  final int itemCount;
+
+  /// Text for the item at an index ("25", "0", "5").
+  final String Function(int index) label;
+  final int initialIndex;
+  final ValueChanged<int> onChanged;
+  final double width;
+}
+
+/// A drum picker for a number in a sheet (age, height, a weight): one or
+/// more [WheelColumn]s side by side, optional `meta` [separators] between
+/// them ("." for a decimal) and a [unit] after the last ("yrs", "kg").
+/// A `surfaceHigh` band (radius 12, 44 high) marks the selected row.
+/// Flat: no gradients or borders; the unselected rows fade by opacity.
+///
+/// ```dart
+/// WheelPicker(columns: [WheelColumn(itemCount: 91, label: (i) => '${i + 10}',
+///     initialIndex: 15, onChanged: (i) => age = i + 10)], unit: 'yrs')
+/// ```
+class WheelPicker extends StatelessWidget {
+  const WheelPicker({
+    super.key,
+    required this.columns,
+    this.separators = const [],
+    this.unit,
+    this.height = 220,
+  });
+
+  final List<WheelColumn> columns;
+
+  /// Text between column i and i + 1 (length `columns.length - 1`, or empty).
+  final List<String> separators;
+  final String? unit;
+  final double height;
+
+  static const double _extent = 44;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final t = context.type;
+    final sepStyle = t.statSmall.copyWith(color: c.textMuted);
+    return SizedBox(
+      height: height,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Container(
+            height: _extent,
+            decoration: BoxDecoration(
+              color: c.surfaceHigh,
+              borderRadius: BorderRadius.circular(AppRadius.control),
+            ),
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (var i = 0; i < columns.length; i++) ...[
+                _WheelDrum(column: columns[i], extent: _extent),
+                if (i < separators.length && i < columns.length - 1)
+                  Text(separators[i], style: sepStyle),
+              ],
+              if (unit != null)
+                Padding(
+                  padding: const EdgeInsets.only(left: AppSpace.xs),
+                  child: Text(
+                    unit!,
+                    style: t.body.copyWith(color: c.textMuted),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WheelDrum extends StatefulWidget {
+  const _WheelDrum({required this.column, required this.extent});
+
+  final WheelColumn column;
+  final double extent;
+
+  @override
+  State<_WheelDrum> createState() => _WheelDrumState();
+}
+
+class _WheelDrumState extends State<_WheelDrum> {
+  late final FixedExtentScrollController _ctrl = FixedExtentScrollController(
+    initialItem: widget.column.initialIndex,
+  );
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final style = context.type.statSmall.copyWith(color: context.colors.text);
+    final col = widget.column;
+    return SizedBox(
+      width: col.width,
+      child: ListWheelScrollView.useDelegate(
+        controller: _ctrl,
+        itemExtent: widget.extent,
+        perspective: 0.004,
+        diameterRatio: 1.5,
+        overAndUnderCenterOpacity: 0.4,
+        physics: const FixedExtentScrollPhysics(),
+        onSelectedItemChanged: col.onChanged,
+        childDelegate: ListWheelChildBuilderDelegate(
+          childCount: col.itemCount,
+          builder: (_, i) => Center(child: Text(col.label(i), style: style)),
+        ),
+      ),
+    );
+  }
+}
