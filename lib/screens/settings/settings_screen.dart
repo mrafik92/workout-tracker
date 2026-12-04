@@ -2,16 +2,19 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../database/app_database.dart';
+import '../../providers/daily_tasks_providers.dart';
 import '../../providers/database_provider.dart';
+import '../../providers/exercise_providers.dart';
+import '../../providers/flash_workouts_providers.dart';
+import '../../providers/home_providers.dart';
 import '../../providers/next_workout_provider.dart';
 import '../../providers/program_providers.dart';
 import '../../providers/session_providers.dart';
 import '../../providers/theme_provider.dart';
 import '../../providers/user_profile_provider.dart';
+import '../../providers/weight_goal_providers.dart';
 import '../../utils/profile_calculations.dart';
-import '../../widgets/glass_background.dart';
 import '../../widgets/glass_route.dart';
-import '../../widgets/liquid_glass_container.dart';
 import '../../widgets/ui/ui.dart';
 import '../debug/ui_gallery_screen.dart';
 import 'exercise_library_screen.dart';
@@ -22,183 +25,222 @@ import '../tasks/daily_tasks_screen.dart';
 import '../history/session_history_screen.dart';
 import '../weight/weight_hub_screen.dart';
 
-import '../../theme/app_theme.dart';
+/// The Hub tab: every place and setting that is not Today or Progress, as
+/// grouped [ListRow]s (profile, training, tracking, appearance, data), with
+/// a short live value on the right where the app already knows one.
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
+
+  /// `recentSessionsProvider` reads at most this many sessions.
+  static const _sessionCap = 200;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final profile = ref.watch(userProfileProvider).valueOrNull;
+    final program = ref.watch(activeProgramProvider).valueOrNull;
+    final week = ref.watch(currentProgramWeekProvider).valueOrNull;
+    final flashCount = ref.watch(flashWorkoutsProvider).valueOrNull?.length;
+    final exerciseCount = ref.watch(exercisesProvider).valueOrNull?.length;
+    final sessionCount = ref.watch(recentSessionsProvider).valueOrNull?.length;
+    final taskCount = ref.watch(dailyTasksProvider).valueOrNull?.length;
+    // Same number as Today's bodyweight card: the latest weigh-in, or the
+    // goal plan's trend weight when nothing is logged yet.
+    final weightVm = ref.watch(weightGoalHomeViewModelProvider);
+    final latestWeight =
+        weightVm.latestWeightKg ??
+        weightVm.trendWeightKg ??
+        ref.watch(latestBodyweightProvider).valueOrNull?.weightKg;
+    final isDarkMode = ref.watch(themeProvider).brightness == Brightness.dark;
 
-    ProfileCalculations? calc;
-    if (profile != null &&
-        profile.age != null &&
-        profile.heightCm != null &&
-        profile.weightKg != null) {
-      calc = ProfileCalculations(
-        gender: profile.gender,
-        age: profile.age!,
-        heightCm: profile.heightCm!,
-        weightKg: profile.weightKg!,
-        targetWeightKg: profile.targetWeightKg ?? profile.weightKg!,
-        fitnessGoal: profile.fitnessGoal,
-        activityLevel: profile.activityLevel,
-        weeklyRateKg: profile.weeklyRateKg ??
-            ProfileCalculations.recommendedRate(profile.fitnessGoal),
-      );
-    }
+    void push(Widget screen) => Navigator.of(context).push(glassRoute(screen));
 
     return Scaffold(
-      body: Stack(
+      backgroundColor: context.colors.background,
+      body: Column(
         children: [
-          const Positioned.fill(child: GlassBackground()),
-          Column(
-            children: [
-              const ScreenHeader(title: 'Hub'),
-              Expanded(
-                child: MediaQuery.removePadding(
-                  context: context,
-                  removeTop: true,
-                  child: ListView(
-            padding: EdgeInsets.fromLTRB(
-                16, 4, 16, MediaQuery.of(context).padding.bottom + 50),
-            children: [
-              // ── Profile hero ────────────────────────────────────────────
-              _ProfileHeroCard(
-                profile: profile,
-                calc: calc,
-                onTap: () => Navigator.of(context).push(
-                  glassRoute(const ProfileScreen()),
+          const ScreenHeader(title: 'Hub'),
+          Expanded(
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(
+                  AppSpace.gutter,
+                  AppSpace.xs,
+                  AppSpace.gutter,
+                  MediaQuery.of(context).padding.bottom + 96,
                 ),
-              ),
-              const SizedBox(height: 24),
-
-              // ── Training grid ───────────────────────────────────────────
-              _SectionLabel(label: 'TRAINING'),
-              const SizedBox(height: 8),
-              _NavGrid(
-                items: [
-                  _NavItem(
-                    icon: Icons.fitness_center,
-                    color: context.colors.icon(AppHue.accentStrong),
-                    title: 'Programs',
-                    subtitle: 'Manage plans',
-                    onTap: () => Navigator.of(context).push(
-                      glassRoute(const ProgramListScreen()),
-                    ),
-                  ),
-                  _NavItem(
-                    icon: Icons.bolt_rounded,
-                    color: context.colors.icon(AppHue.accent),
-                    title: 'Flash Workouts',
-                    subtitle: 'Quick routines',
-                    onTap: () => Navigator.of(context).push(
-                      glassRoute(const FlashWorkoutsScreen()),
-                    ),
-                  ),
-                  _NavItem(
-                    icon: Icons.medication_outlined,
-                    color: context.colors.icon(AppHue.success),
-                    title: 'Supplements',
-                    subtitle: 'Stack & log',
-                    onTap: () => Navigator.of(context).push(
-                      glassRoute(const DailyTasksScreen()),
-                    ),
-                  ),
-                  _NavItem(
-                    icon: Icons.history,
-                    color: context.colors.icon(AppHue.accent),
-                    title: 'History',
-                    subtitle: 'Past sessions',
-                    onTap: () => Navigator.of(context).push(
-                      glassRoute(const SessionHistoryScreen()),
-                    ),
-                  ),
-                  _NavItem(
-                    icon: Icons.menu_book,
-                    color: context.colors.icon(AppHue.warning),
-                    title: 'Exercises',
-                    subtitle: 'Library',
-                    onTap: () => Navigator.of(context).push(
-                      glassRoute(const ExerciseLibraryScreen()),
-                    ),
-                  ),
-                  _NavItem(
-                    icon: Icons.monitor_weight_outlined,
-                    color: context.colors.icon(AppHue.accent),
-                    title: 'Weight',
-                    subtitle: 'Goal & log',
-                    onTap: () => Navigator.of(context).push(
-                      glassRoute(const WeightHubScreen()),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-
-              // ── Appearance ──────────────────────────────────────────────
-              _SectionLabel(label: 'APPEARANCE'),
-              const SizedBox(height: 6),
-              _AppearanceTile(ref: ref),
-              const SizedBox(height: 24),
-
-              // ── Data / danger ───────────────────────────────────────────
-              _SectionLabel(label: 'DATA'),
-              const SizedBox(height: 8),
-              _DangerCard(
-                onTap: () => _confirmClearHistory(context, ref),
-              ),
-
-              // ── Developer (debug builds only) ───────────────────────────
-              if (kDebugMode) ...[
-                const SizedBox(height: 24),
-                const GroupLabel('Developer'),
-                AppCard.rows(
-                  children: [
-                    ListRow(
-                      icon: Icons.widgets_outlined,
-                      title: 'Component gallery',
-                      subtitle: 'Every UI kit component, in every state',
-                      onTap: () => Navigator.of(context).push(
-                        glassRoute(const UiGalleryScreen()),
+                children: [
+                  AppCard.rows(
+                    children: [
+                      ListRow(
+                        leading: const IconTile(
+                          icon: Icons.person_rounded,
+                          circle: true,
+                        ),
+                        title: profile?.name.isNotEmpty == true
+                            ? profile!.name
+                            : 'Set up your profile',
+                        subtitle: _profileSummary(profile),
+                        onTap: () => push(const ProfileScreen()),
                       ),
+                    ],
+                  ),
+
+                  const GroupLabel('Training'),
+                  AppCard.rows(
+                    children: [
+                      ListRow(
+                        icon: Icons.fitness_center_rounded,
+                        title: 'Programs',
+                        subtitle: program == null
+                            ? 'No active program'
+                            : (week == null
+                                  ? program.name
+                                  : '${program.name} · week $week'),
+                        onTap: () => push(const ProgramListScreen()),
+                      ),
+                      ListRow(
+                        icon: Icons.bolt_rounded,
+                        title: 'Flash workouts',
+                        value: _count(flashCount),
+                        onTap: () => push(const FlashWorkoutsScreen()),
+                      ),
+                      ListRow(
+                        icon: Icons.menu_book_rounded,
+                        title: 'Exercises',
+                        value: _count(exerciseCount),
+                        onTap: () => push(const ExerciseLibraryScreen()),
+                      ),
+                      ListRow(
+                        icon: Icons.history_rounded,
+                        title: 'History',
+                        value: _sessions(sessionCount),
+                        onTap: () => push(const SessionHistoryScreen()),
+                      ),
+                    ],
+                  ),
+
+                  const GroupLabel('Tracking'),
+                  AppCard.rows(
+                    children: [
+                      ListRow(
+                        icon: Icons.monitor_weight_outlined,
+                        title: 'Weight',
+                        value: latestWeight == null
+                            ? null
+                            : '${latestWeight.toStringAsFixed(1)} kg',
+                        onTap: () => push(const WeightHubScreen()),
+                      ),
+                      ListRow(
+                        icon: Icons.medication_outlined,
+                        title: 'Supplements',
+                        value: _count(taskCount),
+                        onTap: () => push(const DailyTasksScreen()),
+                      ),
+                    ],
+                  ),
+
+                  const GroupLabel('Appearance'),
+                  AppCard.rows(
+                    children: [
+                      ListRow(
+                        icon: Icons.dark_mode_outlined,
+                        title: 'Dark mode',
+                        chevron: false,
+                        onTap: () =>
+                            ref.read(themeProvider.notifier).toggleBrightness(),
+                        trailing: Switch(
+                          value: isDarkMode,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          onChanged: (_) => ref
+                              .read(themeProvider.notifier)
+                              .toggleBrightness(),
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  const GroupLabel('Data'),
+                  AppCard.rows(
+                    children: [
+                      ListRow(
+                        icon: Icons.delete_outline_rounded,
+                        title: 'Clear all sessions & PRs',
+                        subtitle: 'Permanently removes workout history',
+                        destructive: true,
+                        onTap: () => _confirmClearHistory(context, ref),
+                      ),
+                    ],
+                  ),
+
+                  // ── Developer (debug builds only) ─────────────────────────
+                  if (kDebugMode) ...[
+                    const GroupLabel('Developer'),
+                    AppCard.rows(
+                      children: [
+                        ListRow(
+                          icon: Icons.widgets_outlined,
+                          title: 'Component gallery',
+                          subtitle: 'Every UI kit component, in every state',
+                          onTap: () => push(const UiGalleryScreen()),
+                        ),
+                      ],
                     ),
                   ],
-                ),
-              ],
-            ],
-          ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
         ],
       ),
     );
   }
 
-  Future<void> _confirmClearHistory(
-      BuildContext context, WidgetRef ref) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Clear All Sessions & PRs?'),
-        content: const Text(
-            'This will permanently delete all logged sessions, sets, and '
-            'personal records. Your program setup and exercise library are kept. '
-            'This cannot be undone.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
-          FilledButton(
-            style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(ctx).colorScheme.error),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Clear All History'),
-          ),
-        ],
-      ),
+  /// "BMI 23.9 · Normal weight · 1980 kcal" once age, height and weight
+  /// are known; otherwise a prompt.
+  static String _profileSummary(UserProfile? profile) {
+    if (profile == null ||
+        profile.age == null ||
+        profile.heightCm == null ||
+        profile.weightKg == null) {
+      return 'Tap to add your details';
+    }
+    final calc = ProfileCalculations(
+      gender: profile.gender,
+      age: profile.age!,
+      heightCm: profile.heightCm!,
+      weightKg: profile.weightKg!,
+      targetWeightKg: profile.targetWeightKg ?? profile.weightKg!,
+      fitnessGoal: profile.fitnessGoal,
+      activityLevel: profile.activityLevel,
+      weeklyRateKg:
+          profile.weeklyRateKg ??
+          ProfileCalculations.recommendedRate(profile.fitnessGoal),
+    );
+    return 'BMI ${calc.bmi.toStringAsFixed(1)} · ${calc.bmiCategory} · '
+        '${calc.dailyCalories.round()} kcal';
+  }
+
+  static String? _count(int? n) => (n == null || n == 0) ? null : '$n';
+
+  static String? _sessions(int? n) {
+    if (n == null || n == 0) return null;
+    if (n >= _sessionCap) return '$_sessionCap+ sessions';
+    return n == 1 ? '1 session' : '$n sessions';
+  }
+
+  Future<void> _confirmClearHistory(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showAppConfirm(
+      context,
+      title: 'Clear all sessions & PRs?',
+      message:
+          'This will permanently delete all logged sessions, sets, and '
+          'personal records. Your program setup and exercise library are kept. '
+          'This cannot be undone.',
+      confirmLabel: 'Clear all history',
+      destructive: true,
     );
     if (confirmed != true || !context.mounted) return;
 
@@ -211,369 +253,9 @@ class SettingsScreen extends ConsumerWidget {
     ref.invalidate(personalRecordsProvider);
 
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Workout history cleared.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Workout history cleared.')));
     }
-  }
-}
-
-// ── Profile hero card ─────────────────────────────────────────────────────────
-
-class _ProfileHeroCard extends StatelessWidget {
-  final UserProfile? profile;
-  final ProfileCalculations? calc;
-  final VoidCallback onTap;
-
-  const _ProfileHeroCard({
-    required this.profile,
-    required this.calc,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final name = profile?.name.isNotEmpty == true ? profile!.name : null;
-    final hasStats = calc != null;
-
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: context.colors.pillOutlines
-              ? null
-              : context.colors.tintedSurface(cs.primary),
-          gradient: context.colors.pillOutlines
-              ? LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    cs.primary.withValues(alpha: 0.22),
-                    cs.primary.withValues(alpha: 0.07),
-                  ],
-                )
-              : null,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: context.colors.outline(cs.primary.withValues(alpha: 0.28)),
-          ),
-        ),
-        child: Row(children: [
-          // Avatar
-          Container(
-            width: 54,
-            height: 54,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: cs.primary.withValues(alpha: 0.18),
-              border: Border.all(
-                  color: cs.primary.withValues(alpha: 0.45), width: 2),
-            ),
-            child: Icon(Icons.person_rounded, size: 28, color: cs.primary),
-          ),
-          const SizedBox(width: 14),
-
-          // Name + badges
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name ?? 'Set up your profile',
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    color: name != null
-                        ? cs.onSurface
-                        : cs.onSurface.withValues(alpha: 0.5),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                if (hasStats) ...[
-                  Wrap(spacing: 6, runSpacing: 4, children: [
-                    _HeroBadge(
-                      label:
-                          'BMI ${calc!.bmi.toStringAsFixed(1)} · ${calc!.bmiCategory}',
-                      color: _bmiColor(context, calc!.bmi),
-                    ),
-                    _HeroBadge(
-                      label: '${calc!.dailyCalories.round()} kcal',
-                      color: cs.primary,
-                    ),
-                  ]),
-                ] else ...[
-                  Text(
-                    'Tap to add your details →',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: cs.primary.withValues(alpha: 0.7),
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-
-          Icon(Icons.chevron_right_rounded,
-              size: 22, color: cs.onSurface.withValues(alpha: 0.25)),
-        ]),
-      ),
-    );
-  }
-
-  Color _bmiColor(BuildContext context, double bmi) {
-    if (bmi < 18.5) return context.colors.accent;
-    if (bmi < 25) return context.colors.success;
-    if (bmi < 30) return context.colors.warning;
-    return context.colors.danger;
-  }
-}
-
-class _HeroBadge extends StatelessWidget {
-  final String label;
-  final Color color;
-  const _HeroBadge({required this.label, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: context.colors.outline(color.withValues(alpha: 0.35))),
-      ),
-      child: Text(label,
-          style: TextStyle(
-              fontSize: 10, fontWeight: FontWeight.w700, color: color)),
-    );
-  }
-}
-
-// ── Nav grid ──────────────────────────────────────────────────────────────────
-
-class _NavItem {
-  final IconData icon;
-  final Color color;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  const _NavItem({
-    required this.icon,
-    required this.color,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-}
-
-class _NavGrid extends StatelessWidget {
-  final List<_NavItem> items;
-  const _NavGrid({required this.items});
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    Widget tile(_NavItem item) => GestureDetector(
-          onTap: item.onTap,
-          child: LiquidGlassContainer(
-            borderRadius: 16,
-            blurSigma: 10,
-            tintColor: isDark
-                ? Colors.white.withValues(alpha: 0.07)
-                : Colors.white.withValues(alpha: 0.80),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Row + Spacer forces the Column to fill the full tile width
-                Row(
-                  children: [
-                    Icon(item.icon, size: 26, color: item.color),
-                    const Spacer(),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text(item.title,
-                    style: const TextStyle(
-                        fontSize: 13, fontWeight: FontWeight.w600),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
-                const SizedBox(height: 2),
-                Text(item.subtitle,
-                    style: TextStyle(
-                        fontSize: 10,
-                        color: cs.onSurface.withValues(alpha: 0.35)),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
-              ],
-            ),
-          ),
-        );
-
-    final rows = <List<_NavItem>>[];
-    for (var i = 0; i < items.length; i += 2) {
-      rows.add(items.sublist(i, i + 2 > items.length ? items.length : i + 2));
-    }
-
-    return Column(
-      children: [
-        for (var i = 0; i < rows.length; i++) ...[
-          if (i > 0) const SizedBox(height: 10),
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: rows[i].length == 2
-                  ? [
-                      Expanded(child: tile(rows[i][0])),
-                      const SizedBox(width: 10),
-                      Expanded(child: tile(rows[i][1])),
-                    ]
-                  : [Expanded(child: tile(rows[i][0]))],
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-// ── Appearance tile ───────────────────────────────────────────────────────────
-
-class _AppearanceTile extends StatelessWidget {
-  final WidgetRef ref;
-  const _AppearanceTile({required this.ref});
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final isDarkMode = ref.watch(themeProvider).brightness == Brightness.dark;
-
-    return LiquidGlassContainer(
-      borderRadius: 18,
-      blurSigma: 10,
-      tintColor: isDark
-          ? Colors.white.withValues(alpha: 0.08)
-          : Colors.white.withValues(alpha: 0.80),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      child: Row(children: [
-        Icon(Icons.dark_mode, size: 26, color: context.colors.accentStrong),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Text('Dark Mode',
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
-        ),
-        Switch(
-          value: isDarkMode,
-          onChanged: (_) =>
-              ref.read(themeProvider.notifier).toggleBrightness(),
-        ),
-      ]),
-    );
-  }
-}
-
-// ── Danger card ───────────────────────────────────────────────────────────────
-
-class _DangerCard extends StatelessWidget {
-  final VoidCallback onTap;
-  const _DangerCard({required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final softRose = context.colors.danger;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return GestureDetector(
-      onTap: onTap,
-      child: LiquidGlassContainer(
-        borderRadius: 18,
-        blurSigma: 8,
-        tintColor: isDark
-            ? Colors.white.withValues(alpha: 0.05)
-            : Colors.white.withValues(alpha: 0.75),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-        child: Row(children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: softRose.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: context.colors.outline(softRose.withValues(alpha: 0.25))),
-            ),
-            child: Icon(
-              Icons.delete_outline_rounded,
-              size: 19,
-              color: softRose,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Clear All Sessions & PRs',
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    color: Theme.of(context).colorScheme.onSurface,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Permanently removes workout history',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurface
-                        .withValues(alpha: 0.5),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Icon(
-            Icons.chevron_right_rounded,
-            size: 18,
-            color: Theme.of(context)
-                .colorScheme
-                .onSurface
-                .withValues(alpha: 0.35),
-          ),
-        ]),
-      ),
-    );
-  }
-}
-
-// ── Section label ─────────────────────────────────────────────────────────────
-
-class _SectionLabel extends StatelessWidget {
-  final String label;
-  const _SectionLabel({required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 4),
-      child: Text(label,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.45),
-                letterSpacing: 1.2,
-                fontWeight: FontWeight.w700,
-              )),
-    );
   }
 }
