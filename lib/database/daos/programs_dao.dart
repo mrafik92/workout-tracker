@@ -77,6 +77,10 @@ class ProgramsDao extends DatabaseAccessor<AppDatabase>
 
   // ── WOD Templates ─────────────────────────────────────────────────────────
 
+  /// One workout template (program WOD or flash workout) by id.
+  Future<WodTemplate?> getWodTemplate(int id) =>
+      (select(wodTemplates)..where((w) => w.id.equals(id))).getSingleOrNull();
+
   Future<List<WodTemplate>> getWodTemplatesForPhase(int phaseId) =>
       (select(wodTemplates)
             ..where((w) => w.phaseId.equals(phaseId))

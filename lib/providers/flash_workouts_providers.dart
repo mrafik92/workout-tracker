@@ -20,9 +20,7 @@ final flashWorkoutResultProvider =
   ref.refreshOn(const [DataScope.sessions, DataScope.programs, DataScope.exercises]);
   final db = ref.watch(databaseProvider);
 
-  final wod = await (db.select(db.wodTemplates)
-        ..where((w) => w.id.equals(wodTemplateId)))
-      .getSingleOrNull();
+  final wod = await db.programsDao.getWodTemplate(wodTemplateId);
   if (wod == null) return null;
 
   final allExercises = await db.exercisesDao.getAllExercises();
