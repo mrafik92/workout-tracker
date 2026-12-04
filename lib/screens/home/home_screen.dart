@@ -94,6 +94,7 @@ class HomeScreen extends ConsumerWidget {
     if (!backdrop) return screen;
     return Stack(
       children: [
+        const Positioned.fill(child: AccentGroundTint()),
         Positioned(
           top: 0,
           left: 0,

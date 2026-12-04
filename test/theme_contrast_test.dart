@@ -47,7 +47,12 @@ void main() {
         'danger': c.danger,
         'gold': c.gold,
       };
-      final grounds = {'surface': c.surface, 'background': c.background};
+      final grounds = {
+        'surface': c.surface,
+        'background': c.background,
+        // The right edge of a card on the black background.
+        'tinted surface': Color.alphaBlend(c.cardTint, c.surface),
+      };
 
       for (final fg in readable.entries) {
         for (final bg in grounds.entries) {

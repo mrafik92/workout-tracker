@@ -115,6 +115,11 @@ class AppColors extends ThemeExtension<AppColors> {
   /// The soft shadow under every card, lifting it off the background.
   final Color cardShadow;
 
+  /// A tint that cards fade into towards their right edge (the accent at
+  /// about 7% on the black background, after Revolut); transparent
+  /// otherwise. Text on a card stays readable over it.
+  final Color cardTint;
+
   /// The hero card's corner glow (the other allowed exception).
   final Color heroGlow;
 
@@ -142,6 +147,7 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.onTabSelected,
     required this.tabBarShadow,
     required this.cardShadow,
+    this.cardTint = const Color(0x00000000),
     required this.heroGlow,
     required this.scrim,
   });
@@ -199,11 +205,11 @@ class AppColors extends ThemeExtension<AppColors> {
   /// [dark] on true black: grey cards with no shadow (it would not show),
   /// for [BackgroundStyle.black].
   static final darkBlack = dark.copyWith(
-    background: const Color(0xFF000000),
-    surface: const Color(0xFF252729),
-    surfaceHigh: const Color(0xFF35373B),
-    sheet: const Color(0xFF1C1D20),
-    tabBar: const Color(0xFF2E3034),
+    background: const Color(0xFF0C0C0D),
+    surface: const Color(0xFF1E1F21),
+    surfaceHigh: const Color(0xFF2C2E31),
+    sheet: const Color(0xFF18191B),
+    tabBar: const Color(0xFF2A2C2F),
     cardShadow: const Color(0x00000000),
   );
 
@@ -219,6 +225,17 @@ class AppColors extends ThemeExtension<AppColors> {
     final base = !isDark
         ? light
         : (background == BackgroundStyle.black ? darkBlack : dark);
+    final colors = _withScheme(base, isDark, scheme);
+    return isDark && background == BackgroundStyle.black
+        ? colors.copyWith(cardTint: colors.accent.withValues(alpha: 0.07))
+        : colors;
+  }
+
+  static AppColors _withScheme(
+    AppColors base,
+    bool isDark,
+    AccentScheme scheme,
+  ) {
     switch (scheme) {
       case AccentScheme.blue:
         return base;
@@ -343,6 +360,7 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? onTabSelected,
     Color? tabBarShadow,
     Color? cardShadow,
+    Color? cardTint,
     Color? heroGlow,
     Color? scrim,
   }) =>
@@ -367,6 +385,7 @@ class AppColors extends ThemeExtension<AppColors> {
         onTabSelected: onTabSelected ?? this.onTabSelected,
         tabBarShadow: tabBarShadow ?? this.tabBarShadow,
         cardShadow: cardShadow ?? this.cardShadow,
+        cardTint: cardTint ?? this.cardTint,
         heroGlow: heroGlow ?? this.heroGlow,
         scrim: scrim ?? this.scrim,
       );
@@ -396,6 +415,7 @@ class AppColors extends ThemeExtension<AppColors> {
       onTabSelected: mix(onTabSelected, other.onTabSelected),
       tabBarShadow: mix(tabBarShadow, other.tabBarShadow),
       cardShadow: mix(cardShadow, other.cardShadow),
+      cardTint: mix(cardTint, other.cardTint),
       heroGlow: mix(heroGlow, other.heroGlow),
       scrim: mix(scrim, other.scrim),
     );

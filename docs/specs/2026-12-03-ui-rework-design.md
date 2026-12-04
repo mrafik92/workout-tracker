@@ -211,7 +211,7 @@ Hub → Appearance → Background picks a `BackgroundStyle` for dark mode, store
 | Style | Ground | Cards / insets / sheet | Extras |
 |---|---|---|---|
 | Slate | `#181C21` | `#2F3237` / `#3D4045` / `#25292F` | Soft `cardShadow` under cards (after Philips Hue). |
-| Black | `#000000` | `#252729` / `#35373B` / `#1C1D20` | No card shadow. An `AccentBackdrop` behind the top of Today: soft streaks of light in the accent and a neighbouring hue (accent hue + 55°), fading out downwards, with the Today header left unfilled so it shows through (after Revolut). The one exception to "nothing painted on the background". |
+| Black | `#0C0C0D` | `#1E1F21` / `#2C2E31` / `#18191B` | No card shadow. Cards fade to `cardTint` (accent at 7%) at their right edge, and Today's ground carries a faint wash (neighbouring hue 5% left, accent 7% right). An `AccentBackdrop` behind the top of Today: soft streaks of light in the accent and a neighbouring hue (accent hue + 55°), fading out downwards, with the Today header left unfilled so it shows through (after Revolut). The one exception to "nothing painted on the background". |
 
 ## 7. How each ticket is verified
 

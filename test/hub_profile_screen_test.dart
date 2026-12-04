@@ -188,7 +188,7 @@ void main() {
         AccentScheme.amber,
         BackgroundStyle.black,
       );
-      expect(black.background, const Color(0xFF000000));
+      expect(black.background, const Color(0xFF0C0C0D));
       expect(
         black.accent,
         AppColors.of(Brightness.dark, AccentScheme.amber).accent,

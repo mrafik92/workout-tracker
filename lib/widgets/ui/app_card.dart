@@ -93,6 +93,19 @@ class AppCard extends StatelessWidget {
       );
     }
 
+    // On the black background cards fade from neutral to a faint accent
+    // tint towards the right, picking up the light behind them.
+    if (c.cardTint.a > 0) {
+      content = DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [c.cardTint.withValues(alpha: 0), c.cardTint],
+          ),
+        ),
+        child: content,
+      );
+    }
+
     final card = Material(
       color: c.surface,
       borderRadius: radius,

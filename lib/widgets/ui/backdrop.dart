@@ -14,11 +14,7 @@ class AccentBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = context.colors.accent;
-    final hsl = HSLColor.fromColor(accent);
-    final neighbour = hsl
-        .withHue((hsl.hue + 55) % 360)
-        .withSaturation(math.min(1, hsl.saturation))
-        .toColor();
+    final neighbour = _neighbourOf(accent);
     return IgnorePointer(
       child: ShaderMask(
         blendMode: BlendMode.dstIn,
@@ -35,6 +31,39 @@ class AccentBackdrop extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The faint wash the [AccentBackdrop]'s light leaves on the rest of the
+/// screen: the neighbouring hue on the left fading to the accent on the
+/// right, a few percent over the black ground. Fill the screen with it
+/// behind the content.
+class AccentGroundTint extends StatelessWidget {
+  const AccentGroundTint({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = context.colors.accent;
+    return IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              _neighbourOf(accent).withValues(alpha: 0.05),
+              accent.withValues(alpha: 0.07),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Color _neighbourOf(Color accent) {
+  final hsl = HSLColor.fromColor(accent);
+  return hsl
+      .withHue((hsl.hue + 55) % 360)
+      .withSaturation(math.min(1, hsl.saturation))
+      .toColor();
 }
 
 class _StreakPainter extends CustomPainter {
