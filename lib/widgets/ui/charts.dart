@@ -6,7 +6,8 @@ import '../../theme/app_theme.dart';
 /// Shared styling for `fl_chart` so every chart reads as one system:
 /// bars radius 6 in `accent` (empty or future bars `surfaceHigh`), lines
 /// 2.5 in `accent` with no fill and no dots, no grid, no border, axis text
-/// 11 in `textFaint`.
+/// 11 in `textFaint`. A plan or target under the data is a dashed
+/// [guideLine].
 ///
 /// ```dart
 /// final s = AppChartStyle.of(context);
@@ -77,6 +78,19 @@ class AppChartStyle {
         dotData: const FlDotData(show: false),
         belowBarData: BarAreaData(show: false),
       );
+
+  /// A reference line drawn under a [line] (a plan or a target pace): 1.5
+  /// dashed `textMuted`, straight, no dots, no fill. Name it in plain text
+  /// under the chart ("Dashed line: planned pace"); no legend dots.
+  LineChartBarData guideLine(List<FlSpot> spots) => LineChartBarData(
+    spots: spots,
+    isCurved: false,
+    color: colors.textMuted,
+    barWidth: 1.5,
+    dashArray: const [5, 4],
+    dotData: const FlDotData(show: false),
+    belowBarData: BarAreaData(show: false),
+  );
 
   /// No grid lines.
   FlGridData get grid => const FlGridData(show: false);

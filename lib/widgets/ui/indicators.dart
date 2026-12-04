@@ -60,41 +60,66 @@ class StatusBadge extends StatelessWidget {
 /// A change against a previous value: "▲ 6.2%" in `success` or "▼ 3%" in
 /// `danger`, 13 / 700, no container. Pass the magnitude without a sign; the
 /// arrow says which way. [neutral] ("= 0 held") is muted.
+///
+/// The arrow always shows the direction; the colour says whether that is
+/// good. By default up is good. Where lower is better (bodyweight on a
+/// cut) pass `higherIsBetter: false` to [Delta.of], or [good] to the named
+/// constructors; a null [good] draws the arrow in `textMuted` (a change
+/// that is neither good nor bad, such as weight on a maintenance plan).
 class Delta extends StatelessWidget {
-  const Delta.up(this.label, {super.key}) : direction = AxisDirection.up;
-  const Delta.down(this.label, {super.key}) : direction = AxisDirection.down;
+  const Delta.up(this.label, {super.key, this.good = true})
+    : direction = AxisDirection.up;
+  const Delta.down(this.label, {super.key, this.good = false})
+    : direction = AxisDirection.down;
 
   /// No change: muted, no arrow.
-  const Delta.neutral(this.label, {super.key}) : direction = null;
+  const Delta.neutral(this.label, {super.key}) : direction = null, good = null;
 
   /// Picks the direction from [change] and formats its magnitude with
   /// [decimals] and [suffix]: `Delta.of(6.2, suffix: '%')` → "▲ 6.2%".
+  /// [higherIsBetter] picks the colour: true (default) makes a rise green,
+  /// false makes a fall green, null mutes both.
   factory Delta.of(
     num change, {
     String suffix = '',
     int decimals = 1,
+    bool? higherIsBetter = true,
     Key? key,
   }) {
     final mag = change.abs();
     var s = mag.toStringAsFixed(decimals);
     if (s.contains('.')) s = s.replaceFirst(RegExp(r'\.?0+$'), '');
     final label = '$s$suffix';
-    if (change > 0) return Delta.up(label, key: key);
-    if (change < 0) return Delta.down(label, key: key);
-    return Delta.neutral(label, key: key);
+    // A change that rounds to zero reads as no change.
+    if (double.parse(s) == 0) return Delta.neutral(label, key: key);
+    if (change > 0) {
+      return Delta.up(label, key: key, good: higherIsBetter);
+    }
+    return Delta.down(
+      label,
+      key: key,
+      good: higherIsBetter == null ? null : !higherIsBetter,
+    );
   }
 
   final String label;
   final AxisDirection? direction;
 
+  /// Whether this change is good (`success`), bad (`danger`) or neither
+  /// (`textMuted`, null).
+  final bool? good;
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final (color, arrow) = switch (direction) {
-      AxisDirection.up => (c.success, '▲ '),
-      AxisDirection.down => (c.danger, '▼ '),
-      _ => (c.textMuted, ''),
+    final arrow = switch (direction) {
+      AxisDirection.up => '▲ ',
+      AxisDirection.down => '▼ ',
+      _ => '',
     };
+    final color = direction == null || good == null
+        ? c.textMuted
+        : (good! ? c.success : c.danger);
     return Text(
       '$arrow$label',
       maxLines: 1,

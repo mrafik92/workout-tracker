@@ -928,6 +928,11 @@ class _GalleryBodyState extends State<_GalleryBody> {
                   Delta.of(2.5, suffix: ' kg'),
                   Delta.of(-1.2, suffix: ' kg'),
                   const Delta.neutral('= 0 held'),
+                  // Bodyweight on a cut: a fall is good, a rise is bad.
+                  Delta.of(-0.4, suffix: ' kg', higherIsBetter: false),
+                  Delta.of(0.3, suffix: ' kg', higherIsBetter: false),
+                  // Maintenance: the arrow without a judgement.
+                  Delta.of(0.2, suffix: ' kg', higherIsBetter: null),
                 ],
               ),
               Row(
@@ -1290,6 +1295,8 @@ class _AxisLineChart extends StatelessWidget {
         minY: 35,
         maxY: 67.5,
         lineBarsData: [
+          // A dashed plan under the data (weight hub: the planned pace).
+          s.guideLine(const [FlSpot(0, 40), FlSpot(3, 60)]),
           s.line([
             for (var i = 0; i < kg.length; i++) FlSpot(i.toDouble(), kg[i]),
           ]),

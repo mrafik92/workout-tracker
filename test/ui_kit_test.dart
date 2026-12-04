@@ -526,6 +526,59 @@ void main() {
         expect(find.text('0 kg'), findsOneWidget);
       });
 
+      testWidgets('Delta colours follow higherIsBetter', (tester) async {
+        final theme = _theme(name);
+        final c = theme.extension<AppColors>()!;
+        await tester.pumpWidget(
+          _host(
+            theme,
+            Column(
+              children: [
+                Delta.of(-0.4, suffix: ' kg', higherIsBetter: false),
+                Delta.of(0.3, suffix: ' kg', higherIsBetter: false),
+                Delta.of(0.2, suffix: ' kg', higherIsBetter: null),
+                Delta.of(-0.04, suffix: ' kg'),
+                const Delta.up('6.2%'),
+                const Delta.down('3%'),
+              ],
+            ),
+          ),
+        );
+        Color? colorOf(String text) =>
+            tester.widget<Text>(find.text(text)).style?.color;
+        expect(colorOf('▼ 0.4 kg'), c.success);
+        expect(colorOf('▲ 0.3 kg'), c.danger);
+        expect(colorOf('▲ 0.2 kg'), c.textMuted);
+        // A change that rounds to zero is no change: no arrow, muted.
+        expect(colorOf('0 kg'), c.textMuted);
+        expect(colorOf('▲ 6.2%'), c.success);
+        expect(colorOf('▼ 3%'), c.danger);
+      });
+
+      testWidgets('AppChartStyle guide line is dashed and muted', (
+        tester,
+      ) async {
+        final theme = _theme(name);
+        late AppChartStyle style;
+        await tester.pumpWidget(
+          _host(
+            theme,
+            Builder(
+              builder: (context) {
+                style = AppChartStyle.of(context);
+                return const SizedBox();
+              },
+            ),
+          ),
+        );
+        final guide = style.guideLine(const [FlSpot(0, 1), FlSpot(1, 2)]);
+        expect(guide.color, style.colors.textMuted);
+        expect(guide.dashArray, isNotNull);
+        expect(guide.isCurved, isFalse);
+        expect(guide.dotData.show, isFalse);
+        expect(guide.belowBarData.show, isFalse);
+      });
+
       testWidgets('Segmented and Choice report selection', (tester) async {
         final theme = _theme(name);
         String? segment;
