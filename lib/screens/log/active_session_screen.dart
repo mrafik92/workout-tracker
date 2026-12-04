@@ -416,6 +416,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
             weightKg: s.weightKg,
             reps: s.reps,
             durationSeconds: s.durationSeconds,
+            rir: s.rir,
           ),
       ];
     }
@@ -905,6 +906,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
                   weightKg: s.weightKg,
                   reps: s.reps,
                   durationSeconds: s.durationSeconds,
+                  rir: s.rir,
                 ),
             ],
         },

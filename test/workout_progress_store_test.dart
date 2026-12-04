@@ -16,7 +16,7 @@ void main() {
     sets: {
       7: [
         SavedSet(weightKg: 100, reps: 5),
-        SavedSet(weightKg: 102.5, reps: 4),
+        SavedSet(weightKg: 102.5, reps: 4, rir: 1.5),
       ],
       9: [SavedSet(weightKg: 0, reps: 0, durationSeconds: 45)],
     },
@@ -38,6 +38,7 @@ void main() {
     expect(loaded.sets[7]!.map((s) => (s.weightKg, s.reps)),
         [(100.0, 5), (102.5, 4)]);
     expect(loaded.sets[9]!.single.durationSeconds, 45);
+    expect(loaded.sets[7]!.map((s) => s.rir), [null, 1.5]);
     expect(loaded.items[0].type, 'standalone');
     expect(loaded.items[0].exerciseId, 7);
     expect(loaded.items[0].skippedSets, [2]);
@@ -82,6 +83,7 @@ void main() {
     expect(loaded.version, 1);
     expect(loaded.setIdx, 1);
     expect(loaded.sets[7]!.single.weightKg, 60.0);
+    expect(loaded.sets[7]!.single.rir, isNull);
     expect(loaded.items.single.exerciseId, 7);
   });
 

@@ -118,6 +118,45 @@ void main() {
   );
 
   testWidgets(
+    'RIR picked before an app kill survives resume and is saved',
+    (tester) async {
+      // Regression (#39): saved progress kept weight/reps/duration only, so
+      // resuming dropped the RIR of sets already done.
+      final harness = await _pumpActiveSession(
+        tester,
+        configure: (builder) async {
+          final squat = await builder.addStandalone('Back Squat', sets: 2);
+          return _SavedProgress.completeStandalone(
+            wodId: builder.wodId,
+            exerciseIds: [squat.exercise.id],
+            loggedSetsByExercise: {
+              squat.exercise.id: [
+                _setJson(weight: 100, reps: 5, rir: 2),
+                _setJson(weight: 102.5, reps: 5, rir: 0),
+              ],
+            },
+            currentSetIdx: 2,
+          );
+        },
+      );
+
+      await _openReview(tester);
+      await _tapReviewFinish(tester);
+      await _finishOverlay(tester);
+
+      final rows = await harness.db
+          .customSelect(
+            'SELECT set_number, rir, rpe FROM workout_sets ORDER BY set_number',
+          )
+          .get();
+      expect(
+        rows.map((r) => (r.read<double?>('rir'), r.read<double?>('rpe'))),
+        [(2.0, 8.0), (0.0, 10.0)],
+      );
+    },
+  );
+
+  testWidgets(
     'Finish does nothing while the resume prompt is up',
     (tester) async {
       // Regression (#24): the header's Finish stayed active behind the
@@ -1256,7 +1295,8 @@ Map<String, Object> _setJson({
   double weight = 0,
   int reps = 0,
   int duration = 0,
-}) => {'w': weight, 'r': reps, 'd': duration};
+  double? rir,
+}) => {'w': weight, 'r': reps, 'd': duration, 'i': ?rir};
 
 Map<String, Object?> _standaloneItemJson(
   WodExerciseEntry entry, {

@@ -77,25 +77,34 @@ class WorkoutProgress {
   }
 }
 
-/// One logged set: weight in kg, reps, and seconds for timed exercises.
+/// One logged set: weight in kg, reps, seconds for timed exercises, and the
+/// RIR the user picked (null when not recorded).
 class SavedSet {
   final double weightKg;
   final int reps;
   final int durationSeconds;
+  final double? rir;
 
   const SavedSet({
     required this.weightKg,
     required this.reps,
     this.durationSeconds = 0,
+    this.rir,
   });
 
-  Map<String, dynamic> toJson() =>
-      {'w': weightKg, 'r': reps, 'd': durationSeconds};
+  Map<String, dynamic> toJson() => {
+        'w': weightKg,
+        'r': reps,
+        'd': durationSeconds,
+        // Added for #39; older blobs have no `i` and resume with no RIR.
+        if (rir != null) 'i': rir,
+      };
 
   factory SavedSet.fromJson(Map<String, dynamic> json) => SavedSet(
         weightKg: (json['w'] as num?)?.toDouble() ?? 0,
         reps: (json['r'] as num?)?.toInt() ?? 0,
         durationSeconds: (json['d'] as num?)?.toInt() ?? 0,
+        rir: (json['i'] as num?)?.toDouble(),
       );
 }
 
