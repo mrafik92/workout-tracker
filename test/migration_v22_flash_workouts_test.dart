@@ -261,8 +261,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Tap 'Add Flash Workout' FAB on FlashWorkoutsScreen
-    await tester.tap(find.text('Add Flash Workout'));
+    // Tap 'New flash workout' on FlashWorkoutsScreen
+    await tester.tap(find.text('New flash workout'));
     await tester.pumpAndSettle();
 
     // Enter name, toggle reminder ON (defaults to 08:30 and Every day without typing)
@@ -272,7 +272,7 @@ void main() {
     expect(find.text('08:30'), findsOneWidget);
     expect(find.text('Every day'), findsOneWidget);
 
-    await tester.tap(find.text('Create & Add Exercises'));
+    await tester.tap(find.text('Create and add exercises'));
     await tester.pumpAndSettle();
 
     // Verify WodExerciseSetupScreen opened with no error
@@ -285,12 +285,12 @@ void main() {
     expect(find.text('Mobility'), findsOneWidget);
     expect(find.textContaining('Daily at 08:30'), findsOneWidget);
 
-    // Delete the empty flash workout via PopupMenuButton
-    await tester.tap(find.byIcon(Icons.more_vert));
+    // Delete the empty flash workout via its "more" menu
+    await tester.tap(find.byTooltip('Flash workout actions'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.tap(find.widgetWithText(TextButton, 'Delete'));
     await tester.pumpAndSettle();
 
     expect(find.text('Mobility'), findsNothing);
