@@ -137,16 +137,28 @@ class _SupplementRow extends ConsumerWidget {
   }
 }
 
-void showSupplementConsistencySheet(BuildContext context, DailyTask task) {
+/// Opens a supplement's consistency sheet (streak, last 7 and 30 days, this
+/// week's days to edit). [showManage] adds a "Manage" link to the
+/// supplements screen; pass false when the sheet opens from that screen.
+void showSupplementConsistencySheet(
+  BuildContext context,
+  DailyTask task, {
+  bool showManage = true,
+}) {
   showAppSheet<void>(
     context,
-    builder: (_) => _SupplementConsistencySheet(task: task),
+    builder: (_) =>
+        _SupplementConsistencySheet(task: task, showManage: showManage),
   );
 }
 
 class _SupplementConsistencySheet extends ConsumerWidget {
   final DailyTask task;
-  const _SupplementConsistencySheet({required this.task});
+  final bool showManage;
+  const _SupplementConsistencySheet({
+    required this.task,
+    required this.showManage,
+  });
 
   static const _dayLetters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
@@ -174,13 +186,17 @@ class _SupplementConsistencySheet extends ConsumerWidget {
 
     return AppSheet(
       title: task.name,
-      trailing: TextAction(
-        label: 'Manage',
-        onPressed: () {
-          Navigator.pop(context);
-          Navigator.of(context).push(glassRoute(const DailyTasksScreen()));
-        },
-      ),
+      trailing: showManage
+          ? TextAction(
+              label: 'Manage',
+              onPressed: () {
+                Navigator.pop(context);
+                Navigator.of(
+                  context,
+                ).push(glassRoute(const DailyTasksScreen()));
+              },
+            )
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
