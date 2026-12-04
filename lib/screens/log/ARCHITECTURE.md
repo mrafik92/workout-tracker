@@ -34,7 +34,7 @@ lib/screens/log/
     rest_view.dart               # RestView: logged line, countdown, RIR row, next set, ±15
     rir_row.dart                 # RirRow: 0–5+ in one row (Rest, the save view, later Set up/Finish)
     hold_view.dart               # HoldView: a running timed set; the whole surface stops it
-    set_up_view.dart             # SetUpView (not wired yet: S10)
+    set_up_view.dart             # SetUpView: next exercise, set-up countdown, load, note, ±15, I'm ready
     plan_sheet.dart              # PlanSheet (not wired yet: S11)
     finish_view.dart             # FinishView (not wired yet: S11)
     # The files below drove the old card list. Nothing on screen uses them
@@ -55,7 +55,7 @@ lib/screens/log/
     exercise_library_sheet.dart  # ExerciseLibrarySheet — searchable exercise picker
     rest_pill.dart               # Rest timer card (RingTimer + Skip) above the list
     resume_prompt_overlay.dart   # ResumePromptOverlay: resume / restart / discard panel
-    countdown_overlay.dart       # CountdownOverlay for circuit autopilot ("3…2…1")
+    countdown_overlay.dart       # CountdownOverlay before a timed circuit station that no Set up precedes
 ```
 
 ## Responsibilities
@@ -94,8 +94,11 @@ by `// ──` banner comments:
   `RirRow` (`_setLoggedRir` writes `rir` to that set; `rpe` is derived when the
   session is stored).
 - **Stages**: `_enterLift`, `_startRest` / `_adjustRest` / `_skipRest` /
-  `_onRestComplete`, `_startExerciseTimer` / `_stopExerciseTimer` (Hold), and
-  `_restoreStage` after a resume.
+  `_onRestComplete`, `_enterStageAfterRest`, `_startSetUp` / `_endSetUp` /
+  `_onSetUpComplete`, `_startExerciseTimer` / `_stopExerciseTimer` (Hold), and
+  `_restoreStage` after a resume. Rest and Set up share one countdown
+  (`_stageTimer`, `_stageSecondsLeft`, `_stageTotalSeconds`, `_stageEndsAt`,
+  ticked by `_startStageTicker`); `_adjustRest` is ±15 for both.
 - **Rest / Exercise timers + Audio + Notification**: countdowns and sound cues.
 - **Save / restore / Finish**: autosave through `WorkoutProgressStore`, resume,
   and saving the finished session in one transaction (#38).
@@ -127,7 +130,7 @@ the screen moves it and runs the timers. What each stage shows:
 | Lift | `LiftView` (weighted, bodyweight, timed; circuits add `CircuitStrip`) | none | start, end of a rest | Done (or Start for a timed set) |
 | Rest | `RestView` | `rest`, or `best` when the set was a new best | a set with `restStageSeconds > 0` | zero, or the primary button |
 | Hold | `HoldView` | `hold`, rising to the target | Start (or the circuit autopilot) | Stop / a tap anywhere / the target |
-| Set up | — (S10) | | shown as Lift until S10 | |
+| Set up | `SetUpView` | `setUp`, draining | after a rest that has `setupSeconds` waiting, or straight after the set when there is no rest | zero (go sound), "I'm ready", or −15 to zero |
 | Finish | — (S11) | | shown as Lift until S11 | |
 
 - **The flood** is `StateFlood(flood:, level: _level, child:)`. It builds its
@@ -144,10 +147,29 @@ the screen moves it and runs the timers. What each stage shows:
 - **Rest** counts down by ticks and re-reads `_restEndsAt` when the app comes
   back (`didChangeAppLifecycleState`). At zero it beeps and moves on by itself.
   ±15 changes the end time; when the rest outgrows its total, the total grows.
+- **Set up** runs when the next set is a different exercise (spec §3):
+  `_onDoneSet` passes `wodTemplate.setupSeconds` to `advanceAfterDoneSet`
+  and keeps the outcome's `setupSeconds` in `_setupAfterRest`. With a rest,
+  the rest shows "<time> to set up after this rest" and "Skip to set-up",
+  and `_enterStageAfterRest` starts the set-up when it ends (counted from
+  the rest's end, so time spent away from the app counts); without one,
+  Set up follows the set at once and shows the set's RIR row
+  (`_setUpFollowsSet`). Set-up time 0 turns it off; the same `exerciseId`
+  twice in a row skips it. The view shows the newest note of the next
+  exercise (`ExerciseNotesDao.getNotesForExercise`, loaded by
+  `_loadSetUpNote`). "I'm ready" is ignored for 400 ms after Done (the
+  double-tap guard), since it sits where Done was.
+- **Circuits**: a station change has no rest and a set-up of
+  `restBetweenExercisesSeconds`, or 15 s when that is 0 (decided by the
+  controller). When that set-up ends into a timed station, the hold starts
+  at once: the set-up's last ticks and go sound are the count-in, so the
+  3-2-1 `CountdownOverlay` no longer runs between stations. It still runs
+  before a timed station that no set-up precedes (a circuit's first station,
+  a new round). A round change rests and does not set up.
 - **Hold** stops itself at the target (the set's time, or `repRangeMin`), and
   logs the elapsed time 700 ms later. In a circuit, a timed station starts by
-  itself after the 3-2-1 `CountdownOverlay` (the autopilot); standalone timed
-  sets start from the Start button.
+  itself (the autopilot: after its set-up, or after the 3-2-1
+  `CountdownOverlay`); standalone timed sets start from the Start button.
 - **New best**: detection is unchanged (`personal_record_detection.dart` and
   the PR maps). The rest's flood is `best`, the chime plays, nothing waits for
   a tap. Editing a logged set still uses the old PR overlay (S11/S12).
@@ -157,8 +179,10 @@ the screen moves it and runs the timers. What each stage shows:
   both with the Finish stage and moves Finish into the plan sheet. Until then
   the plan button opens the current item's action sheet.
 - **Resume**: the stage and its end time are saved with the progress. A rest
-  with time left resumes into Rest ("Back to your rest"); anything else is
-  Lift.
+  or set-up with time left resumes into that stage; anything else is Lift.
+  The set-up that follows a resumed rest is not saved: `_setupAfterResumedRest`
+  reads it back from the cursor (a rest that ends at the start of a new item
+  whose exercise differs from the item before it).
 - **Wake lock**: held through `screenWakeLockProvider` from `initState`,
   released on pause and dispose, taken again on resume. Tests override the
   provider with `FakeScreenWakeLock`.
