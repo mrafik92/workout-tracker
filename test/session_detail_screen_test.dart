@@ -108,6 +108,38 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('a PR on an archived exercise counts and shows a badge', (
+    tester,
+  ) async {
+    // Regression (#21): the badges skipped archived exercises while the PR
+    // count included them, so the stat said 2 and one badge showed.
+    final session = await seed();
+    final row = await addExercise('Old Row', 'weighted_reps');
+    await db.setsDao.insertSet(
+      WorkoutSetsCompanion.insert(
+        sessionId: session.id,
+        exerciseId: row,
+        setNumber: 1,
+        weightKg: 60,
+        reps: 8,
+      ),
+    );
+    await (db.update(db.exercises)..where((e) => e.id.equals(row))).write(
+      const ExercisesCompanion(archived: Value(true)),
+    );
+    await pump(tester, session);
+
+    expect(find.byType(StatusBadge), findsNWidgets(2));
+    expect(
+      find.descendant(
+        of: find.widgetWithText(StatBlock, 'PRs'),
+        matching: find.text('2'),
+      ),
+      findsOneWidget,
+    );
+    await unmount(tester);
+  });
+
   testWidgets('long-press shows Edit and Delete; a bodyweight set saves', (
     tester,
   ) async {

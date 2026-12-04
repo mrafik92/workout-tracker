@@ -66,6 +66,25 @@ class SetsDao extends DatabaseAccessor<AppDatabase> with _$SetsDaoMixin {
             ]))
           .watch();
 
+  /// Each exercise's all-time top weight, archived exercises included. The
+  /// session PR count and the session detail's PR badges both measure
+  /// against this, so they always agree (#21).
+  static const _topWeightByExerciseSql =
+      'SELECT exercise_id, MAX(weight_kg) AS max_weight '
+      'FROM workout_sets '
+      'WHERE weight_kg > 0 '
+      'GROUP BY exercise_id';
+
+  /// [exerciseId] → all-time top weight in kg, for every exercise with a
+  /// weighted set. Re-emits when any set changes.
+  Stream<Map<int, double>> watchTopWeightByExercise() =>
+      customSelect(_topWeightByExerciseSql, readsFrom: {workoutSets})
+          .watch()
+          .map((rows) => {
+                for (final r in rows)
+                  r.read<int>('exercise_id'): r.read<double>('max_weight'),
+              });
+
   Future<Map<int, SessionSetStats>> getAllSessionStats() async {
     final results = await customSelect(
       'SELECT '
@@ -78,12 +97,8 @@ class SetsDao extends DatabaseAccessor<AppDatabase> with _$SetsDaoMixin {
       '  COUNT(DISTINCT CASE WHEN ws.weight_kg = ex_max.max_weight '
       '    AND ws.weight_kg > 0 THEN ws.exercise_id END) AS pr_count '
       'FROM workout_sets ws '
-      'LEFT JOIN ( '
-      '  SELECT exercise_id, MAX(weight_kg) AS max_weight '
-      '  FROM workout_sets '
-      '  WHERE weight_kg > 0 '
-      '  GROUP BY exercise_id '
-      ') ex_max ON ws.exercise_id = ex_max.exercise_id '
+      'LEFT JOIN ($_topWeightByExerciseSql) ex_max '
+      'ON ws.exercise_id = ex_max.exercise_id '
       'GROUP BY ws.session_id',
       readsFrom: {workoutSets},
     ).get();
