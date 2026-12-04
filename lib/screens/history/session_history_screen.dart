@@ -206,6 +206,18 @@ class _SessionRow extends ConsumerWidget {
     return Dismissible(
       key: ValueKey(session.id),
       direction: DismissDirection.endToStart,
+      // Deleting removes the session and every set in it: ask first (#22).
+      confirmDismiss: (_) async =>
+          await showAppConfirm(
+            context,
+            title: 'Delete session?',
+            message:
+                'Remove ${session.workoutName} and all its sets from your '
+                'history? This cannot be undone.',
+            confirmLabel: 'Delete',
+            destructive: true,
+          ) ==
+          true,
       onDismissed: (_) => _delete(context, ref),
       background: ColoredBox(
         color: c.wash(c.danger),
