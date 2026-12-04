@@ -435,6 +435,64 @@ void main() {
         expect(tester.getSize(find.byType(ProgressBar).first).height, 6);
       });
 
+      testWidgets('RangeBar places its band and dot, colours a flag', (
+        tester,
+      ) async {
+        final theme = _theme(name);
+        late AppColors colors;
+        await tester.pumpWidget(
+          _host(
+            theme,
+            Builder(
+              builder: (context) {
+                colors = context.colors;
+                return SizedBox(
+                  width: 300,
+                  child: Column(
+                    children: [
+                      const RangeBar(
+                        key: ValueKey('plain'),
+                        value: 6,
+                        low: 4,
+                        high: 20,
+                        max: 26,
+                        labels: ('Low', 'Good', 'High'),
+                      ),
+                      RangeBar(
+                        key: const ValueKey('flag'),
+                        value: 40, // beyond max: clamped to the end
+                        low: 3,
+                        high: 16,
+                        max: 21,
+                        color: colors.danger,
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+        expect(find.text('Low'), findsOneWidget);
+        expect(find.text('Good'), findsOneWidget);
+        expect(find.text('High'), findsOneWidget);
+
+        Iterable<BoxDecoration> dots(String key) => tester
+            .widgetList<DecoratedBox>(
+              find.descendant(
+                of: find.byKey(ValueKey(key)),
+                matching: find.byType(DecoratedBox),
+              ),
+            )
+            .map((d) => d.decoration as BoxDecoration)
+            .where((d) => d.shape == BoxShape.circle);
+        expect(dots('plain').single.color, colors.accent);
+        expect(dots('flag').single.color, colors.danger);
+        expect(colors.volumeRamp, hasLength(3));
+        expect(colors.volumeRamp.toSet(), hasLength(3));
+        expect(colors.volumeRamp.last, colors.accent);
+      });
+
       testWidgets('AppChartStyle line tooltips use the kit colours', (
         tester,
       ) async {

@@ -607,6 +607,28 @@ class _GalleryBodyState extends State<_GalleryBody> {
                 'Back Squat · not started',
                 const ProgressBar(value: 0),
               ),
+              _labelled(
+                'Chest · 6 sets against a 4–20 range',
+                const RangeBar(
+                  value: 6,
+                  low: 4,
+                  high: 20,
+                  max: 26,
+                  labels: ('Low', 'Good', 'High'),
+                ),
+              ),
+              Builder(
+                builder: (context) => _labelled(
+                  'Lats · 1.5 sets, under range (flagged)',
+                  RangeBar(
+                    value: 1.5,
+                    low: 3,
+                    high: 16,
+                    max: 21,
+                    color: context.colors.gold,
+                  ),
+                ),
+              ),
               Row(
                 spacing: AppSpace.sm,
                 children: const [

@@ -154,6 +154,127 @@ class ProgressBar extends StatelessWidget {
   }
 }
 
+/// Where a value sits against a target band ("your week vs healthy range"):
+/// a [ProgressBar]-sized `surfaceHigh` track, the band from [low] to
+/// [high] in `accentDim`, and a 12 dot at [value]. The dot is `accent`
+/// unless [color] says the value is flagged (`gold` under, `danger` over).
+/// [labels] are three `meta` words under the track: below, inside and above
+/// the band ("Low", "Good", "High").
+class RangeBar extends StatelessWidget {
+  const RangeBar({
+    super.key,
+    required this.value,
+    required this.low,
+    required this.high,
+    required this.max,
+    this.color,
+    this.labels,
+  });
+
+  final double value;
+
+  /// Start and end of the target band, on the same scale as [value].
+  final double low;
+  final double high;
+
+  /// The right end of the track.
+  final double max;
+
+  /// Dot colour; defaults to `accent`.
+  final Color? color;
+
+  /// Below, inside and above the band.
+  final (String, String, String)? labels;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final t = context.type;
+    double f(double v) => max <= 0 ? 0 : (v / max).clamp(0.0, 1.0);
+    final lo = f(low);
+    final hi = f(high).clamp(lo, 1.0);
+    final at = f(value);
+    const dot = 12.0;
+
+    return LayoutBuilder(
+      builder: (context, box) {
+        final w = box.maxWidth;
+        final dotLeft = (w * at - dot / 2).clamp(0.0, w - dot);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              height: dot,
+              child: Stack(
+                children: [
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: (dot - 6) / 2,
+                    height: 6,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: c.surfaceHigh,
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: w * lo,
+                    width: w * (hi - lo),
+                    top: (dot - 6) / 2,
+                    height: 6,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: c.accentDim,
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: dotLeft,
+                    top: 0,
+                    width: dot,
+                    height: dot,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: color ?? c.accent,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (labels case (final a, final b, final z)) ...[
+              const SizedBox(height: AppSpace.sm),
+              SizedBox(
+                height: 20,
+                child: Stack(
+                  children: [
+                    Positioned(left: 0, child: Text(a, style: t.meta)),
+                    Positioned(
+                      left: w * lo,
+                      width: w * (hi - lo),
+                      child: Text(
+                        b,
+                        style: t.meta,
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                    Positioned(right: 0, child: Text(z, style: t.meta)),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
 /// A labelled number: `meta` [label] over a `stat` [value] with its [unit]
 /// in muted text ("Volume this week" / "18.4 t"). [small] uses `statSmall`
 /// for secondary numbers. [caption] adds a `meta` line underneath

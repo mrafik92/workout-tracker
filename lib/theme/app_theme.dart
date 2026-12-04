@@ -242,7 +242,7 @@ class AppColors extends ThemeExtension<AppColors> {
     sheetDeep: Color(0xFF0F172A),
     neutral: Color(0xFF64748B),
     neutralDim: Color(0xFF334155),
-    volumeUnder: Color(0xFF6D28D9),
+    volumeUnder: Color(0xFFA16207), // dark gold, text-safe on white
     volumeOptimal: Color(0xFF047857),
     volumeOver: Color(0xFFBE123C),
     chartBar: Color(0xFF34D399),
@@ -278,6 +278,15 @@ class AppColors extends ThemeExtension<AppColors> {
   /// Accent pushed back toward the track: earlier periods beside the
   /// current one in a small bar chart.
   Color get accentDim => Color.lerp(accent, surfaceHigh, 0.55)!;
+
+  /// Volume as a single-hue ramp: [accent] in three steps over
+  /// [surfaceHigh] (low, mid, high). Used by the anatomical body map; an
+  /// untrained muscle stays [surfaceHigh].
+  List<Color> get volumeRamp => [
+        Color.lerp(surfaceHigh, accent, 0.42)!,
+        Color.lerp(surfaceHigh, accent, 0.7)!,
+        accent,
+      ];
 
   /// Transparent [surface], the outer stop of the hero glow.
   Color get surfaceClear => surface.withValues(alpha: 0);
