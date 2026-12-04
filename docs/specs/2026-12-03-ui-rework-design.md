@@ -52,10 +52,10 @@ a `Colors.white54`, or a one-off `withValues(alpha: …)` text colour.
 
 | Token | Value | Use |
 |---|---|---|
-| `background` | `#111113` | Screen. Flat, nothing painted on it. Deep charcoal, not black. |
-| `surface` | `#26262B` | Cards, tab bar base. |
-| `surfaceHigh` | `#333339` | Insets: fields, values, tiles, secondary buttons, tracks. |
-| `sheet` | `#222226` | Bottom sheets and dialogs. |
+| `background` | `#181C21` | Screen. Flat, nothing painted on it. A cool slate (after Philips Hue's dark UI). |
+| `surface` | `#2F3237` | Cards: a neutral grey clearly lifted off the slate, with `cardShadow` (black 30%, blur 16, y 6) beneath. |
+| `surfaceHigh` | `#3D4045` | Insets: fields, values, tiles, secondary buttons, tracks; the tab bar pill. |
+| `sheet` | `#25292F` | Bottom sheets and dialogs. |
 | `text` | `#EEEEF1` | Titles, values, body. |
 | `textMuted` | `#B2B3BA` | Labels, metadata, inactive tabs. |
 | `textFaint` | `#6F7077` | Placeholders, disabled, axis labels. Never for information the user must read. |
@@ -63,7 +63,7 @@ a `Colors.white54`, or a one-off `withValues(alpha: …)` text colour.
 | `cta` / `onCta` | `#3464CC` / `#FFFFFF` | Primary button, selected segment (5.5:1). |
 | `accent` | `#6FAAEA` | Data, links, eyebrow labels, icon tiles, selected tab tint. |
 | `success` | `#52CD86` | Done, up. |
-| `danger` | `#EF6567` | Down, destructive. |
+| `danger` | `#F47C76` | Down, destructive. |
 | `gold` | `#EEC651` | PRs. |
 
 `AppColors` already carries most of these. Add `text`, `textMuted`, `textFaint`, `surface`,
@@ -92,7 +92,8 @@ Caps only in `eyebrow`. No other sizes.
 - **Grid:** 4. Allowed gaps: 4, 8, 12, 16, 24.
 - **Screen gutter** 16. **Card padding** 16. **Gap between cards** 12. Row height at least 48.
 - **Radii:** card 20, control 12 (buttons 14), small 8, full only for the tab bar and status badges.
-- **Depth:** no borders, no shadows, no glows, no blur, no gradients. Two exceptions: the tab bar has
+- **Depth:** no borders, no glows, no blur, no gradients. Cards carry one soft `cardShadow` (revised
+  2026-12-04: flat cards read as muddy). Two further exceptions: the tab bar has
   one soft shadow, and the single hero card per screen has a faint accent glow in its top-right corner.
 - **Motion:** switching tabs (Today, Progress, Hub) is instant, with no transition (`TabStack`). A
   page flip and a fade-through were both tried and dropped. Tabs stay alive once visited and keep their

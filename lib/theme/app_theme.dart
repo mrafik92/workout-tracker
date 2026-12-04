@@ -93,6 +93,9 @@ class AppColors extends ThemeExtension<AppColors> {
   /// The one soft shadow allowed in the app: under the floating tab bar.
   final Color tabBarShadow;
 
+  /// The soft shadow under every card, lifting it off the background.
+  final Color cardShadow;
+
   /// The hero card's corner glow (the other allowed exception).
   final Color heroGlow;
 
@@ -119,6 +122,7 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.tabSelected,
     required this.onTabSelected,
     required this.tabBarShadow,
+    required this.cardShadow,
     required this.heroGlow,
     required this.scrim,
   });
@@ -126,23 +130,24 @@ class AppColors extends ThemeExtension<AppColors> {
   static const dark = AppColors(
     accent: Color(0xFF6FAAEA),
     success: Color(0xFF52CD86),
-    danger: Color(0xFFEF6567),
+    danger: Color(0xFFF47C76),
     gold: Color(0xFFEEC651),
     onSolid: Color(0xFF17171A),
     cta: Color(0xFF3464CC),
     onCta: Color(0xFFFFFFFF),
-    background: Color(0xFF111113),
-    surface: Color(0xFF26262B),
-    surfaceHigh: Color(0xFF333339),
-    sheet: Color(0xFF222226),
+    background: Color(0xFF181C21),
+    surface: Color(0xFF2F3237),
+    surfaceHigh: Color(0xFF3D4045),
+    sheet: Color(0xFF25292F),
     text: Color(0xFFEEEEF1),
     textMuted: Color(0xFFB2B3BA),
     textFaint: Color(0xFF6F7077),
     divider: Color(0x0FFFFFFF), // white at 6%
-    tabBar: Color(0xFF333339),
+    tabBar: Color(0xFF3D4045),
     tabSelected: Color(0x2E6FAAEA), // accent at 18%
-    onTabSelected: Color(0xFF9DC5F1), // lighter accent: 5:1 on its wash
+    onTabSelected: Color(0xFFB5D3F5), // lighter accent: 5:1 on its wash
     tabBarShadow: Color(0x59000000), // black at 35%
+    cardShadow: Color(0x4D000000), // black at 30%
     heroGlow: Color(0x3D6FAAEA), // accent at 24%
     scrim: Color(0x99000000), // black at 60%
   );
@@ -167,6 +172,7 @@ class AppColors extends ThemeExtension<AppColors> {
     tabSelected: Color(0x243065C0), // accent at 14%
     onTabSelected: Color(0xFF3065C0),
     tabBarShadow: Color(0x1F000000), // black at 12%
+    cardShadow: Color(0x0F000000), // black at 6%
     heroGlow: Color(0x243065C0), // accent at 14%
     scrim: Color(0x66000000), // black at 40%
   );
@@ -201,7 +207,7 @@ class AppColors extends ThemeExtension<AppColors> {
                 cta: const Color(0xFF8E9BFA),
                 onCta: const Color(0xFF161A3D),
                 tabSelected: const Color(0x2E8E9BFA), // accent at 18%
-                onTabSelected: const Color(0xFFB3BCFC),
+                onTabSelected: const Color(0xFFC3CAFD),
                 heroGlow: const Color(0x3D8E9BFA), // accent at 24%
               )
             : base.copyWith(
@@ -300,6 +306,7 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? tabSelected,
     Color? onTabSelected,
     Color? tabBarShadow,
+    Color? cardShadow,
     Color? heroGlow,
     Color? scrim,
   }) =>
@@ -323,6 +330,7 @@ class AppColors extends ThemeExtension<AppColors> {
         tabSelected: tabSelected ?? this.tabSelected,
         onTabSelected: onTabSelected ?? this.onTabSelected,
         tabBarShadow: tabBarShadow ?? this.tabBarShadow,
+        cardShadow: cardShadow ?? this.cardShadow,
         heroGlow: heroGlow ?? this.heroGlow,
         scrim: scrim ?? this.scrim,
       );
@@ -351,6 +359,7 @@ class AppColors extends ThemeExtension<AppColors> {
       tabSelected: mix(tabSelected, other.tabSelected),
       onTabSelected: mix(onTabSelected, other.onTabSelected),
       tabBarShadow: mix(tabBarShadow, other.tabBarShadow),
+      cardShadow: mix(cardShadow, other.cardShadow),
       heroGlow: mix(heroGlow, other.heroGlow),
       scrim: mix(scrim, other.scrim),
     );

@@ -58,9 +58,9 @@ void main() {
           contains(const FontFeature.tabularFigures()),
         );
         if (name == 'dark') {
-          expect(colors.background, const Color(0xFF111113));
-          expect(colors.surface, const Color(0xFF26262B));
-          expect(colors.surfaceHigh, const Color(0xFF333339));
+          expect(colors.background, const Color(0xFF181C21));
+          expect(colors.surface, const Color(0xFF2F3237));
+          expect(colors.surfaceHigh, const Color(0xFF3D4045));
           expect(colors.text, const Color(0xFFEEEEF1));
           expect(colors.textMuted, const Color(0xFFB2B3BA));
           expect(colors.textFaint, const Color(0xFF6F7077));
