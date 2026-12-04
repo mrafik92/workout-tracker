@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/database/app_database.dart';
 import 'package:workout_tracker/models/weight_goal_plan.dart';
+import 'package:workout_tracker/utils/profile_calculations.dart';
 import 'package:workout_tracker/utils/weight_goal_calculations.dart';
 
 BodyweightEntry _entry(int id, DateTime date, double kg) => BodyweightEntry(
@@ -76,7 +77,7 @@ void main() {
       expect(WeightGoalCalculations.paceWarningFor('lose', 0.4), isNull);
       expect(WeightGoalCalculations.paceWarningFor('lose', 0.5), isNull);
       expect(WeightGoalCalculations.paceWarningFor('lose', 0.6), 'warn');
-      expect(WeightGoalCalculations.paceWarningFor('lose', 0.99), 'warn');
+      expect(WeightGoalCalculations.paceWarningFor('lose', 0.98), 'warn');
       expect(WeightGoalCalculations.paceWarningFor('lose', 1.0), 'danger');
       expect(WeightGoalCalculations.paceWarningFor('lose', 1.5), 'danger');
     });
@@ -87,6 +88,34 @@ void main() {
       expect(WeightGoalCalculations.paceWarningFor('build', 0.3), 'warn');
       expect(WeightGoalCalculations.paceWarningFor('build', 0.74), 'warn');
       expect(WeightGoalCalculations.paceWarningFor('build', 0.75), 'danger');
+    });
+
+    test('a rate a hair above the recommended pace gets no warning', () {
+      // Regression (#20): 0.5004 matched the "Recommended" 0.5 option and
+      // drew the "Heads up" warning at the same time.
+      for (final (goal, recommended) in [('lose', 0.5), ('build', 0.25)]) {
+        final rate = recommended + 0.0004;
+        expect(WeightGoalCalculations.isSamePace(rate, recommended), isTrue);
+        expect(WeightGoalCalculations.paceWarningFor(goal, rate), isNull);
+        expect(
+          ProfileCalculations(
+            gender: 'male',
+            age: 30,
+            heightCm: 175,
+            weightKg: 80,
+            targetWeightKg: 70,
+            fitnessGoal: goal,
+            activityLevel: 'moderate',
+            weeklyRateKg: rate,
+          ).paceWarning,
+          isNull,
+        );
+      }
+    });
+
+    test('a rate a hair below the danger line is not recommended', () {
+      expect(WeightGoalCalculations.paceWarningFor('lose', 0.9996), 'danger');
+      expect(WeightGoalCalculations.paceWarningFor('build', 0.7496), 'danger');
     });
   });
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../utils/profile_calculations.dart';
+import '../../../utils/weight_goal_calculations.dart';
 import '../../../widgets/ui/ui.dart';
 
 // ── About you ─────────────────────────────────────────────────────────────────
@@ -138,16 +139,8 @@ class _Labelled extends StatelessWidget {
 
 /// How a weekly pace is judged: `null` is fine, `'warn'` is aggressive,
 /// `'danger'` is not recommended. Matches [ProfileCalculations.paceWarning].
-String? profilePaceLevel(String goal, double rate) {
-  if (goal == 'lose') {
-    if (rate >= 1.0) return 'danger';
-    if (rate > 0.5) return 'warn';
-  } else if (goal == 'build') {
-    if (rate >= 0.75) return 'danger';
-    if (rate > 0.25) return 'warn';
-  }
-  return null;
-}
+String? profilePaceLevel(String goal, double rate) =>
+    WeightGoalCalculations.paceWarningFor(goal, rate);
 
 /// The colour for a pace level: `success`, `warning` or `danger`.
 Color profileLevelColor(BuildContext context, String? level) {
@@ -201,7 +194,7 @@ class ProfileGoalCard extends StatelessWidget {
     final hasPace = goal == 'lose' || goal == 'build';
     final options = goal == 'lose' ? _loseOptions : _buildOptions;
     final match = options
-        .where((o) => (weeklyRateKg - o.$1).abs() < 0.01)
+        .where((o) => WeightGoalCalculations.isSamePace(weeklyRateKg, o.$1))
         .firstOrNull;
 
     return AppCard(

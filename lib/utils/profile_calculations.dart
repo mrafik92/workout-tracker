@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'weight_goal_calculations.dart';
+
 class ProfileCalculations {
   final String gender;
   final int age;
@@ -123,20 +125,8 @@ class ProfileCalculations {
   // ── Pace warning ─────────────────────────────────────────────────────────────
 
   /// null = safe, 'warn' = aggressive, 'danger' = very aggressive
-  String? get paceWarning {
-    switch (fitnessGoal) {
-      case 'lose':
-        if (weeklyRateKg >= 1.0) return 'danger';
-        if (weeklyRateKg > 0.5) return 'warn';
-        return null;
-      case 'build':
-        if (weeklyRateKg >= 0.75) return 'danger';
-        if (weeklyRateKg > 0.25) return 'warn';
-        return null;
-      default:
-        return null;
-    }
-  }
+  String? get paceWarning =>
+      WeightGoalCalculations.paceWarningFor(fitnessGoal, weeklyRateKg);
 
   // ── Timeline ─────────────────────────────────────────────────────────────────
 
