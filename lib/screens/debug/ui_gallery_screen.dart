@@ -794,6 +794,29 @@ class _GalleryBodyState extends State<_GalleryBody> {
             ],
           ),
         ),
+        gap,
+        AppCard(
+          child: WheelPicker(
+            height: 176,
+            separators: const [':'],
+            columns: [
+              WheelColumn(
+                itemCount: 24,
+                looping: true,
+                label: (i) => i.toString().padLeft(2, '0'),
+                initialIndex: 8,
+                onChanged: (_) {},
+              ),
+              WheelColumn(
+                itemCount: 60,
+                looping: true,
+                label: (i) => i.toString().padLeft(2, '0'),
+                initialIndex: 30,
+                onChanged: (_) {},
+              ),
+            ],
+          ),
+        ),
 
         // ── Controls ──────────────────────────────────────────────────────
         const GroupLabel('Buttons'),
@@ -882,24 +905,22 @@ class _GalleryBodyState extends State<_GalleryBody> {
                 ],
               ),
               const CardHeader(label: 'Reminder days'),
-              Wrap(
-                spacing: AppSpace.sm,
-                runSpacing: AppSpace.sm,
+              Row(
+                spacing: AppSpace.xs,
                 children: [
                   for (var i = 0; i < 7; i++)
-                    Choice(
-                      label: _dayNames[i],
-                      selected: _days.contains(i),
-                      onSelected: (on) =>
-                          setState(() => on ? _days.add(i) : _days.remove(i)),
+                    Expanded(
+                      child: Choice(
+                        label: _dayNames[i].substring(0, 1),
+                        fill: true,
+                        selected: _days.contains(i),
+                        onSelected: (on) =>
+                            setState(() => on ? _days.add(i) : _days.remove(i)),
+                      ),
                     ),
-                  const Choice(
-                    label: 'Locked',
-                    selected: false,
-                    onSelected: null,
-                  ),
                 ],
               ),
+              const Choice(label: 'Locked', selected: false, onSelected: null),
             ],
           ),
         ),

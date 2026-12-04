@@ -86,6 +86,10 @@ class Segmented<T> extends StatelessWidget {
 /// Where a pick has two ranks (a primary and secondary muscles), pass
 /// [soft] for the second rank: when selected it fills with `wash(accent)`
 /// and `accent` text, so the white primary still stands out.
+///
+/// For a fixed row of short options that share the width equally (the
+/// seven weekdays of a reminder), put each in an `Expanded` and pass
+/// [fill]: the choice drops its side padding and centres its label.
 class Choice extends StatelessWidget {
   const Choice({
     super.key,
@@ -93,11 +97,15 @@ class Choice extends StatelessWidget {
     required this.selected,
     required this.onSelected,
     this.soft = false,
+    this.fill = false,
     this.semanticValue,
   });
 
   final String label;
   final bool selected;
+
+  /// Fill the width given and centre the label, with no side padding.
+  final bool fill;
 
   /// Second-rank selection: `wash(accent)` fill, `accent` text.
   final bool soft;
@@ -128,13 +136,14 @@ class Choice extends StatelessWidget {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
           height: 36,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          padding: EdgeInsets.symmetric(horizontal: this.fill ? 0 : 14),
           decoration: BoxDecoration(
             color: fill,
             borderRadius: BorderRadius.circular(AppRadius.tile),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Text(
                 label,
@@ -152,9 +161,12 @@ class Choice extends StatelessWidget {
 }
 
 /// One drum column of a [WheelPicker]: an age, the whole kilos of a weight,
-/// the half-kilo digit. The selected item is `statSmall` in `text`; the
-/// others fade out with distance. No fill of its own: the [WheelPicker]
-/// draws the selection band behind every column.
+/// the half-kilo digit, the hours of a time. The selected item is
+/// `statSmall` in `text`; the others are `textFaint`. No fill of its own:
+/// the [WheelPicker] draws the selection band behind every column.
+///
+/// [looping] wraps around (59 → 00 for minutes): [onChanged] still gets an
+/// index between 0 and `itemCount - 1`.
 class WheelColumn {
   const WheelColumn({
     required this.itemCount,
@@ -162,9 +174,13 @@ class WheelColumn {
     required this.initialIndex,
     required this.onChanged,
     this.width = 88,
+    this.looping = false,
   });
 
   final int itemCount;
+
+  /// Wrap around from the last item to the first and back.
+  final bool looping;
 
   /// Text for the item at an index ("25", "0", "5").
   final String Function(int index) label;
@@ -257,6 +273,14 @@ class _WheelDrumState extends State<_WheelDrum> {
     initialItem: widget.column.initialIndex,
   );
 
+  /// The raw (unwrapped) index under the band.
+  late int _selected = widget.column.initialIndex;
+
+  int _wrap(int i) {
+    final n = widget.column.itemCount;
+    return ((i % n) + n) % n;
+  }
+
   @override
   void dispose() {
     _ctrl.dispose();
@@ -265,7 +289,10 @@ class _WheelDrumState extends State<_WheelDrum> {
 
   @override
   Widget build(BuildContext context) {
-    final style = context.type.statSmall.copyWith(color: context.colors.text);
+    final c = context.colors;
+    final base = context.type.statSmall;
+    final selectedStyle = base.copyWith(color: c.text);
+    final otherStyle = base.copyWith(color: c.textFaint);
     final col = widget.column;
     return SizedBox(
       width: col.width,
@@ -274,12 +301,24 @@ class _WheelDrumState extends State<_WheelDrum> {
         itemExtent: widget.extent,
         perspective: 0.004,
         diameterRatio: 1.5,
-        overAndUnderCenterOpacity: 0.4,
         physics: const FixedExtentScrollPhysics(),
-        onSelectedItemChanged: col.onChanged,
+        onSelectedItemChanged: (i) {
+          if (col.itemCount == 0) return;
+          setState(() => _selected = i);
+          col.onChanged(col.looping ? _wrap(i) : i);
+        },
         childDelegate: ListWheelChildBuilderDelegate(
-          childCount: col.itemCount,
-          builder: (_, i) => Center(child: Text(col.label(i), style: style)),
+          childCount: col.looping ? null : col.itemCount,
+          builder: (_, i) {
+            if (col.itemCount == 0) return null;
+            if (!col.looping && (i < 0 || i >= col.itemCount)) return null;
+            return Center(
+              child: Text(
+                col.label(col.looping ? _wrap(i) : i),
+                style: i == _selected ? selectedStyle : otherStyle,
+              ),
+            );
+          },
         ),
       ),
     );

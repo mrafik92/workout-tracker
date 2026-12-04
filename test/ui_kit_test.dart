@@ -213,6 +213,88 @@ void main() {
         expect(half, 1);
       });
 
+      testWidgets('WheelPicker: selected row in text, others textFaint', (
+        tester,
+      ) async {
+        final theme = _theme(name);
+        final c = theme.extension<AppColors>()!;
+        await tester.pumpWidget(
+          _host(
+            theme,
+            WheelPicker(
+              columns: [
+                WheelColumn(
+                  itemCount: 10,
+                  label: (i) => 'n$i',
+                  initialIndex: 4,
+                  onChanged: (_) {},
+                ),
+              ],
+            ),
+          ),
+        );
+        Color colorOf(String s) =>
+            tester.widget<Text>(find.text(s)).style!.color!;
+        expect(colorOf('n4'), c.text);
+        expect(colorOf('n3'), c.textFaint);
+        expect(colorOf('n5'), c.textFaint);
+        expect(
+          tester.widget<Text>(find.text('n4')).style!.fontWeight,
+          FontWeight.w700,
+        );
+        await tester.drag(
+          find.byType(ListWheelScrollView),
+          const Offset(0, -44),
+        );
+        await tester.pumpAndSettle();
+        expect(colorOf('n5'), c.text);
+        expect(colorOf('n4'), c.textFaint);
+      });
+
+      testWidgets('a looping WheelColumn wraps both ways', (tester) async {
+        final theme = _theme(name);
+        int? minute;
+        await tester.pumpWidget(
+          _host(
+            theme,
+            WheelPicker(
+              separators: const [':'],
+              columns: [
+                WheelColumn(
+                  itemCount: 24,
+                  looping: true,
+                  label: (i) => 'h$i',
+                  initialIndex: 0,
+                  onChanged: (_) {},
+                ),
+                WheelColumn(
+                  itemCount: 60,
+                  looping: true,
+                  label: (i) => 'm$i',
+                  initialIndex: 59,
+                  onChanged: (i) => minute = i,
+                ),
+              ],
+            ),
+          ),
+        );
+        // Above 0 on the hours drum sits 23.
+        expect(find.text('h23'), findsOneWidget);
+        expect(find.text('m0'), findsOneWidget);
+        await tester.drag(
+          find.byType(ListWheelScrollView).last,
+          const Offset(0, -44),
+        );
+        await tester.pumpAndSettle();
+        expect(minute, 0);
+        await tester.drag(
+          find.byType(ListWheelScrollView).last,
+          const Offset(0, 88),
+        );
+        await tester.pumpAndSettle();
+        expect(minute, 58);
+      });
+
       testWidgets('CardHeader with value, delta, badge and action', (
         tester,
       ) async {
@@ -667,6 +749,39 @@ void main() {
         expect(textOf('Triceps'), c.accent);
         expect(fillOf('Abs'), c.surfaceHigh, reason: 'soft only when selected');
         expect(textOf('Abs'), c.text);
+      });
+
+      testWidgets('a fill Choice takes its width and centres the label', (
+        tester,
+      ) async {
+        final theme = _theme(name);
+        var tapped = false;
+        await tester.pumpWidget(
+          _host(
+            theme,
+            Row(
+              children: [
+                for (final d in ['M', 'T', 'W'])
+                  Expanded(
+                    child: Choice(
+                      label: d,
+                      fill: true,
+                      selected: d == 'M',
+                      onSelected: (_) => tapped = true,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+        final box = tester.getRect(
+          find.ancestor(of: find.text('W'), matching: find.byType(Choice)),
+        );
+        final label = tester.getRect(find.text('W'));
+        expect(box.width, greaterThan(label.width * 3));
+        expect((box.center.dx - label.center.dx).abs(), lessThan(1));
+        await tester.tap(find.text('T'));
+        expect(tapped, isTrue);
       });
 
       testWidgets('ProgressBar, StatBlock, RingTimer, charts', (tester) async {
