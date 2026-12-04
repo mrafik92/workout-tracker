@@ -77,7 +77,6 @@ class FlashWorkoutsScreen extends ConsumerWidget {
                               WodExerciseSetupScreen(wodTemplateId: wod.id),
                             ),
                           );
-                          ref.invalidate(flashWorkoutResultProvider(wod.id));
                         },
                         onEditSettings: () =>
                             showFlashWorkoutDialog(context, ref, wod),
@@ -140,8 +139,6 @@ class FlashWorkoutsScreen extends ConsumerWidget {
       } else {
         await db.programsDao.deleteWodTemplate(wod.id);
       }
-      ref.invalidate(flashWorkoutsProvider);
-      ref.invalidate(flashWorkoutResultProvider(wod.id));
       try {
         await WorkoutProgressStore.clear(wod.id);
       } catch (_) {}
@@ -185,7 +182,6 @@ Future<void> showFlashWorkoutDialog(
       ),
     );
     createdId = id;
-    ref.invalidate(flashWorkoutsProvider);
     if (form.reminderHour != null && form.reminderMinute != null) {
       scheduleErr = await NotificationService.scheduleFlashWorkoutReminder(
         wodId: id,
@@ -206,8 +202,6 @@ Future<void> showFlashWorkoutDialog(
         reminderMinute: Value(form.reminderMinute),
       ),
     );
-    ref.invalidate(flashWorkoutsProvider);
-    ref.invalidate(flashWorkoutResultProvider(existing.id));
     await NotificationService.cancelFlashWorkoutReminder(existing.id);
     if (form.reminderHour != null && form.reminderMinute != null) {
       scheduleErr = await NotificationService.scheduleFlashWorkoutReminder(
@@ -238,7 +232,6 @@ Future<void> showFlashWorkoutDialog(
     await Navigator.of(
       context,
     ).push(glassRoute(WodExerciseSetupScreen(wodTemplateId: createdId)));
-    ref.invalidate(flashWorkoutResultProvider(createdId));
   }
 }
 
@@ -420,7 +413,6 @@ class _FlashWorkoutTileState extends ConsumerState<_FlashWorkoutTile> {
     await Navigator.of(
       context,
     ).push(glassRoute(ActiveSessionScreen(result: result)));
-    ref.invalidate(flashWorkoutResultProvider(wod.id));
     await _checkProgress();
   }
 

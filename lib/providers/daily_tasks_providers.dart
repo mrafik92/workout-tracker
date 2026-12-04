@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../database/app_database.dart';
 import 'database_provider.dart';
+import 'data_changes_provider.dart';
 
 final dailyTasksProvider = StreamProvider<List<DailyTask>>((ref) {
   return ref.watch(databaseProvider).dailyTasksDao.watchAllTasks();
@@ -31,7 +32,7 @@ final taskLast7DaysProvider =
 final taskConsistencyProvider =
     FutureProvider.family<(int, int), int>((ref, taskId) {
   // Re-run whenever any completion changes
-  ref.watch(todayCompletionsProvider);
+  ref.refreshOn(const [DataScope.dailyTasks]);
   return ref
       .read(databaseProvider)
       .dailyTasksDao

@@ -5,12 +5,8 @@ import '../../database/app_database.dart';
 import '../../database/daos/exercises_dao.dart' show ExerciseDeleteOutcome;
 import '../../models/exercise_muscle_seed.dart';
 import '../../models/exercise_tracking_mode.dart';
-import '../../providers/challenges_providers.dart';
 import '../../providers/database_provider.dart';
 import '../../providers/exercise_providers.dart';
-import '../../providers/home_providers.dart';
-import '../../providers/muscle_volume_provider.dart';
-import '../../providers/next_workout_provider.dart';
 import '../../utils/constants.dart';
 import '../../utils/exercise_deduplicator.dart';
 import '../../widgets/ui/ui.dart';
@@ -351,11 +347,6 @@ class _ExerciseLibraryScreenState extends ConsumerState<ExerciseLibraryScreen> {
         sourceId: source.id,
         targetId: target.id,
       );
-      ref.invalidate(nextWodProvider);
-      ref.invalidate(progressiveOverloadProvider);
-      ref.invalidate(weeklyMuscleVolumeProvider);
-      ref.invalidate(activeChallengesProvider);
-      ref.invalidate(completedChallengesProvider);
       messenger.showSnackBar(
         SnackBar(
           content: Text(

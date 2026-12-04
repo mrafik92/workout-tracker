@@ -322,7 +322,6 @@ class _PersonalRecordsScreenState extends ConsumerState<PersonalRecordsScreen> {
         .read(databaseProvider)
         .setsDao
         .deleteSetsByExercise(record.exerciseId);
-    ref.invalidate(personalRecordsProvider);
   }
 
   void _openHistory(BuildContext context, PersonalRecordEntry record) {

@@ -14,10 +14,7 @@ import '../../models/next_wod_result.dart';
 import '../../models/weight_suggestion.dart';
 import '../../models/wod_item.dart';
 import '../../providers/database_provider.dart';
-import '../../providers/flash_workouts_providers.dart';
-import '../../providers/home_providers.dart';
 import '../../providers/next_workout_provider.dart';
-import '../../providers/program_providers.dart';
 import '../../widgets/celebration_overlay.dart';
 import '../../widgets/ui/ui.dart';
 import 'models/session_models.dart';
@@ -1255,12 +1252,6 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     NotificationService.cancelWorkoutStatus();
     await _clearProgress();
 
-    ref.invalidate(nextWodProvider);
-    ref.invalidate(activeProgramProvider);
-    ref.invalidate(currentProgramWeekProvider);
-    ref.invalidate(pointsScoreProvider);
-    ref.invalidate(flashWorkoutResultProvider(wod.id));
-    ref.invalidate(flashWorkoutConsistencyProvider(wod.id));
     if (mounted) {
       await showWorkoutCompleteOverlay(context, wod.name);
       if (mounted) Navigator.of(context).pop();
@@ -1489,8 +1480,6 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
           .read(databaseProvider)
           .programsDao
           .deleteWodTemplateExercise(templateExerciseId);
-      ref.invalidate(nextWodProvider);
-      ref.invalidate(allCurrentPhaseWodsProvider);
       if (!mounted) {
         return;
       }
@@ -2367,8 +2356,6 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
 
     final templateExercise =
         await _insertProgramExercise(insertAt, exercise, sets, repMin, repMax);
-    ref.invalidate(nextWodProvider);
-    ref.invalidate(allCurrentPhaseWodsProvider);
     if (!mounted) {
       return;
     }

@@ -67,8 +67,6 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
     );
     if (confirmed != true) return;
     await ref.read(databaseProvider).setsDao.deleteSet(setId);
-    ref.invalidate(personalRecordsProvider);
-    ref.invalidate(allSessionStatsProvider);
     setState(() => _pressedSetId = null);
   }
 
@@ -81,8 +79,6 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
         exerciseName: exercise?.name ?? 'Exercise',
         mode: exercise?.mode ?? ExerciseTrackingMode.weightedReps,
         onSaved: () {
-          ref.invalidate(personalRecordsProvider);
-          ref.invalidate(allSessionStatsProvider);
           ref
               .read(databaseProvider)
               .setsDao

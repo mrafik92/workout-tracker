@@ -3,6 +3,7 @@ import '../database/app_database.dart';
 import '../models/exercise_tracking_mode.dart';
 import 'database_provider.dart';
 import 'exercise_providers.dart';
+import 'data_changes_provider.dart';
 
 class ChallengeViewData {
   final Challenge challenge;
@@ -150,6 +151,9 @@ String fmtChallengeKg(double v) =>
 
 final activeChallengesProvider =
     StreamProvider<List<ChallengeViewData>>((ref) {
+  // The query only watches `challenges`; attempts and milestones are read
+  // per emission, so refresh when those tables change too.
+  ref.refreshOn(const [DataScope.challenges]);
   final db = ref.watch(databaseProvider);
   final exercises = ref.watch(exercisesProvider).valueOrNull ?? const [];
   final exMap = {for (final e in exercises) e.id: e};
@@ -175,6 +179,7 @@ final activeChallengesProvider =
 
 final completedChallengesProvider =
     StreamProvider<List<ChallengeViewData>>((ref) {
+  ref.refreshOn(const [DataScope.challenges]);
   final db = ref.watch(databaseProvider);
   final exercises = ref.watch(exercisesProvider).valueOrNull ?? const [];
   final exMap = {for (final e in exercises) e.id: e};

@@ -65,7 +65,10 @@ lib/
 - **DB access**: `ref.read(databaseProvider)` returns a single `AppDatabase`, then `db.<x>Dao.method()`.
   Widgets/screens must not write raw SQL. Put queries in a DAO.
 - **State**: Riverpod for data and DI. `setState` for local UI state. Reactive lists should come from DAO
-  `watch…()` streams exposed as `StreamProvider`s.
+  `watch…()` streams exposed as `StreamProvider`s. A derived `FutureProvider` that reads the DB calls
+  `ref.refreshOn(const [DataScope.sessions, …])` (`providers/data_changes_provider.dart`) for the tables
+  it reads, so it refreshes after any write. Screens don't `ref.invalidate` DB-backed providers after
+  writing; only providers backed by SharedPreferences still need that.
 - **Active session** (`lib/screens/log/`) is the most complex area: a 2.8k-line
   `active_session_screen.dart` state class owns all logic, and the widgets are logic-free. **Read
   [`lib/screens/log/ARCHITECTURE.md`](lib/screens/log/ARCHITECTURE.md) before touching it.** That file covers

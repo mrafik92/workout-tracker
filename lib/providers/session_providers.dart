@@ -5,6 +5,7 @@ import '../database/daos/sessions_dao.dart';
 import '../database/daos/sets_dao.dart';
 import '../models/personal_record_entry.dart';
 import 'database_provider.dart';
+import 'data_changes_provider.dart';
 
 class ExerciseLiftGoal {
   final int exerciseId;
@@ -154,6 +155,7 @@ final sessionHistoryProvider =
 /// All exercises with at least one logged set, with PR and estimated 1RM.
 final personalRecordsProvider =
     FutureProvider<List<PersonalRecordEntry>>((ref) {
+  ref.refreshOn(const [DataScope.sessions, DataScope.exercises]);
   return ref.watch(databaseProvider).setsDao.getAllPersonalRecords();
 });
 
@@ -175,8 +177,9 @@ final recordByExerciseProvider = StreamProvider<Map<int, double>>((ref) {
 });
 
 /// Batch stats (volume, sets, RIR, top weight, PR count) for every session.
-/// Invalidated after any set edit or delete so the history list stays fresh.
+/// Refreshes after any set or session change so the history list stays fresh.
 final allSessionStatsProvider =
     FutureProvider<Map<int, SessionSetStats>>((ref) {
+  ref.refreshOn(const [DataScope.sessions, DataScope.exercises]);
   return ref.watch(databaseProvider).setsDao.getAllSessionStats();
 });

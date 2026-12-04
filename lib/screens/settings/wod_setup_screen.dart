@@ -3,8 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:drift/drift.dart' show Value;
 import '../../database/app_database.dart';
 import '../../providers/database_provider.dart';
-import '../../providers/muscle_volume_provider.dart';
-import '../../providers/next_workout_provider.dart';
 import '../../widgets/glass_route.dart';
 import '../../widgets/ui/ui.dart';
 import '../reports/weekly_muscle_report_screen.dart';
@@ -62,7 +60,6 @@ class _WodSetupScreenState extends ConsumerState<WodSetupScreen> {
       ),
     );
     await _load();
-    ref.invalidate(nextWodProvider);
     // Navigate directly to exercise setup for the new WOD
     if (mounted) {
       Navigator.of(context).push(
@@ -109,7 +106,6 @@ class _WodSetupScreenState extends ConsumerState<WodSetupScreen> {
     );
     if (confirmed != true) return;
     await ref.read(databaseProvider).programsDao.deleteWodTemplate(wod.id);
-    ref.invalidate(nextWodProvider);
     _load();
   }
 
@@ -135,7 +131,6 @@ class _WodSetupScreenState extends ConsumerState<WodSetupScreen> {
                     label: 'Analyze volume',
                     icon: Icons.radar_rounded,
                     onPressed: () {
-                      ref.invalidate(phaseMuscleVolumeProvider(widget.phaseId));
                       Navigator.of(context).push(
                         glassRoute(
                           WeeklyMuscleReportScreen(phaseId: widget.phaseId),
