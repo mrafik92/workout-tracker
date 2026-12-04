@@ -379,7 +379,7 @@ class _WeightGoalSetupScreenState extends ConsumerState<WeightGoalSetupScreen> {
     final maintain = preview.plan.goalDirection == 'maintain';
     final paceColor = switch (warning) {
       'danger' => c.danger,
-      'warn' => c.warning,
+      'warn' => c.gold,
       _ => c.success,
     };
     Widget macro(String label, double grams) => Expanded(
@@ -421,7 +421,7 @@ class _WeightGoalSetupScreenState extends ConsumerState<WeightGoalSetupScreen> {
   Widget _warningCard(String level) {
     final t = context.type;
     final isDanger = level == 'danger';
-    final color = isDanger ? context.colors.danger : context.colors.warning;
+    final color = isDanger ? context.colors.danger : context.colors.gold;
     final recommended = _recommendedRateFor(_goalDirection);
     return AppCard(
       child: Column(

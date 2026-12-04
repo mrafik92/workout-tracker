@@ -254,7 +254,7 @@ void main() {
           databaseProvider.overrideWithValue(db),
         ],
         child: MaterialApp(
-          theme: AppThemeData.dark(AppPaletteLibrary.defaultPalette),
+          theme: AppThemeData.dark(),
           home: const FlashWorkoutsScreen(),
         ),
       ),
@@ -311,7 +311,7 @@ void main() {
           databaseProvider.overrideWithValue(db),
         ],
         child: MaterialApp(
-          theme: AppThemeData.dark(AppPaletteLibrary.defaultPalette),
+          theme: AppThemeData.dark(),
           home: const Scaffold(body: HomeScreen()),
         ),
       ),

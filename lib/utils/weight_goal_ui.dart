@@ -6,7 +6,7 @@ import 'weight_goal_calculations.dart';
 /// post-weigh-in status and Today's bodyweight card agree on wording.
 ///
 /// Colours are the meaning tokens only (spec §2.4): `success` when the
-/// plan is working (on track, ahead, stable, goal reached), `warning` when
+/// plan is working (on track, ahead, stable, goal reached), `gold` when
 /// it needs attention (behind, too fast, plateau), `danger` for an unsafe
 /// pace, and `textMuted` while there is nothing to judge yet. The verdict
 /// is always written out, so meaning never rests on colour alone.
@@ -35,11 +35,11 @@ class WeightGoalStatusStyle {
         label: 'Ahead of pace',
       ),
       WeightGoalVerdict.behind => WeightGoalStatusStyle(
-        color: colors.warning,
+        color: colors.gold,
         label: 'Behind pace',
       ),
       WeightGoalVerdict.tooFast => WeightGoalStatusStyle(
-        color: colors.warning,
+        color: colors.gold,
         label: 'Too fast',
       ),
       WeightGoalVerdict.unsafe => WeightGoalStatusStyle(
@@ -47,7 +47,7 @@ class WeightGoalStatusStyle {
         label: 'Unsafe pace',
       ),
       WeightGoalVerdict.plateau => WeightGoalStatusStyle(
-        color: colors.warning,
+        color: colors.gold,
         label: 'Plateau',
       ),
       WeightGoalVerdict.maintenanceOnTrack => WeightGoalStatusStyle(

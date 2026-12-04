@@ -317,7 +317,7 @@ class _PrOverlayState extends State<_PrOverlay> with TickerProviderStateMixin {
                         AppSpace.lg,
                       ),
                       decoration: BoxDecoration(
-                        color: c.sheetSurface,
+                        color: c.sheet,
                         borderRadius: BorderRadius.circular(AppRadius.card),
                       ),
                       child: Column(

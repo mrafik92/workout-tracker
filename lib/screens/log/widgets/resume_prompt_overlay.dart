@@ -48,7 +48,7 @@ class ResumePromptOverlay extends StatelessWidget {
               AppSpace.card + bottom,
             ),
             decoration: BoxDecoration(
-              color: c.sheetSurface,
+              color: c.sheet,
               borderRadius: const BorderRadius.vertical(
                 top: Radius.circular(AppRadius.sheet),
               ),

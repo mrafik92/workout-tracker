@@ -13,9 +13,7 @@ import 'package:workout_tracker/theme/app_theme.dart';
 import 'package:workout_tracker/widgets/ui/ui.dart';
 
 Widget _host(Widget child, {bool dark = true}) => MaterialApp(
-  theme: dark
-      ? AppThemeData.dark(AppPaletteLibrary.defaultPalette)
-      : AppThemeData.light(AppPaletteLibrary.defaultPalette),
+  theme: dark ? AppThemeData.dark() : AppThemeData.light(),
   home: Scaffold(
     body: Padding(padding: const EdgeInsets.all(16), child: child),
   ),

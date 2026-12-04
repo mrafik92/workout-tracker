@@ -26,8 +26,8 @@ class _UiGalleryScreenState extends State<UiGalleryScreen> {
     final theme = brightness == appBrightness
         ? Theme.of(context)
         : (brightness == Brightness.dark
-              ? AppThemeData.dark(AppPaletteLibrary.defaultPalette)
-              : AppThemeData.light(AppPaletteLibrary.defaultPalette));
+              ? AppThemeData.dark()
+              : AppThemeData.light());
     return Theme(
       data: theme,
       child: Builder(
@@ -146,7 +146,7 @@ class _GalleryBodyState extends State<_GalleryBody> {
               _Swatch('background', c.background),
               _Swatch('surface', c.surface),
               _Swatch('surfaceHigh', c.surfaceHigh),
-              _Swatch('sheet', c.sheetSurface),
+              _Swatch('sheet', c.sheet),
               _Swatch('text', c.text),
               _Swatch('textMuted', c.textMuted),
               _Swatch('textFaint', c.textFaint),
@@ -155,6 +155,8 @@ class _GalleryBodyState extends State<_GalleryBody> {
               _Swatch('success', c.success),
               _Swatch('danger', c.danger),
               _Swatch('gold', c.gold),
+              _Swatch('tabBar', c.tabBar),
+              _Swatch('tabSelected', c.tabSelected),
             ],
           ),
         ),

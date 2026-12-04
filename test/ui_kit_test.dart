@@ -8,9 +8,8 @@ import 'package:workout_tracker/screens/debug/ui_gallery_screen.dart';
 import 'package:workout_tracker/theme/app_theme.dart';
 import 'package:workout_tracker/widgets/ui/ui.dart';
 
-ThemeData _theme(String name) => name == 'dark'
-    ? AppThemeData.dark(AppPaletteLibrary.defaultPalette)
-    : AppThemeData.light(AppPaletteLibrary.defaultPalette);
+ThemeData _theme(String name) =>
+    name == 'dark' ? AppThemeData.dark() : AppThemeData.light();
 
 Widget _host(ThemeData theme, Widget child) => MaterialApp(
   theme: theme,

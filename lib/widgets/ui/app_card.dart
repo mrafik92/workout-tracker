@@ -103,7 +103,7 @@ class AppCard extends StatelessWidget {
                 gradient: RadialGradient(
                   center: Alignment.topRight,
                   radius: 1.25,
-                  colors: [c.heroCornerGlow, c.surfaceClear],
+                  colors: [c.heroGlow, c.surfaceClear],
                   stops: const [0, 0.6],
                 ),
               ),

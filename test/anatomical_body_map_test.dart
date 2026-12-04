@@ -51,17 +51,15 @@ void main() {
   });
 
   for (final dark in [true, false]) {
-    final theme = dark
-        ? AppThemeData.dark(AppPaletteLibrary.defaultPalette)
-        : AppThemeData.light(AppPaletteLibrary.defaultPalette);
+    final theme = dark ? AppThemeData.dark() : AppThemeData.light();
     final c = theme.extension<AppColors>()!;
 
     test('${dark ? 'dark' : 'light'}: only flags use meaning colours', () {
       expect(bodyMapColor(BodyMapFill.none, c), c.surfaceHigh);
       expect(bodyMapColor(BodyMapFill.low, c), c.volumeRamp[0]);
       expect(bodyMapColor(BodyMapFill.high, c), c.accent);
-      expect(bodyMapColor(BodyMapFill.under, c), c.volumeUnder);
-      expect(bodyMapColor(BodyMapFill.over, c), c.volumeOver);
+      expect(bodyMapColor(BodyMapFill.under, c), c.gold);
+      expect(bodyMapColor(BodyMapFill.over, c), c.danger);
       expect(
         VolumeStatusStyle.of(MuscleVolumeStatus.optimal, c).color,
         c.textMuted,
@@ -93,7 +91,7 @@ void main() {
         findsOneWidget,
       );
       final status = tester.widget<Text>(find.text('Undertrained'));
-      expect(status.style?.color, c.volumeUnder);
+      expect(status.style?.color, c.gold);
     });
   }
 }

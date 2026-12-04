@@ -144,8 +144,9 @@ class AppTabItem {
   final IconData? icon;
 }
 
-/// The floating tab bar: a centred `surfaceHigh` pill with one soft shadow.
-/// The selected item is `text` on a 12% white fill, the others `textMuted`.
+/// The floating tab bar: a centred `tabBar` pill with one soft shadow.
+/// The selected item is `onTabSelected` on `tabSelected` (white on a 12%
+/// white fill in dark, white on near-black in light), the others `textMuted`.
 /// Behind it a short fade into `background` keeps list content from showing
 /// through. Use as `Scaffold.bottomNavigationBar` with `extendBody: true`.
 class AppTabBar extends StatelessWidget {
@@ -173,7 +174,7 @@ class AppTabBar extends StatelessWidget {
     final pill = Container(
       padding: const EdgeInsets.all(AppSpace.xs),
       decoration: BoxDecoration(
-        color: c.surfaceHigh,
+        color: c.tabBar,
         borderRadius: BorderRadius.circular(AppRadius.full),
         boxShadow: [
           BoxShadow(
@@ -200,7 +201,7 @@ class AppTabBar extends StatelessWidget {
                   constraints: const BoxConstraints(minWidth: 76),
                   padding: const EdgeInsets.symmetric(horizontal: 18),
                   decoration: BoxDecoration(
-                    color: i == selectedIndex ? c.selectedFill : c.surfaceHigh,
+                    color: i == selectedIndex ? c.tabSelected : c.tabBar,
                     borderRadius: BorderRadius.circular(AppRadius.full),
                   ),
                   child: Row(
@@ -211,7 +212,9 @@ class AppTabBar extends StatelessWidget {
                         Icon(
                           items[i].icon,
                           size: 18,
-                          color: i == selectedIndex ? c.text : c.textMuted,
+                          color: i == selectedIndex
+                              ? c.onTabSelected
+                              : c.textMuted,
                         ),
                         const SizedBox(width: 6),
                       ],
@@ -219,7 +222,7 @@ class AppTabBar extends StatelessWidget {
                         items[i].label,
                         style: i == selectedIndex
                             ? t.meta.copyWith(
-                                color: c.text,
+                                color: c.onTabSelected,
                                 fontWeight: FontWeight.w700,
                               )
                             : t.meta,
@@ -422,7 +425,7 @@ Future<T?> showAppSheet<T>(
     isDismissible: isDismissible,
     useRootNavigator: useRootNavigator,
     useSafeArea: true,
-    backgroundColor: c.sheetSurface,
+    backgroundColor: c.sheet,
     barrierColor: c.scrim,
     elevation: 0,
     showDragHandle: false,
@@ -510,7 +513,7 @@ class AppDialog extends StatelessWidget {
             ? Text(message!, style: t.body.copyWith(color: c.textMuted))
             : null);
     return AlertDialog(
-      backgroundColor: c.sheetSurface,
+      backgroundColor: c.sheet,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       shape: RoundedRectangleBorder(

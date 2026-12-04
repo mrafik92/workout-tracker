@@ -74,7 +74,7 @@ void main() {
       ProviderScope(
         overrides: [databaseProvider.overrideWithValue(db)],
         child: MaterialApp(
-          theme: AppThemeData.dark(AppPaletteLibrary.defaultPalette),
+          theme: AppThemeData.dark(),
           home: SessionDetailScreen(session: session),
         ),
       ),

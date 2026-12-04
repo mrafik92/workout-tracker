@@ -70,10 +70,7 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: MaterialApp(
-          theme: AppThemeData.dark(AppPaletteLibrary.defaultPalette),
-          home: home,
-        ),
+        child: MaterialApp(theme: AppThemeData.dark(), home: home),
       ),
     );
     await tester.pumpAndSettle();
@@ -115,9 +112,7 @@ void main() {
       expect(find.text('Component gallery'), findsOneWidget);
 
       // The destructive row's title is red; the icon stays muted.
-      final c = AppThemeData.dark(
-        AppPaletteLibrary.defaultPalette,
-      ).extension<AppColors>()!;
+      final c = AppThemeData.dark().extension<AppColors>()!;
       final clear = tester.widget<Text>(find.text('Clear all sessions & PRs'));
       expect(clear.style?.color, c.danger);
       await unmount(tester);

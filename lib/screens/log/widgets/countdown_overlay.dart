@@ -29,7 +29,7 @@ class CountdownOverlay extends StatelessWidget {
     final isGo = secondsLeft <= 0;
     return Positioned.fill(
       child: ColoredBox(
-        color: c.sheetSurface,
+        color: c.sheet,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpace.gutter),
           child: Column(

@@ -154,7 +154,7 @@ Color profileLevelColor(BuildContext context, String? level) {
   final c = context.colors;
   return switch (level) {
     'danger' => c.danger,
-    'warn' => c.warning,
+    'warn' => c.gold,
     _ => c.success,
   };
 }
@@ -326,9 +326,9 @@ class ProfileEstimatesCard extends StatelessWidget {
   /// outside it, red when obese.
   static Color bmiColor(BuildContext context, double bmi) {
     final c = context.colors;
-    if (bmi < 18.5) return c.warning;
+    if (bmi < 18.5) return c.gold;
     if (bmi < 25) return c.success;
-    if (bmi < 30) return c.warning;
+    if (bmi < 30) return c.gold;
     return c.danger;
   }
 

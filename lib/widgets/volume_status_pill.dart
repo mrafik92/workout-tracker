@@ -25,7 +25,7 @@ class VolumeStatusStyle {
     switch (status) {
       case MuscleVolumeStatus.undertrained:
         return VolumeStatusStyle(
-          color: colors.volumeUnder,
+          color: colors.gold,
           label: 'Undertrained',
           flagged: true,
         );
@@ -37,7 +37,7 @@ class VolumeStatusStyle {
         );
       case MuscleVolumeStatus.overtrained:
         return VolumeStatusStyle(
-          color: colors.volumeOver,
+          color: colors.danger,
           label: 'Overtrained',
           flagged: true,
         );

@@ -70,10 +70,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [databaseProvider.overrideWithValue(db)],
-        child: MaterialApp(
-          theme: AppThemeData.dark(AppPaletteLibrary.defaultPalette),
-          home: home,
-        ),
+        child: MaterialApp(theme: AppThemeData.dark(), home: home),
       ),
     );
     await tester.pumpAndSettle();
@@ -133,7 +130,7 @@ void main() {
 
   test('verdict colours are meaning tokens only', () {
     const c = AppColors.dark;
-    final allowed = {c.success, c.warning, c.danger, c.textMuted};
+    final allowed = {c.success, c.gold, c.danger, c.textMuted};
     for (final v in WeightGoalVerdict.values) {
       expect(
         allowed,

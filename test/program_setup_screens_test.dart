@@ -29,10 +29,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [databaseProvider.overrideWithValue(db)],
-        child: MaterialApp(
-          theme: AppThemeData.dark(AppPaletteLibrary.defaultPalette),
-          home: home,
-        ),
+        child: MaterialApp(theme: AppThemeData.dark(), home: home),
       ),
     );
     await tester.pumpAndSettle();

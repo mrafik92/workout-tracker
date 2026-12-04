@@ -131,8 +131,8 @@ Color bodyMapColor(BodyMapFill fill, AppColors c) => switch (fill) {
   BodyMapFill.low => c.volumeRamp[0],
   BodyMapFill.mid => c.volumeRamp[1],
   BodyMapFill.high => c.volumeRamp[2],
-  BodyMapFill.under => c.volumeUnder,
-  BodyMapFill.over => c.volumeOver,
+  BodyMapFill.under => c.gold,
+  BodyMapFill.over => c.danger,
 };
 
 /// The muscle-volume body map: front and back figures, each muscle filled

@@ -1,0 +1,88 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/theme/app_theme.dart';
+
+/// WCAG 2.x relative luminance of an opaque colour.
+double _luminance(Color c) {
+  double channel(double v) =>
+      v <= 0.03928 ? v / 12.92 : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
+  return 0.2126 * channel(c.r) + 0.7152 * channel(c.g) + 0.0722 * channel(c.b);
+}
+
+/// WCAG contrast ratio between two opaque colours (1 to 21).
+double contrast(Color a, Color b) {
+  final la = _luminance(a);
+  final lb = _luminance(b);
+  final hi = math.max(la, lb);
+  final lo = math.min(la, lb);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+void main() {
+  const themes = {'dark': AppColors.dark, 'light': AppColors.light};
+
+  for (final MapEntry(key: name, value: c) in themes.entries) {
+    group('$name palette contrast', () {
+      // Text the user must read, and the four hues used as text: WCAG AA
+      // (4.5:1) on both a card and the bare screen.
+      final readable = {
+        'text': c.text,
+        'textMuted': c.textMuted,
+        'accent': c.accent,
+        'success': c.success,
+        'danger': c.danger,
+        'gold': c.gold,
+      };
+      final grounds = {'surface': c.surface, 'background': c.background};
+
+      for (final fg in readable.entries) {
+        for (final bg in grounds.entries) {
+          test('${fg.key} on ${bg.key} passes 4.5:1', () {
+            final ratio = contrast(fg.value, bg.value);
+            expect(
+              ratio,
+              greaterThanOrEqualTo(4.5),
+              reason: '${fg.key} on ${bg.key} is ${ratio.toStringAsFixed(2)}',
+            );
+          });
+        }
+      }
+
+      test('text and muted text stay readable on insets and sheets', () {
+        for (final bg in [c.surfaceHigh, c.sheet]) {
+          expect(contrast(c.text, bg), greaterThanOrEqualTo(7));
+          expect(contrast(c.textMuted, bg), greaterThanOrEqualTo(4.5));
+        }
+      });
+
+      test('the primary button label passes 4.5:1 on its fill', () {
+        expect(contrast(c.onCta, c.cta), greaterThanOrEqualTo(4.5));
+        expect(
+          contrast(c.onTabSelected, Color.alphaBlend(c.tabSelected, c.tabBar)),
+          greaterThanOrEqualTo(4.5),
+        );
+      });
+
+      test('placeholders stay visibly fainter than muted text', () {
+        expect(
+          contrast(c.textFaint, c.surface),
+          lessThan(contrast(c.textMuted, c.surface)),
+        );
+        // Still legible enough to find a placeholder (not information).
+        expect(contrast(c.textFaint, c.surface), greaterThanOrEqualTo(2.5));
+      });
+    });
+  }
+
+  test('wash() keeps meaning colours a tint, not a fill', () {
+    for (final c in [AppColors.dark, AppColors.light]) {
+      for (final hue in [c.accent, c.success, c.danger, c.gold]) {
+        // A wash sits close to the card, far from the hue itself.
+        expect(contrast(c.wash(hue), c.surface), lessThan(1.6));
+        expect(contrast(hue, c.wash(hue)), greaterThan(3));
+      }
+    }
+  });
+}
