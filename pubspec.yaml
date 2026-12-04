@@ -38,7 +38,9 @@ dependencies:
   timezone: ^0.9.4
 
   # Keeps the screen on during a session (lib/services/screen_wake_lock.dart)
-  wakelock_plus: ^1.7.0
+  # Held below 1.6: 1.6+ pulls win32 6.4 -> ffi_leak_tracker, whose dot shorthands
+  # crash the analyzer inside build_runner (CI hangs). Lift when drift_dev's analyzer allows.
+  wakelock_plus: ">=1.5.2 <1.6.0"
 
 dev_dependencies:
   flutter_test:
