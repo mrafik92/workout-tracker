@@ -291,6 +291,9 @@ class AppColors extends ThemeExtension<AppColors> {
   /// Modal barrier behind sheets and dialogs.
   Color get scrim => const Color(0x99000000);
 
+  /// [scrim] faded in by [t] (0–1), for overlays that animate their barrier.
+  Color scrimAt(double t) => scrim.withValues(alpha: scrim.a * t.clamp(0, 1));
+
   /// Outline colour for a tinted pill: [color] where outlines are on,
   /// invisible (but still occupying its width) where they are off.
   Color outline(Color color) =>
@@ -321,9 +324,10 @@ class AppColors extends ThemeExtension<AppColors> {
   Color tintedSurface(Color color, [double amount = 0.14]) =>
       Color.alphaBlend(color.withValues(alpha: amount), darkSurface);
 
-  /// Confetti for the PR celebration.
+  /// Confetti for the PR celebration: gold and neutrals only, since gold is
+  /// the colour of a PR.
   List<Color> get confetti =>
-      [gold, accentStrong, danger, accent, success, warning];
+      [gold, gold, Color.lerp(gold, text, 0.5)!, text, textMuted, gold];
 
   /// Effort ramp from hardest to easiest, in five steps.
   List<Color> get effortRamp =>

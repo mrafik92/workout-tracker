@@ -325,6 +325,20 @@ class _GalleryBodyState extends State<_GalleryBody> {
           ),
         ),
         gap,
+        // RingTimer.large: the circuit countdown before an autopilot set.
+        AppCard(
+          child: Center(
+            child: Column(
+              spacing: AppSpace.sm,
+              children: [
+                Text('AUTOPILOT', style: t.eyebrow),
+                RingTimer.large(progress: 2 / 3, label: '2'),
+                Text('Get ready', style: t.meta),
+              ],
+            ),
+          ),
+        ),
+        gap,
         AppCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -869,6 +883,10 @@ class _GalleryBodyState extends State<_GalleryBody> {
                 onPressed: () => _openSheet(context),
               ),
               SecondaryButton(
+                label: 'Open list sheet',
+                onPressed: () => _openListSheet(context),
+              ),
+              SecondaryButton(
                 label: 'Open dialog',
                 onPressed: () => _confirmDelete(context),
               ),
@@ -917,6 +935,7 @@ class _GalleryBodyState extends State<_GalleryBody> {
       context,
       builder: (ctx) => AppSheet(
         title: 'Log weigh-in',
+        subtitle: 'Morning, before breakfast',
         trailing: TextAction(
           label: 'History',
           onPressed: () => Navigator.of(ctx).pop('history'),
@@ -954,26 +973,63 @@ class _GalleryBodyState extends State<_GalleryBody> {
     if (result != null) _snack('Sheet closed: $result');
   }
 
-  Future<void> _confirmDelete(BuildContext context) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete session?'),
-        content: const Text(
-          'Pull Day A on 3 December and its 14 sets will be removed.',
+  Future<void> _openListSheet(BuildContext context) async {
+    const names = [
+      'Back Squat',
+      'Barbell Row',
+      'Bench Press',
+      'Biceps Curl',
+      'Deadlift',
+      'Face Pull',
+      'Hip Thrust',
+      'Lat Pulldown',
+      'Leg Press',
+      'Overhead Press',
+      'Pull Up',
+      'Romanian Deadlift',
+      'Side Plank',
+      'Tricep Pushdowns',
+    ];
+    final picked = await showAppSheet<String>(
+      context,
+      builder: (ctx) => AppSheet(
+        title: 'Add exercise',
+        scrollableChild: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const TextField(
+              decoration: InputDecoration(
+                hintText: 'Search exercises',
+                prefixIcon: Icon(Icons.search_rounded, size: 20),
+              ),
+            ),
+            const SizedBox(height: AppSpace.sm),
+            Expanded(
+              child: ListView.builder(
+                itemCount: names.length,
+                itemBuilder: (_, i) => ListRow(
+                  title: names[i],
+                  subtitle: 'Weighted',
+                  chevron: false,
+                  onTap: () => Navigator.of(ctx).pop(names[i]),
+                ),
+              ),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            style: TextButton.styleFrom(foregroundColor: ctx.colors.danger),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
-          ),
-        ],
       ),
+    );
+    if (picked != null) _snack('Picked $picked');
+  }
+
+  Future<void> _confirmDelete(BuildContext context) async {
+    final ok = await showAppConfirm(
+      context,
+      title: 'Delete session?',
+      message: 'Pull Day A on 3 December and its 14 sets will be removed.',
+      confirmLabel: 'Delete',
+      destructive: true,
     );
     if (ok == true) _snack('Session deleted');
   }

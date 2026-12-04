@@ -265,24 +265,37 @@ class AppTabBar extends StatelessWidget {
 }
 
 /// The body of a bottom sheet: grab handle, `headline` [title] with an
-/// optional trailing [TextAction], scrollable [child] with 16 padding, and
-/// an optional [primary] button pinned at the bottom (usually a
+/// optional trailing [TextAction] (or a short `meta` value) and an optional
+/// `meta` [subtitle] under it, scrollable [child] with 16 padding, and an
+/// optional [primary] button pinned at the bottom (usually a
 /// [PrimaryButton]). Open it with [showAppSheet].
+///
+/// For a long list (an exercise library), pass [scrollableChild] and give a
+/// child that scrolls itself (a `Column` with an `Expanded(ListView)`): the
+/// sheet then opens to its full height and the list builds lazily.
 class AppSheet extends StatelessWidget {
   const AppSheet({
     super.key,
     this.title,
+    this.subtitle,
     this.trailing,
     required this.child,
     this.primary,
+    this.scrollableChild = false,
   });
 
   final String? title;
+
+  /// One `meta` line under the title ("Barbell Row", "Set 2").
+  final String? subtitle;
   final Widget? trailing;
   final Widget child;
 
   /// Pinned under the content, above the keyboard and the gesture bar.
   final Widget? primary;
+
+  /// The child scrolls itself and fills the sheet's remaining height.
+  final bool scrollableChild;
 
   @override
   Widget build(BuildContext context) {
@@ -318,25 +331,56 @@ class AppSheet extends StatelessWidget {
                 constraints: const BoxConstraints(minHeight: 44),
                 child: Row(
                   children: [
-                    Expanded(child: Text(title!, style: context.type.headline)),
-                    ?trailing,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(title!, style: context.type.headline),
+                          if (subtitle != null)
+                            Text(
+                              subtitle!,
+                              style: context.type.meta,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (trailing != null) ...[
+                      const SizedBox(width: AppSpace.sm),
+                      trailing!,
+                    ],
                   ],
                 ),
               ),
             )
           else
             const SizedBox(height: AppSpace.sm),
-          Flexible(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpace.card,
-                AppSpace.sm,
-                AppSpace.card,
-                AppSpace.card,
+          if (scrollableChild)
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpace.card,
+                  AppSpace.sm,
+                  AppSpace.card,
+                  0,
+                ),
+                child: child,
               ),
-              child: child,
+            )
+          else
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpace.card,
+                  AppSpace.sm,
+                  AppSpace.card,
+                  AppSpace.card,
+                ),
+                child: child,
+              ),
             ),
-          ),
           if (primary != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(
@@ -388,6 +432,131 @@ Future<T?> showAppSheet<T>(
       ),
     ),
   );
+}
+
+/// Asks the user to confirm one action and returns true when they do,
+/// false when they cancel, null when they dismiss the dialog. A flat `sheet`
+/// dialog (radius 20) with a `headline` [title], a `body` [message] or a
+/// custom [content], and two text buttons: [cancelLabel] in `textMuted` and
+/// [confirmLabel] in `accent`, or in `danger` when [destructive] (delete,
+/// discard, restart). Never a filled button: a dialog sits on a screen that
+/// already has its one white button.
+///
+/// ```dart
+/// final ok = await showAppConfirm(context,
+///     title: 'Delete note?', message: 'This note will be removed.',
+///     confirmLabel: 'Delete', destructive: true);
+/// ```
+Future<bool?> showAppConfirm(
+  BuildContext context, {
+  required String title,
+  String? message,
+  Widget? content,
+  String cancelLabel = 'Cancel',
+  required String confirmLabel,
+  bool destructive = false,
+}) {
+  return showDialog<bool>(
+    context: context,
+    barrierColor: context.colors.scrim,
+    builder: (ctx) => AppDialog(
+      title: title,
+      message: message,
+      content: content,
+      cancelLabel: cancelLabel,
+      confirmLabel: confirmLabel,
+      destructive: destructive,
+      onCancel: () => Navigator.pop(ctx, false),
+      onConfirm: () => Navigator.pop(ctx, true),
+    ),
+  );
+}
+
+/// The dialog [showAppConfirm] shows. Use it directly only when the
+/// buttons need to do more than pop a bool.
+class AppDialog extends StatelessWidget {
+  const AppDialog({
+    super.key,
+    required this.title,
+    this.message,
+    this.content,
+    this.cancelLabel = 'Cancel',
+    required this.confirmLabel,
+    this.destructive = false,
+    required this.onCancel,
+    required this.onConfirm,
+  });
+
+  final String title;
+
+  /// Plain body text. Ignored when [content] is given.
+  final String? message;
+
+  /// Custom body (a list of names under a sentence).
+  final Widget? content;
+  final String cancelLabel;
+  final String confirmLabel;
+  final bool destructive;
+  final VoidCallback onCancel;
+  final VoidCallback onConfirm;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final t = context.type;
+    final body =
+        content ??
+        (message != null
+            ? Text(message!, style: t.body.copyWith(color: c.textMuted))
+            : null);
+    return AlertDialog(
+      backgroundColor: c.sheetSurface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+      ),
+      titlePadding: const EdgeInsets.fromLTRB(
+        AppSpace.xl,
+        AppSpace.xl,
+        AppSpace.xl,
+        0,
+      ),
+      contentPadding: const EdgeInsets.fromLTRB(
+        AppSpace.xl,
+        AppSpace.md,
+        AppSpace.xl,
+        0,
+      ),
+      actionsPadding: const EdgeInsets.fromLTRB(
+        AppSpace.lg,
+        AppSpace.md,
+        AppSpace.lg,
+        AppSpace.md,
+      ),
+      title: Text(title, style: t.headline),
+      content: body == null
+          ? null
+          : DefaultTextStyle.merge(
+              style: t.body.copyWith(color: c.textMuted),
+              child: body,
+            ),
+      actions: [
+        TextButton(
+          style: TextButton.styleFrom(foregroundColor: c.textMuted),
+          onPressed: onCancel,
+          child: Text(cancelLabel),
+        ),
+        TextButton(
+          style: TextButton.styleFrom(
+            foregroundColor: destructive ? c.danger : c.accent,
+          ),
+          onPressed: onConfirm,
+          child: Text(confirmLabel),
+        ),
+      ],
+    );
+  }
 }
 
 /// What a list or card shows when it has nothing yet: an icon tile, one

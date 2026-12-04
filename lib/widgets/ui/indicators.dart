@@ -208,13 +208,26 @@ class StatBlock extends StatelessWidget {
 /// The rest timer ring: 4 stroke, `accent` arc on a `surfaceHigh` track,
 /// the time inside in `statSmall`. [progress] is the remaining fraction
 /// (1 → full ring at the start of the rest).
+///
+/// [RingTimer.large] is the 144 ring with the label in `stat`, for a
+/// full-screen countdown ("3, 2, 1" before a circuit). [color] overrides
+/// the label colour (the `success` "Go").
 class RingTimer extends StatelessWidget {
   const RingTimer({
     super.key,
     required this.progress,
     required this.label,
     this.size = 64,
-  });
+    this.color,
+  }) : large = false;
+
+  const RingTimer.large({
+    super.key,
+    required this.progress,
+    required this.label,
+    this.size = 144,
+    this.color,
+  }) : large = true;
 
   final double progress;
 
@@ -222,10 +235,17 @@ class RingTimer extends StatelessWidget {
   final String label;
   final double size;
 
+  /// Label in `stat` instead of `statSmall`.
+  final bool large;
+
+  /// Label colour; defaults to `text`.
+  final Color? color;
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final style = context.type.statSmall;
+    final base = large ? context.type.stat : context.type.statSmall;
+    final style = color == null ? base : base.copyWith(color: color);
     return SizedBox.square(
       dimension: size,
       child: CustomPaint(

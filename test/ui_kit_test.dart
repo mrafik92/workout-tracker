@@ -520,6 +520,116 @@ void main() {
         expect(result, 'saved');
       });
 
+      testWidgets('AppSheet subtitle and scrollable list body', (tester) async {
+        final theme = _theme(name);
+        String? result;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: TextButton(
+                    onPressed: () async {
+                      result = await showAppSheet<String>(
+                        context,
+                        builder: (ctx) => AppSheet(
+                          title: 'Add exercise',
+                          subtitle: 'Pull Day A',
+                          scrollableChild: true,
+                          child: Column(
+                            children: [
+                              const TextField(),
+                              Expanded(
+                                child: ListView.builder(
+                                  itemCount: 200,
+                                  itemBuilder: (_, i) => ListRow(
+                                    title: 'Exercise $i',
+                                    onTap: () => Navigator.pop(ctx, '$i'),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                    child: const Text('open'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+        expect(find.text('Pull Day A'), findsOneWidget);
+        // Lazy: the far end of the list is not built.
+        expect(find.text('Exercise 199'), findsNothing);
+        await tester.tap(find.text('Exercise 2'));
+        await tester.pumpAndSettle();
+        expect(result, '2');
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('showAppConfirm returns the choice', (tester) async {
+        final theme = _theme(name);
+        final results = <bool?>[];
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: TextButton(
+                    onPressed: () async => results.add(
+                      await showAppConfirm(
+                        context,
+                        title: 'Delete note?',
+                        message: 'This note will be removed.',
+                        confirmLabel: 'Delete',
+                        destructive: true,
+                      ),
+                    ),
+                    child: const Text('open'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        final colors = theme.extension<AppColors>()!;
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+        expect(find.text('Delete note?'), findsOneWidget);
+        final delete = tester.widget<TextButton>(
+          find.widgetWithText(TextButton, 'Delete'),
+        );
+        expect(
+          delete.style!.foregroundColor!.resolve({}),
+          colors.danger,
+          reason: 'the destructive option is red',
+        );
+        expect(find.byType(FilledButton), findsNothing);
+        await tester.tap(find.text('Delete'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(results, [true, false]);
+      });
+
+      testWidgets('RingTimer.large uses the stat style', (tester) async {
+        final theme = _theme(name);
+        await tester.pumpWidget(
+          _host(theme, const RingTimer.large(progress: 0.5, label: '3')),
+        );
+        final text = tester.widget<Text>(find.text('3'));
+        expect(text.style!.fontSize, 28);
+        expect(tester.getSize(find.byType(RingTimer)).width, 144);
+      });
+
       testWidgets('EmptyState.inline lays out on one row', (tester) async {
         final theme = _theme(name);
         var tapped = false;
