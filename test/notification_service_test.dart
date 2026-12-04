@@ -138,7 +138,10 @@ void main() {
     final creatineArgs = Map<String, dynamic>.from(
       scheduledCalls.first.arguments as Map,
     );
-    expect(creatineArgs['id'], creatineId);
+    expect(
+      creatineArgs['id'],
+      NotificationService.supplementReminderId(creatineId),
+    );
     expect(creatineArgs['title'], 'Creatine');
     expect(creatineArgs['body'], '5g · Morning');
     final platformSpec =
@@ -151,14 +154,104 @@ void main() {
         .map((c) => (c.arguments as Map)['id'] as int)
         .toList();
     final expectedBase = NotificationService.flashWorkoutReminderId(flashId);
-    expect(flashScheduledIds, equals([expectedBase * 10 + 1, expectedBase * 10 + 3]));
+    expect(flashScheduledIds, equals([expectedBase + 1, expectedBase + 3]));
 
     final cancelledIds = calls
         .where((c) => c.method == 'cancel')
         .map((c) => (c.arguments as Map)['id'] as int)
         .toSet();
     // Paused Magnesium, previously deleted task 1 (+ weekday slots), and ghost 999 were ALL cancelled!
-    expect(cancelledIds, containsAll([pausedId, deletedId, deletedId * 10 + 1, 999]));
+    final pausedBase = NotificationService.supplementReminderId(pausedId);
+    final deletedBase = NotificationService.supplementReminderId(deletedId);
+    expect(
+      cancelledIds,
+      containsAll([pausedBase, deletedBase, deletedBase + 1, 999]),
+    );
+  });
+
+  test('reminder IDs never collide across tasks, kinds, slots or fixed IDs',
+      () {
+    // Regression (#40): task 1 on Mondays and task 11 daily both used ID 11;
+    // task 200 on Mondays used the workout notification's 2001.
+    final seen = <int>{...NotificationService.fixedNotificationIds};
+    void claim(int id) {
+      expect(seen.add(id), isTrue, reason: 'ID $id is used twice');
+      expect(id, inInclusiveRange(1, 0x7FFFFFFF));
+    }
+
+    for (int id = 1; id <= 2000; id++) {
+      for (final base in [
+        NotificationService.supplementReminderId(id),
+        NotificationService.flashWorkoutReminderId(id),
+      ]) {
+        final daily = NotificationService.notificationIdsFor(base, null);
+        final weekdays = NotificationService.notificationIdsFor(base, 0x7E);
+        final monday = NotificationService.notificationIdsFor(base, 0x01);
+        for (final i in {...daily, ...weekdays, ...monday}) {
+          claim(i);
+        }
+      }
+    }
+  });
+
+  test('a deleted task no longer cancels other tasks\' live reminders', () async {
+    // Regression (#40): the startup sweep cancelled deleted task 1's
+    // `1*10+1..7`, which were task 11–17's daily reminder IDs.
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    for (int i = 1; i <= 11; i++) {
+      await db.dailyTasksDao.insertTask(
+        DailyTasksCompanion.insert(
+          name: 'Task $i',
+          reminderHour: const Value(8),
+          reminderMinute: const Value(0),
+          reminderDays: Value(i == 2 ? 0x01 : 0x7F), // task 2: Mondays only
+        ),
+      );
+    }
+    await db.dailyTasksDao.deleteTask(1);
+
+    await NotificationService.rescheduleAllSavedReminders(
+      tasks: await db.dailyTasksDao.getAllTasks(),
+      flashWorkouts: const [],
+      maxHistoricalTaskId: await db.dailyTasksDao.getMaxHistoricalTaskId(),
+    );
+
+    // Replay the calls: what is still scheduled at the end?
+    final live = <int>{};
+    for (final c in calls) {
+      final id = (c.arguments is Map) ? (c.arguments as Map)['id'] : null;
+      if (c.method == 'zonedSchedule') live.add(id as int);
+      if (c.method == 'cancel') live.remove(id);
+    }
+    expect(live, {
+      for (int i = 3; i <= 11; i++) NotificationService.supplementReminderId(i),
+      NotificationService.supplementReminderId(2) + 1,
+    });
+  });
+
+  test('the one-time legacy sweep clears old IDs but never the fixed ones',
+      () async {
+    final ids = NotificationService.legacyReminderIds(
+      maxHistoricalTaskId: 300,
+      flashWodIds: [4],
+    );
+    expect(ids, containsAll([1, 11, 17, 200, 10004, 100041]));
+    expect(ids.intersection(NotificationService.fixedNotificationIds), isEmpty);
+
+    await NotificationService.rescheduleAllSavedReminders(
+      tasks: const [],
+      flashWorkouts: const [],
+      maxHistoricalTaskId: 30,
+      sweepLegacyIds: true,
+    );
+    final cancelled = calls
+        .where((c) => c.method == 'cancel')
+        .map((c) => (c.arguments as Map)['id'] as int)
+        .toSet();
+    expect(cancelled, containsAll([1, 11, 17, 30, 307]));
+    expect(cancelled.intersection(NotificationService.fixedNotificationIds),
+        isEmpty);
   });
 
   test('rest timer alerts schedule, show, and cancel on high-importance rest_timer_alerts channel for smartwatch delivery', () async {

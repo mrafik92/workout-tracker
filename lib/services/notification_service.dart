@@ -317,19 +317,68 @@ class NotificationService {
     }
   }
 
-  static const _flashReminderBaseId = 10000;
-  static const _weekdayStride = 10;
+  // ── Reminder notification IDs (#40) ───────────────────────────────────────
+  //
+  // Each recurring reminder owns a block of 8 IDs: `base + 0` for a daily
+  // reminder and `base + weekday` (1 = Mon … 7 = Sun) for chosen weekdays.
+  // Each kind has its own range, so no two reminders (or kinds) share an ID,
+  // and every range sits above the fixed IDs (2001, 2002, 3001):
+  //
+  //   supplements     1,000,000 + taskId * 8 + slot
+  //   flash workouts  100,000,000 + wodId * 8 + slot
+  //
+  // Before #40, supplements used `taskId` / `taskId * 10 + weekday` and flash
+  // workouts `10000 + wodId` / `(10000 + wodId) * 10 + weekday`, which
+  // overlapped each other and the fixed IDs. [sweepLegacyReminderIds] clears
+  // those once.
+  static const _slotsPerReminder = 8;
+  static const _supplementRangeStart = 1000000;
+  static const _flashRangeStart = 100000000;
 
-  static int flashWorkoutReminderId(int wodId) => _flashReminderBaseId + wodId;
+  /// First notification ID of a supplement (daily task) reminder's block.
+  static int supplementReminderId(int taskId) =>
+      _supplementRangeStart + taskId * _slotsPerReminder;
 
-  /// Computes the exact notification IDs owned by [baseId] for [daysMask].
-  static Set<int> _notificationIdsFor(int baseId, int? daysMask) {
+  /// First notification ID of a flash workout reminder's block.
+  static int flashWorkoutReminderId(int wodId) =>
+      _flashRangeStart + wodId * _slotsPerReminder;
+
+  /// The fixed, non-recurring notification IDs.
+  static const fixedNotificationIds = {
+    _workoutNotifId,
+    restAlertNotifId,
+    weighInReminderId,
+  };
+
+  /// The notification IDs a reminder block starting at [baseId] uses for
+  /// [daysMask] (null, 0 or all days = one daily notification).
+  static Set<int> notificationIdsFor(int baseId, int? daysMask) {
     final mask = (daysMask == null || daysMask == 0) ? 0x7F : (daysMask & 0x7F);
     if (mask == 0x7F) return {baseId};
     return {
       for (int i = 0; i < 7; i++)
-        if ((mask & (1 << i)) != 0) baseId * _weekdayStride + (i + 1),
+        if ((mask & (1 << i)) != 0) baseId + (i + 1),
     };
+  }
+
+  /// The IDs the pre-#40 scheme could have used for these tasks and flash
+  /// workouts, minus the fixed IDs (those still mean what they meant).
+  static Set<int> legacyReminderIds({
+    required int maxHistoricalTaskId,
+    required Iterable<int> flashWodIds,
+  }) {
+    Iterable<int> block(int base) sync* {
+      yield base;
+      for (int weekday = 1; weekday <= 7; weekday++) {
+        yield base * 10 + weekday;
+      }
+    }
+
+    return {
+      for (int taskId = 1; taskId <= maxHistoricalTaskId; taskId++)
+        ...block(taskId),
+      for (final wodId in flashWodIds) ...block(10000 + wodId),
+    }..removeAll(fixedNotificationIds);
   }
 
   /// Formats a weekday bitmask (bit 0 = Mon … bit 6 = Sun) + time as a human label.
@@ -358,7 +407,8 @@ class NotificationService {
     return parts.isEmpty ? 'Time to take your supplement' : parts.join(' · ');
   }
 
-  /// Schedules a daily or selected-weekdays reminder for [baseId].
+  /// Schedules a daily or selected-weekdays reminder in the block that
+  /// starts at [baseId] (see [supplementReminderId] / [flashWorkoutReminderId]).
   static Future<String?> scheduleRecurringReminder({
     required int baseId,
     required String title,
@@ -389,7 +439,7 @@ class NotificationService {
         final weekday = i + 1; // 1 = Monday … 7 = Sunday
         final scheduled = _nextInstanceOfWeekdayAndTime(weekday, hour, minute);
         await _plugin.zonedSchedule(
-          baseId * _weekdayStride + weekday,
+          baseId + weekday,
           title,
           body ?? 'Scheduled reminder',
           scheduled,
@@ -409,22 +459,41 @@ class NotificationService {
     }
   }
 
-  /// Deregisters both the daily alarm ID ([baseId]) and all 7 weekday-specific
-  /// alarm IDs (`baseId * 10 + 1..7`) so deleting or pausing a supplement/WOD
-  /// leaves zero orphaned OS timers behind.
+  /// Deregisters the whole block at [baseId]: the daily alarm (`baseId`) and
+  /// all 7 weekday alarms (`baseId + 1..7`), so deleting or pausing a
+  /// supplement/WOD leaves zero orphaned OS timers behind.
   static Future<void> cancelRecurringReminder(int baseId) async {
     try {
       if (!_initialized) {
         await init();
       }
-      await _plugin.cancel(baseId);
-      for (int weekday = 1; weekday <= 7; weekday++) {
-        await _plugin.cancel(baseId * _weekdayStride + weekday);
+      for (int slot = 0; slot < _slotsPerReminder; slot++) {
+        await _plugin.cancel(baseId + slot);
       }
     } catch (e) {
       debugPrint('NotificationService.cancelRecurringReminder failed: $e');
     }
   }
+
+  static Future<String?> scheduleSupplementReminder({
+    required int taskId,
+    required String title,
+    required int hour,
+    required int minute,
+    int? daysMask,
+    String? body,
+  }) =>
+      scheduleRecurringReminder(
+        baseId: supplementReminderId(taskId),
+        title: title,
+        hour: hour,
+        minute: minute,
+        daysMask: daysMask,
+        body: body,
+      );
+
+  static Future<void> cancelSupplementReminder(int taskId) =>
+      cancelRecurringReminder(supplementReminderId(taskId));
 
   static Future<String?> scheduleFlashWorkoutReminder({
     required int wodId,
@@ -448,33 +517,42 @@ class NotificationService {
   /// Re-registers all active supplement and flash workout reminders stored in
   /// SQLite, AND purges any orphaned OS alarms left behind by previously
   /// deleted tasks or flash workouts.
+  ///
+  /// With [sweepLegacyIds], first cancels every ID the pre-#40 scheme could
+  /// have used (see [legacyReminderIds]); startup does this once.
   static Future<void> rescheduleAllSavedReminders({
     required List<DailyTask> tasks,
     required List<WodTemplate> flashWorkouts,
     int maxHistoricalTaskId = 0,
+    bool sweepLegacyIds = false,
   }) async {
     if (!_initialized) {
       await init();
     }
 
-    final validIds = <int>{
-      _workoutNotifId,
-      restAlertNotifId,
-      weighInReminderId,
-    };
+    if (sweepLegacyIds) {
+      await sweepLegacyReminderIds(
+        maxHistoricalTaskId: maxHistoricalTaskId,
+        flashWodIds: flashWorkouts.map((w) => w.id),
+      );
+    }
+
+    final validIds = <int>{...fixedNotificationIds};
     final activeTaskIds = <int>{};
 
     for (final task in tasks) {
       if (!task.isEnabled ||
           task.reminderHour == null ||
           task.reminderMinute == null) {
-        await cancelRecurringReminder(task.id);
+        await cancelSupplementReminder(task.id);
         continue;
       }
       activeTaskIds.add(task.id);
-      validIds.addAll(_notificationIdsFor(task.id, task.reminderDays));
+      validIds.addAll(
+        notificationIdsFor(supplementReminderId(task.id), task.reminderDays),
+      );
       await scheduleRecurringReminder(
-        baseId: task.id,
+        baseId: supplementReminderId(task.id),
         title: task.name,
         hour: task.reminderHour!,
         minute: task.reminderMinute!,
@@ -494,7 +572,7 @@ class NotificationService {
         continue;
       }
       validIds.addAll(
-        _notificationIdsFor(flashWorkoutReminderId(wod.id), wod.reminderDays),
+        notificationIdsFor(flashWorkoutReminderId(wod.id), wod.reminderDays),
       );
       await scheduleFlashWorkoutReminder(
         wodId: wod.id,
@@ -522,7 +600,26 @@ class NotificationService {
     // builds are guaranteed to be deregistered too.
     for (int id = 1; id <= maxHistoricalTaskId; id++) {
       if (!activeTaskIds.contains(id)) {
-        await cancelRecurringReminder(id);
+        await cancelSupplementReminder(id);
+      }
+    }
+  }
+
+  /// Cancels every ID the pre-#40 scheme could have scheduled. Safe to run
+  /// before scheduling with the new IDs: the two schemes are only mixed here.
+  static Future<void> sweepLegacyReminderIds({
+    required int maxHistoricalTaskId,
+    required Iterable<int> flashWodIds,
+  }) async {
+    final ids = legacyReminderIds(
+      maxHistoricalTaskId: maxHistoricalTaskId,
+      flashWodIds: flashWodIds,
+    );
+    for (final id in ids) {
+      try {
+        await _plugin.cancel(id);
+      } catch (e) {
+        debugPrint('NotificationService: legacy reminder sweep ($id) failed: $e');
       }
     }
   }

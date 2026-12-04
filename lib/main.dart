@@ -124,15 +124,21 @@ Future<StartupResult> runAppStartup(ProviderContainer container) async {
   List<DailyTask> savedTasks = const [];
   List<WodTemplate> savedFlashWorkouts = const [];
   int maxHistoricalTaskId = 0;
+  bool sweepLegacyReminderIds = false;
   try {
     savedTasks = await db.dailyTasksDao.getAllTasks();
     savedFlashWorkouts = await db.programsDao.getFlashWorkouts();
     final prefs = await SharedPreferences.getInstance();
     final sweptOnce = prefs.getBool('orphaned_task_alarms_swept_v1') ?? false;
+    // Reminder IDs moved to non-overlapping ranges (#40); clear the old ones
+    // once.
+    sweepLegacyReminderIds =
+        !(prefs.getBool('legacy_reminder_ids_swept_v1') ?? false);
     final dbMaxId = await db.dailyTasksDao.getMaxHistoricalTaskId();
     // On first upgrade launch, sweep at least IDs 1..30 in AlarmManager even if
     // sqlite_sequence was empty/reset; thereafter sweep 1..dbMaxId.
-    maxHistoricalTaskId = !sweptOnce && dbMaxId < 30 ? 30 : dbMaxId;
+    maxHistoricalTaskId =
+        (!sweptOnce || sweepLegacyReminderIds) && dbMaxId < 30 ? 30 : dbMaxId;
   } catch (e) {
     debugPrint('Startup: reading saved reminders failed (non-fatal): $e');
   }
@@ -145,9 +151,11 @@ Future<StartupResult> runAppStartup(ProviderContainer container) async {
         tasks: savedTasks,
         flashWorkouts: savedFlashWorkouts,
         maxHistoricalTaskId: maxHistoricalTaskId,
+        sweepLegacyIds: sweepLegacyReminderIds,
       ).timeout(_nonCriticalStepTimeout);
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool('orphaned_task_alarms_swept_v1', true);
+      await prefs.setBool('legacy_reminder_ids_swept_v1', true);
     } catch (e) {
       debugPrint(
         'Startup: supplement/flash reminder reschedule failed (non-fatal): $e',
