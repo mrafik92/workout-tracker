@@ -88,9 +88,11 @@ lib/
   **deterministic UUID v5** for global catalog/muscles/variations; see `utils/sync_ids.dart`), `userId`,
   `updatedAt` (UTC), and `deletedAt`. New tables must use `SyncColumnsMixin` and be added to
   `AppDatabase._kSyncedTables`. Bump `updatedAt` on updates.
-- **In-progress workouts** live in SharedPreferences under `workout_progress_<wodTemplateId>` (JSON). Home
-  cards, the flash screen, week view, and the session screen all read or clear this key. Keep the format
-  backward-compatible.
+- **In-progress workouts** live in SharedPreferences under `workout_progress_<wodTemplateId>` as
+  `WorkoutProgress` JSON (`models/workout_progress.dart`). Only `WorkoutProgressStore`
+  (`services/workout_progress_store.dart`) touches the key; use its `has` / `load` / `save` / `clear`. Keep
+  the format backward-compatible: add fields, bump `WorkoutProgress.currentVersion` when the meaning
+  changes, and keep decoding older versions.
 - **Flash workouts** are `wod_templates` rows with `phaseId == null` (schema v22).
 - **Notifications** (`NotificationService`): reminders are rescheduled from DB on every startup. Notification
   IDs are partitioned: flash reminders use base `10000` + weekday stride, the weigh-in reminder uses `3001`,

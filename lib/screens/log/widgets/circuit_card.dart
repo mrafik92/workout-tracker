@@ -194,6 +194,7 @@ class CircuitCard extends StatelessWidget {
   final int currentItemIdx;
   final int currentSetIdx;
   final int currentCircuitExIdx;
+  /// Logged values keyed by template-exercise id (one list per slot).
   final Map<int, List<SetData>> setData;
   final Map<int, List<WorkoutSet>> lastSets;
   final Map<int, double?> prData;
@@ -201,6 +202,7 @@ class CircuitCard extends StatelessWidget {
   final Map<int, List<ExerciseHistory>> historyTabsByExerciseId;
   final Map<int, bool> historyExpanded;
   final void Function(int) onToggleHistory;
+  /// (template-exercise id, round, value).
   final void Function(int, int, SetData) onSetDataChanged;
   final VoidCallback? onDoneSet;
   final VoidCallback? onStartTimer;
@@ -282,14 +284,14 @@ class CircuitCard extends StatelessWidget {
             rounds: circuit.rounds,
             isCurrentExercise: isActive && exIdx == currentCircuitExIdx,
             currentRound: isActive ? currentSetIdx : -1,
-            setData: setData[circuit.exercises[exIdx].templateExercise.exerciseId] ?? [],
+            setData: setData[circuit.exercises[exIdx].templateExercise.id] ?? [],
             lastSets: lastSets[circuit.exercises[exIdx].templateExercise.exerciseId] ?? [],
             prKg: prData[circuit.exercises[exIdx].templateExercise.exerciseId],
             prDurationSeconds: prDurationData[circuit.exercises[exIdx].templateExercise.exerciseId],
             historyTabs: historyTabsByExerciseId[circuit.exercises[exIdx].templateExercise.exerciseId] ?? const [],
             historyExpanded: historyExpanded[circuit.exercises[exIdx].templateExercise.exerciseId] ?? false,
             onToggleHistory: () => onToggleHistory(circuit.exercises[exIdx].templateExercise.exerciseId),
-            onSetDataChanged: (r, d) => onSetDataChanged(circuit.exercises[exIdx].templateExercise.exerciseId, r, d),
+            onSetDataChanged: (r, d) => onSetDataChanged(circuit.exercises[exIdx].templateExercise.id, r, d),
             onDoneSet: isActive && exIdx == currentCircuitExIdx ? onDoneSet : null,
             onStartTimer: isActive && exIdx == currentCircuitExIdx ? onStartTimer : null,
             onStopTimer: isActive && exIdx == currentCircuitExIdx ? onStopTimer : null,

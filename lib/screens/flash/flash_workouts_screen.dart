@@ -2,7 +2,6 @@ import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../database/app_database.dart';
 import '../../providers/database_provider.dart';
@@ -14,6 +13,7 @@ import '../../widgets/ui/ui.dart';
 import '../log/active_session_screen.dart';
 import '../settings/wod_exercise_setup_screen.dart';
 import 'widgets/flash_workout_card.dart';
+import '../../services/workout_progress_store.dart';
 
 /// Hub → Flash workouts: short routines outside the program (mobility,
 /// abs). One card per workout and "New flash workout" pinned at the bottom.
@@ -143,8 +143,7 @@ class FlashWorkoutsScreen extends ConsumerWidget {
       ref.invalidate(flashWorkoutsProvider);
       ref.invalidate(flashWorkoutResultProvider(wod.id));
       try {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.remove('workout_progress_${wod.id}');
+        await WorkoutProgressStore.clear(wod.id);
       } catch (_) {}
       await NotificationService.cancelFlashWorkoutReminder(wod.id);
     }
@@ -402,11 +401,10 @@ class _FlashWorkoutTileState extends ConsumerState<_FlashWorkoutTile> {
     _checkProgress();
   }
 
-  /// A saved, unfinished session lives under `workout_progress_<id>`.
+  /// Whether this workout has a saved, unfinished session.
   Future<void> _checkProgress() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final has = prefs.containsKey('workout_progress_${widget.wod.id}');
+      final has = await WorkoutProgressStore.has(widget.wod.id);
       if (mounted && has != _inProgress) setState(() => _inProgress = has);
     } catch (_) {}
   }
