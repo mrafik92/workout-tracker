@@ -185,7 +185,15 @@ class TextAction extends StatelessWidget {
                   Icon(icon, size: 16, color: fg),
                   const SizedBox(width: AppSpace.xs),
                 ],
-                Text(label, style: style.copyWith(color: fg)),
+                // Ellipsizes rather than overflowing in a narrow slot.
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: style.copyWith(color: fg),
+                  ),
+                ),
               ],
             ),
           ),

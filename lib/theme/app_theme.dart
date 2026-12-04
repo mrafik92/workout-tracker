@@ -300,6 +300,13 @@ class AppColors extends ThemeExtension<AppColors> {
   /// Modal barrier behind sheets and dialogs.
   Color get scrim => const Color(0x99000000);
 
+  /// The YouTube play mark beside a reference-video link: the one brand
+  /// colour the app allows (spec §5), the same in both themes.
+  Color get youtube => const Color(0xFFFF0000);
+
+  /// The white play triangle on the [youtube] mark.
+  Color get onYoutube => const Color(0xFFFFFFFF);
+
   /// [scrim] faded in by [t] (0–1), for overlays that animate their barrier.
   Color scrimAt(double t) => scrim.withValues(alpha: scrim.a * t.clamp(0, 1));
 

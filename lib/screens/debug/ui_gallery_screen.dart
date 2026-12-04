@@ -87,6 +87,7 @@ class _GalleryBodyState extends State<_GalleryBody> {
   bool _reminder = false;
   int _tab = 0;
   double _rest = 0.62;
+  int _targetSets = 3;
 
   static const _muscleNames = [
     'Chest',
@@ -449,6 +450,72 @@ class _GalleryBodyState extends State<_GalleryBody> {
           ),
           gap,
         ],
+
+        // ── Program setup ─────────────────────────────────────────────────
+        const GroupLabel('Program setup'),
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Push Day A', style: t.headline),
+              Text('5 exercises', style: t.meta),
+              const SizedBox(height: AppSpace.sm),
+              for (final (name, rx) in const [
+                ('Bench Press', '3 × 6–10 · RIR 2'),
+                ('Overhead Press', '3 × 8–10'),
+              ])
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Row(
+                    children: [
+                      Expanded(child: Text(name, style: t.body)),
+                      Text(rx, style: t.meta),
+                    ],
+                  ),
+                ),
+              const SizedBox(height: AppSpace.xs),
+              const Divider(),
+              GroupLabel.inCard(
+                'Finisher',
+                trailing: Text('3 rounds', style: t.meta),
+              ),
+              Row(
+                children: [
+                  Expanded(child: Text('Push Up', style: t.body)),
+                  Text('12 reps', style: t.meta),
+                ],
+              ),
+            ],
+          ),
+        ),
+        gap,
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: AppSpace.md,
+            children: [
+              LabeledField(
+                label: 'Sets',
+                child: ValueField(
+                  value: '$_targetSets',
+                  unit: _targetSets == 1 ? 'set' : 'sets',
+                  onDecrement: _targetSets > 1
+                      ? () => setState(() => _targetSets--)
+                      : null,
+                  onIncrement: () => setState(() => _targetSets++),
+                ),
+              ),
+              const LabeledField(
+                label: 'Coaching note',
+                hint: 'optional',
+                child: TextField(
+                  decoration: InputDecoration(hintText: 'Pause 1 s at chest'),
+                ),
+              ),
+            ],
+          ),
+        ),
+        gap,
 
         // ── Hub rows ──────────────────────────────────────────────────────
         const GroupLabel('Hub rows'),

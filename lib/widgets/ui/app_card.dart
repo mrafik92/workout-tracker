@@ -170,25 +170,41 @@ class CardHeader extends StatelessWidget {
 
 /// An `eyebrow` caps label above a group of rows on list screens (Hub,
 /// settings, pickers). Not for cards that already label themselves.
+///
+/// [GroupLabel.inCard] labels a group of rows inside a card (a circuit in a
+/// workout): no side inset, so it lines up with the card's rows.
 class GroupLabel extends StatelessWidget {
-  const GroupLabel(this.label, {super.key, this.trailing});
+  const GroupLabel(this.label, {super.key, this.trailing}) : inCard = false;
+
+  const GroupLabel.inCard(this.label, {super.key, this.trailing})
+    : inCard = true;
 
   /// Written in sentence case; shown in caps.
   final String label;
 
-  /// Optional trailing item, usually a [TextAction].
+  /// Optional trailing item, usually a [TextAction] or a `meta` value.
   final Widget? trailing;
+
+  /// Inside a card: aligned with the card's content, 4 above and below.
+  final bool inCard;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, AppSpace.sm, 4, AppSpace.sm),
+      padding: inCard
+          ? const EdgeInsets.symmetric(vertical: AppSpace.xs)
+          : const EdgeInsets.fromLTRB(4, AppSpace.sm, 4, AppSpace.sm),
       child: Row(
         children: [
           Expanded(
-            child: Text(label.toUpperCase(), style: context.type.eyebrow),
+            child: Text(
+              label.toUpperCase(),
+              style: context.type.eyebrow,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
-          ?trailing,
+          if (trailing != null) DenseActions(child: trailing!),
         ],
       ),
     );

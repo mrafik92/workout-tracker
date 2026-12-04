@@ -459,6 +459,52 @@ void main() {
         expect(bare.color, Colors.transparent);
       });
 
+      testWidgets('LabeledField and GroupLabel.inCard', (tester) async {
+        final theme = _theme(name);
+        await tester.pumpWidget(
+          _host(
+            theme,
+            const Column(
+              children: [
+                LabeledField(
+                  label: 'Coaching note',
+                  hint: 'optional',
+                  child: ValueField(value: '3', unit: 'sets'),
+                ),
+                GroupLabel.inCard('Finisher', trailing: Text('3 rounds')),
+              ],
+            ),
+          ),
+        );
+        final c = theme.extension<AppColors>()!;
+        expect(find.text('Coaching note · optional'), findsOneWidget);
+        expect(find.text('3 sets'), findsOneWidget);
+        expect(find.text('FINISHER'), findsOneWidget);
+        expect(find.text('3 rounds'), findsOneWidget);
+        // The label sits flush with the content (no 4 side inset).
+        expect(
+          tester.getTopLeft(find.text('FINISHER')).dx,
+          tester.getTopLeft(find.byType(GroupLabel)).dx,
+        );
+        final label = tester.widget<RichText>(
+          find
+              .descendant(
+                of: find.byType(LabeledField),
+                matching: find.byType(RichText),
+              )
+              .first,
+        );
+        TextStyle? hintStyle;
+        label.text.visitChildren((span) {
+          if (span is TextSpan && span.text == ' · optional') {
+            hintStyle = span.style;
+          }
+          return true;
+        });
+        expect(hintStyle?.color, c.textFaint);
+        expect(tester.takeException(), isNull);
+      });
+
       testWidgets('Delta.of picks direction and formats', (tester) async {
         final theme = _theme(name);
         await tester.pumpWidget(

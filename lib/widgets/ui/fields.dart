@@ -131,6 +131,52 @@ class ValueField extends StatelessWidget {
   }
 }
 
+/// A `meta` label over one control in a form: "Sets" over a [ValueField],
+/// "Tracking mode" over a [Segmented], "Coaching note" over a `TextField`.
+/// [hint] adds a short `textFaint` note after the label ("optional").
+class LabeledField extends StatelessWidget {
+  const LabeledField({
+    super.key,
+    required this.label,
+    required this.child,
+    this.hint,
+  });
+
+  final String label;
+
+  /// Shown after the label in `textFaint` ("optional").
+  final String? hint;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.type;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      spacing: AppSpace.xs,
+      children: [
+        Text.rich(
+          TextSpan(
+            text: label,
+            children: [
+              if (hint != null)
+                TextSpan(
+                  text: ' · $hint',
+                  style: t.meta.copyWith(color: context.colors.textFaint),
+                ),
+            ],
+          ),
+          style: t.meta,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        child,
+      ],
+    );
+  }
+}
+
 class _StepZone extends StatelessWidget {
   const _StepZone({required this.icon, required this.tooltip, this.onTap});
 
