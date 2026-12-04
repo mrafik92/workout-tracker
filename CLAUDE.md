@@ -87,7 +87,11 @@ lib/
 - **Sync columns** (schema v28, preparation for Supabase): every table has `syncId` (UUID v4 for user rows,
   **deterministic UUID v5** for global catalog/muscles/variations; see `utils/sync_ids.dart`), `userId`,
   `updatedAt` (UTC), and `deletedAt`. New tables must use `SyncColumnsMixin` and be added to
-  `AppDatabase._kSyncedTables`. Bump `updatedAt` on updates.
+  `AppDatabase._kSyncedTables`. Since schema v29, SQLite triggers on every table in that list keep sync
+  state for every write path: an UPDATE that leaves `updated_at` unchanged sets it to now
+  (`trg_sync_touch_<t>`), and every DELETE records `(table_name, sync_id, deleted_at)` in
+  `_sync_tombstones` (`trg_sync_del_<t>`). `beforeOpen` re-creates missing triggers, so a migration that
+  rebuilds a table doesn't lose them. Hard deletes are fine; don't hand-roll `updatedAt` bumps or tombstones.
 - **In-progress workouts** live in SharedPreferences under `workout_progress_<wodTemplateId>` (JSON). Home
   cards, the flash screen, week view, and the session screen all read or clear this key. Keep the format
   backward-compatible.
