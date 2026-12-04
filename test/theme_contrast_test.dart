@@ -21,7 +21,12 @@ double contrast(Color a, Color b) {
 }
 
 void main() {
-  const themes = {'dark': AppColors.dark, 'light': AppColors.light};
+  // Every colour scheme the user can pick, in both brightnesses.
+  final themes = {
+    for (final scheme in AccentScheme.values)
+      for (final b in Brightness.values)
+        '${scheme.name} ${b.name}': AppColors.of(b, scheme),
+  };
 
   for (final MapEntry(key: name, value: c) in themes.entries) {
     group('$name palette contrast', () {
@@ -77,7 +82,7 @@ void main() {
   }
 
   test('wash() keeps meaning colours a tint, not a fill', () {
-    for (final c in [AppColors.dark, AppColors.light]) {
+    for (final c in themes.values) {
       for (final hue in [c.accent, c.success, c.danger, c.gold]) {
         // A wash sits close to the card, far from the hue itself.
         expect(contrast(c.wash(hue), c.surface), lessThan(1.6));

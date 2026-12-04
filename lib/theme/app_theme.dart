@@ -1,5 +1,33 @@
 import 'package:flutter/material.dart';
 
+// ─── Colour scheme ────────────────────────────────────────────────────────────
+
+/// The hue that carries actions and data, picked in Hub → Appearance. It
+/// only swaps the accent-driven tokens (`accent`, `cta`/`onCta`, the selected
+/// tab and the hero glow); surfaces, text and the meaning colours stay put.
+enum AccentScheme {
+  /// Royal blue button and a soft blue accent (the default).
+  blue('Blue', 'Blue button, blue data'),
+
+  /// Black-and-white interface; blue only in data, charts and progress.
+  mono('Mono', 'White button, blue only in data'),
+
+  /// A soft blue-violet, with dark text on buttons.
+  periwinkle('Periwinkle', 'Soft blue-violet, dark button text'),
+
+  /// A warm amber tuned to sit with green and red.
+  amber('Amber', 'Warm amber, dark button text');
+
+  const AccentScheme(this.label, this.description);
+
+  final String label;
+  final String description;
+
+  /// The stored name back to a scheme; unknown or missing is [blue].
+  static AccentScheme fromName(String? name) =>
+      values.firstWhere((s) => s.name == name, orElse: () => blue);
+}
+
 // ─── Colour tokens ────────────────────────────────────────────────────────────
 //
 // Spec §3.1 (dark) and §6 (light). Screens read these through
@@ -142,6 +170,68 @@ class AppColors extends ThemeExtension<AppColors> {
     heroGlow: Color(0x243065C0), // accent at 14%
     scrim: Color(0x66000000), // black at 40%
   );
+
+  /// The palette for [brightness] in [scheme]: [dark] or [light] with the
+  /// scheme's accent tokens. Every result passes the same contrast checks
+  /// (test/theme_contrast_test.dart).
+  static AppColors of(Brightness brightness, AccentScheme scheme) {
+    final isDark = brightness == Brightness.dark;
+    final base = isDark ? dark : light;
+    switch (scheme) {
+      case AccentScheme.blue:
+        return base;
+      case AccentScheme.mono:
+        return isDark
+            ? base.copyWith(
+                cta: const Color(0xFFEEEEF1),
+                onCta: const Color(0xFF1C1C20),
+                tabSelected: const Color(0x1FEEEEF1), // text at 12%
+                onTabSelected: const Color(0xFFEEEEF1),
+              )
+            : base.copyWith(
+                cta: const Color(0xFF1C1C20),
+                onCta: const Color(0xFFFFFFFF),
+                tabSelected: const Color(0xFF1C1C20),
+                onTabSelected: const Color(0xFFFFFFFF),
+              );
+      case AccentScheme.periwinkle:
+        return isDark
+            ? base.copyWith(
+                accent: const Color(0xFF8E9BFA),
+                cta: const Color(0xFF8E9BFA),
+                onCta: const Color(0xFF161A3D),
+                tabSelected: const Color(0x2E8E9BFA), // accent at 18%
+                onTabSelected: const Color(0xFFB3BCFC),
+                heroGlow: const Color(0x3D8E9BFA), // accent at 24%
+              )
+            : base.copyWith(
+                accent: const Color(0xFF4F5BD5),
+                cta: const Color(0xFF8E9BFA),
+                onCta: const Color(0xFF161A3D),
+                tabSelected: const Color(0x244F5BD5), // accent at 14%
+                onTabSelected: const Color(0xFF4F5BD5),
+                heroGlow: const Color(0x244F5BD5),
+              );
+      case AccentScheme.amber:
+        return isDark
+            ? base.copyWith(
+                accent: const Color(0xFFF5A83C),
+                cta: const Color(0xFFF5A83C),
+                onCta: const Color(0xFF1C1C20),
+                tabSelected: const Color(0x2EF5A83C), // accent at 18%
+                onTabSelected: const Color(0xFFF8C27E),
+                heroGlow: const Color(0x3DF5A83C), // accent at 24%
+              )
+            : base.copyWith(
+                accent: const Color(0xFF8F5200),
+                cta: const Color(0xFFF5A83C),
+                onCta: const Color(0xFF1C1C20),
+                tabSelected: const Color(0x248F5200), // accent at 14%
+                onTabSelected: const Color(0xFF8F5200),
+                heroGlow: const Color(0x248F5200),
+              );
+    }
+  }
 
   /// A tinted fill: [color] at about 15% over [surface]. The only way to
   /// tint a badge, tile or row; never a border.
@@ -486,8 +576,10 @@ extension AppColorsContext on BuildContext {
 class AppThemeData {
   AppThemeData._();
 
-  static ThemeData dark() => _build(AppColors.dark, Brightness.dark);
-  static ThemeData light() => _build(AppColors.light, Brightness.light);
+  static ThemeData dark([AccentScheme scheme = AccentScheme.blue]) =>
+      _build(AppColors.of(Brightness.dark, scheme), Brightness.dark);
+  static ThemeData light([AccentScheme scheme = AccentScheme.blue]) =>
+      _build(AppColors.of(Brightness.light, scheme), Brightness.light);
 
   /// Every Material role is a token or a step between two, so no widget
   /// picks up a seed tint. Only the few roles the kit never shows directly

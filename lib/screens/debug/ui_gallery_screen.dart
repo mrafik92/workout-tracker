@@ -1,6 +1,8 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../providers/theme_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/ui/ui.dart';
 
@@ -8,14 +10,14 @@ import '../../widgets/ui/ui.dart';
 /// in every state, with realistic content, so it can be judged on a device.
 /// Reached from Hub → Developer in debug builds. The "Light" / "Dark"
 /// action previews the other theme without changing the app setting.
-class UiGalleryScreen extends StatefulWidget {
+class UiGalleryScreen extends ConsumerStatefulWidget {
   const UiGalleryScreen({super.key});
 
   @override
-  State<UiGalleryScreen> createState() => _UiGalleryScreenState();
+  ConsumerState<UiGalleryScreen> createState() => _UiGalleryScreenState();
 }
 
-class _UiGalleryScreenState extends State<UiGalleryScreen> {
+class _UiGalleryScreenState extends ConsumerState<UiGalleryScreen> {
   /// Null follows the app theme; otherwise previews this brightness.
   Brightness? _preview;
 
@@ -26,8 +28,8 @@ class _UiGalleryScreenState extends State<UiGalleryScreen> {
     final theme = brightness == appBrightness
         ? Theme.of(context)
         : (brightness == Brightness.dark
-              ? AppThemeData.dark()
-              : AppThemeData.light());
+              ? AppThemeData.dark(ref.watch(themeProvider).accent)
+              : AppThemeData.light(ref.watch(themeProvider).accent));
     return Theme(
       data: theme,
       child: Builder(

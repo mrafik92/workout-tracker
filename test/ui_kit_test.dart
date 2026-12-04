@@ -3,6 +3,7 @@
 
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/screens/debug/ui_gallery_screen.dart';
 import 'package:workout_tracker/theme/app_theme.dart';
@@ -1220,7 +1221,9 @@ void main() {
           tester.view.devicePixelRatio = 2.625;
           addTearDown(tester.view.reset);
           await tester.pumpWidget(
-            MaterialApp(theme: theme, home: const UiGalleryScreen()),
+            ProviderScope(
+              child: MaterialApp(theme: theme, home: const UiGalleryScreen()),
+            ),
           );
           await tester.pumpAndSettle();
           expect(find.text('Component gallery'), findsOneWidget);

@@ -187,6 +187,21 @@ Dark gains the matching `tabBar` (`#333339`), `tabSelected` (`accent` at 18%), `
 palette, `AppPalette` and the unused tokens are gone; "warning" and the volume colours are `gold` and
 `danger`.
 
+### 6.1 Colour schemes (added 2026-12-04)
+
+Hub → Appearance → Colour picks an `AccentScheme`, stored in SharedPreferences as `theme_accent`
+(default `blue`). A scheme swaps only the accent-driven tokens (`accent`, `cta`/`onCta`,
+`tabSelected`/`onTabSelected`, `heroGlow`) through `AppColors.of(brightness, scheme)`. Surfaces, text
+and the meaning colours (green, red, gold) never change. Every scheme passes the contrast checks in
+both brightnesses (`theme_contrast_test.dart` runs all of them).
+
+| Scheme | Dark accent / button | Light accent / button | Idea |
+|---|---|---|---|
+| Blue | `#6FAAEA` / `#3464CC`, white text | `#3065C0` / `#3464CC` | The default described above. |
+| Mono | `#6FAAEA` / `#EEEEF1`, dark text | `#3065C0` / `#1C1C20` | Black-and-white UI; blue only in data, charts and progress. The original rule 3. |
+| Periwinkle | `#8E9BFA` / `#8E9BFA`, `#161A3D` text | `#4F5BD5` / `#8E9BFA` | A soft blue-violet, friendlier than blue and distinct from green and red. |
+| Amber | `#F5A83C` / `#F5A83C`, dark text | `#8F5200` / `#F5A83C` | Warm, tuned to the brightness of green and red. |
+
 ## 7. How each ticket is verified
 
 1. `flutter analyze` shows no new issues and `flutter test` passes.
