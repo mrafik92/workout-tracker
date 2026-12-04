@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:drift/drift.dart' show Value;
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../database/app_database.dart';
 import '../../providers/database_provider.dart';
 import '../../providers/exercise_providers.dart';
@@ -469,13 +470,48 @@ class _WodListState extends ConsumerState<_WodList> {
     }
   }
 
+  Future<bool> _confirmDelete(WodTemplate wod) async =>
+      await showAppConfirm(
+        context,
+        title: 'Delete workout?',
+        message:
+            'Delete "${wod.name}"? Its exercises will be removed. '
+            'Logged sessions are kept in History.',
+        confirmLabel: 'Delete',
+        destructive: true,
+      ) ==
+      true;
+
+  Future<void> _deleteWod(WodTemplate wod) async {
+    if (await _confirmDelete(wod) && mounted) await _performDelete(wod);
+  }
+
+  /// Removes [wod] from the list at once (a swiped card must leave the tree
+  /// in the same frame), then from the database.
+  Future<void> _performDelete(WodTemplate wod) async {
+    final wods = List<WodTemplate>.from(_wods!)
+      ..removeWhere((w) => w.id == wod.id);
+    setState(() => _wods = wods);
+    await ref.read(databaseProvider).programsDao.deleteWodTemplate(wod.id);
+    // A half-logged session of a deleted workout can never be resumed.
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('workout_progress_${wod.id}');
+    } catch (_) {}
+    await _renumber(wods);
+  }
+
   Future<void> _onReorder(int oldIndex, int newIndex) async {
     if (newIndex > oldIndex) newIndex--;
     final wods = List<WodTemplate>.from(_wods!);
     final item = wods.removeAt(oldIndex);
     wods.insert(newIndex, item);
     setState(() => _wods = wods);
+    await _renumber(wods);
+  }
 
+  /// Writes `wodNumber` 1…n in list order.
+  Future<void> _renumber(List<WodTemplate> wods) async {
     final db = ref.read(databaseProvider);
     for (int i = 0; i < wods.length; i++) {
       await db.programsDao.updateWodTemplate(
@@ -492,13 +528,41 @@ class _WodListState extends ConsumerState<_WodList> {
     ref.invalidate(nextWodProvider);
   }
 
+  /// While editing, a card swiped to the left asks, then deletes.
+  Widget _swipeToDelete(WodTemplate wod, Widget card) {
+    if (widget.readOnly) return card;
+    final c = context.colors;
+    return Dismissible(
+      key: ValueKey('dismiss-${wod.id}'),
+      direction: DismissDirection.endToStart,
+      confirmDismiss: (_) => _confirmDelete(wod),
+      onDismissed: (_) => _performDelete(wod),
+      background: ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        child: ColoredBox(
+          color: c.wash(c.danger),
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: Padding(
+              padding: const EdgeInsets.only(right: AppSpace.card),
+              child: Icon(Icons.delete_outline_rounded, color: c.danger),
+            ),
+          ),
+        ),
+      ),
+      child: card,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     // Sync from provider after external edits (e.g. returning from WodSetupScreen)
+    // Only settled data: a refreshing provider still carries the old list,
+    // which would put a just-deleted workout back.
     ref.listen(wodTemplatesForPhaseProvider(widget.phaseId), (_, next) {
-      next.whenData((wods) {
-        if (mounted) setState(() => _wods = wods);
-      });
+      if (next case AsyncData(:final value, isLoading: false) when mounted) {
+        setState(() => _wods = value);
+      }
     });
 
     final wods = _wods;
@@ -542,11 +606,15 @@ class _WodListState extends ConsumerState<_WodList> {
               Padding(
                 key: ValueKey(wods[i].id),
                 padding: const EdgeInsets.only(bottom: AppSpace.cardGap),
-                child: _WodTile(
-                  wod: wods[i],
-                  phaseId: widget.phaseId,
-                  readOnly: widget.readOnly,
-                  dragIndex: widget.readOnly ? null : i,
+                child: _swipeToDelete(
+                  wods[i],
+                  _WodTile(
+                    wod: wods[i],
+                    phaseId: widget.phaseId,
+                    readOnly: widget.readOnly,
+                    dragIndex: widget.readOnly ? null : i,
+                    onDelete: () => _deleteWod(wods[i]),
+                  ),
                 ),
               ),
           ],
@@ -572,10 +640,12 @@ class _WodTile extends ConsumerStatefulWidget {
   final int phaseId;
   final bool readOnly;
   final int? dragIndex;
+  final VoidCallback onDelete;
   const _WodTile({
     required this.wod,
     required this.phaseId,
     required this.readOnly,
+    required this.onDelete,
     this.dragIndex,
   });
 
@@ -742,13 +812,18 @@ class _WodTileState extends ConsumerState<_WodTile> {
                     ],
                   ),
                 ),
-                if (!widget.readOnly)
+                if (!widget.readOnly) ...[
                   IconAction.bare(
                     icon: Icons.edit_outlined,
                     tooltip: 'Edit exercises',
                     onPressed: _openExercises,
-                  )
-                else
+                  ),
+                  IconAction.bare(
+                    icon: Icons.delete_outline_rounded,
+                    tooltip: 'Delete workout',
+                    onPressed: widget.onDelete,
+                  ),
+                ] else
                   const SizedBox(width: AppSpace.md),
               ],
             ),
