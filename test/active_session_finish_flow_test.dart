@@ -71,6 +71,53 @@ void main() {
   );
 
   testWidgets(
+    'a failed save keeps the workout and its saved progress',
+    (tester) async {
+      // Regression (#38): progress was cleared before the DB writes, which
+      // were not atomic, so a failure mid-save lost the workout.
+      final harness = await _pumpActiveSession(
+        tester,
+        configure: (builder) async {
+          final squat = await builder.addStandalone('Back Squat', sets: 2);
+          return _SavedProgress.completeStandalone(
+            wodId: builder.wodId,
+            exerciseIds: [squat.exercise.id],
+            loggedSetsByExercise: {
+              squat.exercise.id: [
+                _setJson(weight: 100, reps: 5),
+                _setJson(weight: 102.5, reps: 5),
+              ],
+            },
+            currentSetIdx: 2,
+          );
+        },
+      );
+      await harness.db.customStatement(
+        "CREATE TRIGGER fail_set_insert BEFORE INSERT ON workout_sets "
+        "BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+      );
+
+      await _openReview(tester);
+      await _tapReviewFinish(tester);
+
+      expect(await _sessionCount(harness.db), 0);
+      expect(await _setCount(harness.db), 0);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.containsKey('workout_progress_${100}'), isTrue);
+      expect(find.textContaining("Couldn't save the workout"), findsOneWidget);
+
+      // Once the cause is gone, finishing again saves everything.
+      await harness.db.customStatement('DROP TRIGGER fail_set_insert');
+      await _openReview(tester);
+      await _tapReviewFinish(tester);
+      await _finishOverlay(tester);
+      expect(await _sessionCount(harness.db), 1);
+      expect(await _setCount(harness.db), 2);
+      expect(prefs.containsKey('workout_progress_${100}'), isFalse);
+    },
+  );
+
+  testWidgets(
     'Finish does nothing while the resume prompt is up',
     (tester) async {
       // Regression (#24): the header's Finish stayed active behind the

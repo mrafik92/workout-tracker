@@ -1185,24 +1185,57 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   Future<void> _finish() async {
     if (_saving) return;
     setState(() => _saving = true);
+    final db = ref.read(databaseProvider);
+    final wod = widget.result.wodTemplate;
+
+    // Save the whole session atomically first; the saved in-progress copy is
+    // cleared only once the save has committed, so a crash or a failed insert
+    // never loses the workout (#38).
+    try {
+      await db.sessionsDao.saveCompletedSession(
+        WorkoutSessionsCompanion.insert(
+          date: DateTime.now(),
+          workoutName: wod.name,
+          wodTemplateId: Value(wod.id),
+          weekNumber: Value(widget.result.weekNumberInProgram),
+        ),
+        _completedSetRows,
+      );
+    } catch (e) {
+      debugPrint('ActiveSession: saving the finished workout failed: $e');
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            "Couldn't save the workout. Your progress is kept, try again.",
+          ),
+        ),
+      );
+      return;
+    }
+
     _restTimer?.cancel();
     _countdownTimer?.cancel();
     _exerciseTicker?.cancel();
     NotificationService.cancelRestTimerAlert();
     NotificationService.cancelWorkoutStatus();
     await _clearProgress();
-    final db = ref.read(databaseProvider);
-    final wod = widget.result.wodTemplate;
 
-    final sessionId = await db.sessionsDao.insertSession(
-      WorkoutSessionsCompanion.insert(
-        date: DateTime.now(),
-        workoutName: wod.name,
-        wodTemplateId: Value(wod.id),
-        weekNumber: Value(widget.result.weekNumberInProgram),
-      ),
-    );
+    ref.invalidate(nextWodProvider);
+    ref.invalidate(activeProgramProvider);
+    ref.invalidate(currentProgramWeekProvider);
+    ref.invalidate(pointsScoreProvider);
+    ref.invalidate(flashWorkoutResultProvider(wod.id));
+    ref.invalidate(flashWorkoutConsistencyProvider(wod.id));
+    if (mounted) {
+      await showWorkoutCompleteOverlay(context, wod.name);
+      if (mounted) Navigator.of(context).pop();
+    }
+  }
 
+  /// The set rows to store for this session: every logged, non-skipped set.
+  Iterable<WorkoutSetsCompanion> _completedSetRows(int sessionId) sync* {
     for (final si in _sessionItems) {
       if (si.skipped) continue;
       final entries = switch (si.wodItem) {
@@ -1218,7 +1251,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
           if (skippedSets.contains(i)) continue;
           final s = sets[i];
           if (isTimed ? s.durationSeconds == 0 : s.reps == 0) continue;
-          await db.setsDao.insertSet(WorkoutSetsCompanion.insert(
+          yield WorkoutSetsCompanion.insert(
             sessionId: sessionId,
             exerciseId: exerciseId,
             setNumber: i + 1,
@@ -1229,20 +1262,9 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
             rir: Value(s.rir),
             rpe: Value(s.rir != null ? rpeFromRir(s.rir!) : null),
             durationSeconds: isTimed ? Value(s.durationSeconds) : const Value.absent(),
-          ));
+          );
         }
       }
-    }
-
-    ref.invalidate(nextWodProvider);
-    ref.invalidate(activeProgramProvider);
-    ref.invalidate(currentProgramWeekProvider);
-    ref.invalidate(pointsScoreProvider);
-    ref.invalidate(flashWorkoutResultProvider(wod.id));
-    ref.invalidate(flashWorkoutConsistencyProvider(wod.id));
-    if (mounted) {
-      await showWorkoutCompleteOverlay(context, wod.name);
-      if (mounted) Navigator.of(context).pop();
     }
   }
 
