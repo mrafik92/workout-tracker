@@ -1,0 +1,212 @@
+import 'package:flutter/material.dart';
+
+import '../../theme/app_theme.dart';
+import 'buttons.dart';
+import 'list_row.dart';
+
+/// The one card of the app: a flat `surface` block, radius 20, padding 16,
+/// no border and no shadow. Cards sit on the screen background; inside a card
+/// the only other fill is an inset (field, tile, secondary button). Never
+/// put a card inside a card.
+///
+/// Card anatomy: a [CardHeader], one headline (a stat or a title), one
+/// visual or one list, at most one action. Lay children out with
+/// `Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, …)`.
+///
+/// * [AppCard.hero] — the single hero card of a screen, with the faint
+///   accent glow in its top-right corner.
+/// * [AppCard.rows] — a list of [ListRow]s separated by hairlines (Hub,
+///   settings, pickers).
+class AppCard extends StatelessWidget {
+  /// A plain card. Pass [onTap] to make the whole card tappable.
+  const AppCard({
+    super.key,
+    required this.child,
+    this.onTap,
+    this.padding = const EdgeInsets.all(AppSpace.card),
+  }) : hero = false,
+       _rows = null;
+
+  /// The hero card: one per screen at most ("Next workout").
+  const AppCard.hero({
+    super.key,
+    required this.child,
+    this.onTap,
+    this.padding = const EdgeInsets.all(AppSpace.card),
+  }) : hero = true,
+       _rows = null;
+
+  /// A card holding a list of rows (usually [ListRow]s), with a hairline
+  /// between each pair. Rows get the card's 16 side padding themselves so
+  /// their tap highlight reaches the card's edges.
+  const AppCard.rows({super.key, required List<Widget> children})
+    : _rows = children,
+      child = null,
+      onTap = null,
+      hero = false,
+      padding = const EdgeInsets.symmetric(vertical: AppSpace.xs);
+
+  final Widget? child;
+  final VoidCallback? onTap;
+  final EdgeInsetsGeometry padding;
+
+  /// Whether this card draws the hero corner glow.
+  final bool hero;
+
+  final List<Widget>? _rows;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final radius = BorderRadius.circular(AppRadius.card);
+
+    Widget content;
+    final rows = _rows;
+    if (rows != null) {
+      content = ListRowInset(
+        horizontal: AppSpace.card,
+        vertical: 10,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < rows.length; i++) ...[
+              if (i > 0)
+                const Divider(indent: AppSpace.card, endIndent: AppSpace.card),
+              rows[i],
+            ],
+          ],
+        ),
+      );
+    } else {
+      content = child!;
+    }
+    content = Padding(padding: padding, child: content);
+
+    if (onTap != null) {
+      content = InkWell(
+        onTap: onTap,
+        borderRadius: radius,
+        highlightColor: c.pressedOverlay,
+        splashColor: c.pressedOverlay,
+        child: content,
+      );
+    }
+
+    return Material(
+      color: c.surface,
+      borderRadius: radius,
+      clipBehavior: Clip.antiAlias,
+      child: hero
+          ? DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: Alignment.topRight,
+                  radius: 1.25,
+                  colors: [c.heroGlow, c.surfaceClear],
+                  stops: const [0, 0.6],
+                ),
+              ),
+              child: content,
+            )
+          : content,
+    );
+  }
+}
+
+/// The first line of a card: a `meta` label on the left and an optional
+/// trailing item on the right — a plain value ("2 / 3"), a [Delta], a
+/// [StatusBadge] or a [TextAction]. Use [eyebrow] for the hero card's caps
+/// label ("NEXT WORKOUT").
+///
+/// Do not repeat this label as a heading above the card.
+class CardHeader extends StatelessWidget {
+  const CardHeader({
+    super.key,
+    required this.label,
+    this.trailing,
+    this.value,
+    this.eyebrow = false,
+  }) : assert(
+         trailing == null || value == null,
+         'Pass either a trailing widget or a plain value, not both',
+       );
+
+  /// The card's label, in sentence case ("Progressive overload").
+  final String label;
+
+  /// A plain trailing value in `meta` ("2 / 3"). Shortcut for a [Text].
+  final String? value;
+
+  /// A trailing widget: [Delta], [StatusBadge] or [TextAction].
+  final Widget? trailing;
+
+  /// Draw the label as a caps eyebrow (hero card only).
+  final bool eyebrow;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.type;
+    final end =
+        trailing ?? (value != null ? Text(value!, style: t.meta) : null);
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            eyebrow ? label.toUpperCase() : label,
+            style: eyebrow ? t.eyebrow : t.meta,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        if (end != null) ...[
+          const SizedBox(width: AppSpace.sm),
+          DenseActions(child: end),
+        ],
+      ],
+    );
+  }
+}
+
+/// An `eyebrow` caps label above a group of rows on list screens (Hub,
+/// settings, pickers). Not for cards that already label themselves.
+///
+/// [GroupLabel.inCard] labels a group of rows inside a card (a circuit in a
+/// workout): no side inset, so it lines up with the card's rows.
+class GroupLabel extends StatelessWidget {
+  const GroupLabel(this.label, {super.key, this.trailing}) : inCard = false;
+
+  const GroupLabel.inCard(this.label, {super.key, this.trailing})
+    : inCard = true;
+
+  /// Written in sentence case; shown in caps.
+  final String label;
+
+  /// Optional trailing item, usually a [TextAction] or a `meta` value.
+  final Widget? trailing;
+
+  /// Inside a card: aligned with the card's content, 4 above and below.
+  final bool inCard;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: inCard
+          ? const EdgeInsets.symmetric(vertical: AppSpace.xs)
+          : const EdgeInsets.fromLTRB(4, AppSpace.sm, 4, AppSpace.sm),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label.toUpperCase(),
+              style: context.type.eyebrow,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          if (trailing != null) DenseActions(child: trailing!),
+        ],
+      ),
+    );
+  }
+}

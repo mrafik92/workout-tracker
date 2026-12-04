@@ -1,0 +1,141 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#1C1C20;--surf:#26262B;--hi:#333339;--text:#EEEEF1;--muted:#9D9EA5;--faint:#6F7077;--accent:#7FBCF0;--ok:#52CD86;--bad:#EF6567;--gold:#EEC651}
+*{box-sizing:border-box}
+body{margin:0;background:#141416;color:var(--text);font-family:Inter,system-ui,sans-serif;font-feature-settings:"tnum";padding:24px;width:1080px}
+h1{font-size:20px;font-weight:700;margin:0 0 4px}
+.lead{color:var(--muted);font-size:13px;margin:0 0 20px;max-width:760px;line-height:1.5}
+.phones{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;align-items:start}
+.cap{font-size:13px;font-weight:600;margin:0 0 8px}
+.cap small{display:block;color:var(--muted);font-weight:500;font-size:12px;margin-top:2px}
+.phone{background:var(--bg);border-radius:28px;padding:16px 14px 14px;display:flex;flex-direction:column;gap:10px;min-height:720px}
+.hdr{display:flex;justify-content:space-between;align-items:center;padding:2px 2px 4px}
+.display{font-size:26px;font-weight:800;letter-spacing:-.4px}
+.title{font-size:19px;font-weight:700}
+.headline{font-size:16px;font-weight:700}
+.body{font-size:14px;font-weight:500}
+.meta{font-size:12px;font-weight:500;color:var(--muted)}
+.eyebrow{font-size:10px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--muted)}
+.stat{font-size:26px;font-weight:800;letter-spacing:-.3px}
+.stat small{font-size:13px;font-weight:500;color:var(--muted);letter-spacing:0;margin-left:4px}
+.card{background:var(--surf);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.hero{background:radial-gradient(130% 100% at 100% 0%,rgba(127,188,240,.26),transparent 60%),var(--surf)}
+.row{display:flex;align-items:center;gap:10px}
+.sp{justify-content:space-between}
+.grow{flex:1;min-width:0}
+.btn{height:44px;border-radius:13px;display:grid;place-items:center;font-size:14px;font-weight:700}
+.primary{background:var(--text);color:var(--bg)}
+.secondary{background:var(--hi);color:var(--text)}
+.link{color:var(--accent);font-size:12px;font-weight:600}
+.iconbtn{width:36px;height:36px;border-radius:50%;background:var(--hi);display:grid;place-items:center;color:var(--text);font-size:15px}
+.tile{width:34px;height:34px;border-radius:10px;background:var(--hi);display:grid;place-items:center;flex:none}
+.tile i{width:12px;height:12px;border-radius:4px;background:var(--muted);display:block}
+.tgl{width:34px;height:34px;border-radius:10px;background:var(--hi);display:grid;place-items:center;flex:none;color:transparent;font-weight:900;font-size:15px}
+.tgl.on{background:var(--ok);color:#16251c}
+.badge{font-size:11px;font-weight:700;padding:3px 9px;border-radius:99px;color:var(--gold);background:rgba(238,198,81,.15)}
+.up{color:var(--ok);font-size:12px;font-weight:700}
+.dn{color:var(--bad);font-size:12px;font-weight:700}
+.bars{display:flex;gap:6px;align-items:flex-end;height:46px}
+.bars b{flex:1;border-radius:6px;background:var(--hi);display:block}
+.bars b.on{background:var(--accent)}
+.hair{height:1px;background:rgba(255,255,255,.06);margin:0 -2px}
+.field{background:var(--hi);border-radius:11px;height:40px;display:grid;place-items:center;font-size:14px;font-weight:500;flex:1}
+.n{width:14px;color:var(--muted);font-size:12px}
+.tab{margin-top:auto;align-self:center;background:var(--hi);border-radius:99px;padding:5px;display:flex;gap:4px;box-shadow:0 8px 20px rgba(0,0,0,.35)}
+.tab span{padding:7px 14px;border-radius:99px;font-size:12px;color:var(--muted);font-weight:500}
+.tab span.on{background:rgba(255,255,255,.12);color:var(--text);font-weight:700}
+.seg{background:var(--hi);border-radius:12px;padding:4px;display:flex}
+.seg span{flex:1;text-align:center;padding:7px 0;border-radius:9px;font-size:12px;color:var(--muted);font-weight:500}
+.seg span.on{background:var(--text);color:var(--bg);font-weight:700}
+.ring{width:58px;height:58px;border-radius:50%;background:conic-gradient(var(--accent) 0 62%,var(--hi) 0);display:grid;place-items:center;flex:none}
+.ring div{width:50px;height:50px;border-radius:50%;background:var(--surf);display:grid;place-items:center;font-size:14px;font-weight:700}
+.sw{width:42px;height:24px;border-radius:99px;background:var(--text);position:relative;flex:none}
+.sw:after{content:"";position:absolute;right:3px;top:3px;width:18px;height:18px;border-radius:50%;background:var(--bg)}
+.chev{color:var(--faint);font-size:16px}
+.rules{margin-top:22px;display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.rule{background:var(--surf);border-radius:14px;padding:12px}
+.rule b{display:block;font-size:13px;margin-bottom:4px}
+.rule span{font-size:12px;color:var(--muted);line-height:1.45;display:block}.rule span span{display:inline}
+</style></head><body>
+<h1>UI rework: the system applied to three real screens</h1>
+<p class="lead">Same content the app shows today, redrawn with the guidelines: two layers, plain-text metadata, one white action per screen, blue for data, green/red/gold only for meaning. Drawn in Inter; a design sheet, not a screenshot.</p>
+<div class="phones">
+
+<div><p class="cap">Today<small>Each card: label, one headline, one visual, one action</small></p>
+<div class="phone">
+  <div class="hdr"><div><div class="meta">Thursday, 3 December</div><div class="display">Today</div></div><div class="iconbtn">●</div></div>
+  <div class="card hero">
+    <div class="row sp"><span class="eyebrow">Next workout</span><span class="link">Switch</span></div>
+    <div><div class="title">Pull Day A</div><div class="meta" style="margin-top:2px">Week 4 · Last done 6 days ago</div></div>
+    <div class="btn primary" style="margin-top:4px">Start workout</div>
+  </div>
+  <div class="card">
+    <div class="row sp"><span class="meta">Progressive overload</span><span class="up">▲ 25% vs week 1</span></div>
+    <div class="row sp" style="align-items:flex-end"><div><div class="stat">13 / 13<small>progressed</small></div><div class="meta" style="margin-top:4px">13 weight up · 0 reps up · 0 held</div></div>
+      <div class="bars" style="width:74px"><b class="on" style="height:45%;opacity:.45"></b><b class="on" style="height:70%;opacity:.45"></b><b class="on" style="height:100%"></b></div></div>
+  </div>
+  <div class="card">
+    <div class="row sp"><span class="meta">PRs this week</span><span class="badge">★ 5</span></div>
+    <div class="row sp"><span class="body">Bench Press</span><span class="meta">62.5 kg × 8</span></div>
+    <div class="row sp"><span class="body">Overhead Press</span><span class="meta">40 kg × 8</span></div>
+    <div class="row sp"><span class="body">Incline DB Press</span><span class="meta">22.5 kg × 10</span></div>
+    <span class="link">Show all 5</span>
+  </div>
+  <div class="card">
+    <div class="row sp"><span class="meta">Supplements</span><span class="meta">2 / 3</span></div>
+    <div class="row"><div class="tile"><i></i></div><div class="grow"><div class="body" style="color:var(--muted)">Creatine</div></div><div class="tgl on">✓</div></div>
+    <div class="row"><div class="tile"><i></i></div><div class="grow"><div class="body" style="color:var(--muted)">10k steps</div></div><div class="tgl on">✓</div></div>
+    <div class="row"><div class="tile"><i></i></div><div class="grow"><div class="body">Stretch 10 min</div></div><div class="tgl">✓</div></div>
+  </div>
+  <div class="tab"><span class="on">Today</span><span>Progress</span><span>Hub</span></div>
+</div></div>
+
+<div><p class="cap">During a workout<small>Fields and toggles are the only fills inside a card</small></p>
+<div class="phone">
+  <div class="hdr"><div class="row"><div class="iconbtn">‹</div><div><div class="title">Pull Day A</div><div class="meta">Week 4 · 24:10</div></div></div><span class="link" style="font-size:14px">Finish</span></div>
+  <div class="card"><div class="row" style="gap:14px"><div class="ring"><div>1:12</div></div><div class="grow"><div class="headline">Rest</div><div class="meta" style="margin-top:2px">Next: Barbell Row · set 3</div></div><span class="link">Skip</span></div></div>
+  <div class="card">
+    <div class="row sp"><span class="headline">Barbell Row</span><span class="badge">★ PR</span></div>
+    <div class="meta" style="margin-top:-4px">3 sets · 6–10 reps · target RIR 2<br>Last: 77.5 kg × 9 · RIR 2</div>
+    <div class="row"><span class="n">1</span><div class="field">77.5 kg</div><div class="field">9 reps</div><div class="tgl on">✓</div></div>
+    <div class="row"><span class="n">2</span><div class="field">80 kg</div><div class="field">8 reps</div><div class="tgl on">✓</div></div>
+    <div class="row"><span class="n">3</span><div class="field" style="box-shadow:inset 0 0 0 1.5px var(--accent)">80 kg</div><div class="field">8 reps</div><div class="tgl">✓</div></div>
+    <div class="link" style="font-size:13px">Suggested: 80 kg × 6–8</div>
+    <div class="btn secondary">+ Add set</div>
+  </div>
+  <div class="card"><div class="row sp"><div><div class="headline">Pull Up</div><div class="meta" style="margin-top:2px">3 sets · 6–10 reps</div></div><span class="chev">›</span></div></div>
+  <div class="card"><div class="row sp"><div><div class="headline">Face Pull</div><div class="meta" style="margin-top:2px">3 sets · 12–15 reps</div></div><span class="chev">›</span></div></div>
+  <div class="btn primary" style="margin-top:auto">Finish workout</div>
+</div></div>
+
+<div><p class="cap">Hub and a data screen<small>Rows instead of tiles; white for selection</small></p>
+<div class="phone">
+  <div class="hdr"><div class="display">Hub</div></div>
+  <div class="card"><div class="row"><div class="tile" style="border-radius:50%"><i style="border-radius:50%"></i></div><div class="grow"><div class="body">Set up your profile</div><div class="meta">Height, weight, units</div></div><span class="chev">›</span></div></div>
+  <span class="eyebrow" style="margin:6px 4px 0">Training</span>
+  <div class="card">
+    <div class="row"><div class="tile"><i></i></div><div class="grow"><div class="body">Programs</div><div class="meta">Push Pull Legs · week 4</div></div><span class="chev">›</span></div><div class="hair"></div>
+    <div class="row"><div class="tile"><i></i></div><div class="grow"><div class="body">Flash workouts</div></div><span class="chev">›</span></div><div class="hair"></div>
+    <div class="row"><div class="tile"><i></i></div><div class="grow"><div class="body">Exercises</div></div><span class="meta">181</span><span class="chev">›</span></div><div class="hair"></div>
+    <div class="row"><div class="tile"><i></i></div><div class="grow"><div class="body">History</div></div><span class="meta">10 sessions</span><span class="chev">›</span></div>
+  </div>
+  <span class="eyebrow" style="margin:6px 4px 0">Appearance</span>
+  <div class="card"><div class="row"><div class="tile"><i></i></div><div class="grow"><div class="body">Dark mode</div></div><div class="sw"></div></div></div>
+  <div class="card">
+    <div class="seg"><span class="on">Volume</span><span>Strength</span><span>Weight</span></div>
+    <div class="row sp" style="margin-top:4px"><div class="stat">77.5<small>kg</small></div><span class="up">▲ 2.5 kg</span></div>
+    <svg viewBox="0 0 260 54" style="width:100%;height:54px"><polyline fill="none" stroke="#7FBCF0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="2,46 40,42 78,44 116,32 154,28 192,18 258,8"/></svg>
+  </div>
+  <div class="tab"><span>Today</span><span>Progress</span><span class="on">Hub</span></div>
+</div></div>
+</div>
+
+<div class="rules">
+  <div class="rule"><b>Two layers</b><span>Card on background, inset inside card. Never a card in a card, never a border.</span></div>
+  <div class="rule"><b>White operates, blue reads</b><span>Buttons, selected tab and segment are white. Charts, rings, suggestions and links are blue.</span></div>
+  <div class="rule"><b>Colour is meaning</b><span><span style="color:var(--ok)">Green</span> done or up, <span style="color:var(--bad)">red</span> down or destructive, <span style="color:var(--gold)">gold</span> a PR. Nothing else.</span></div>
+  <div class="rule"><b>Text, not pills</b><span>Week, counts and targets are muted text joined with a dot. One badge at most per card.</span></div>
+</div>
+</body></html>

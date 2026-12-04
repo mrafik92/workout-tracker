@@ -1,7 +1,9 @@
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import '../models/weekly_muscle_volume.dart';
+import '../theme/app_theme.dart';
 import 'anatomical_body_map_data.dart';
+import 'volume_status_pill.dart';
 
 /// Parses an SVG path string containing `M`, `C`, and `Z` commands into a [ui.Path].
 ui.Path parseAnatomicalSvgPath(String d) {
@@ -58,10 +60,12 @@ class _ParsedMuscleShape {
 }
 
 class _CachedAnatomicalGeometry {
-  static final ui.Path frontOutline =
-      parseAnatomicalSvgPath(kAnatomicalFrontOutline);
-  static final ui.Path backOutline =
-      parseAnatomicalSvgPath(kAnatomicalBackOutline);
+  static final ui.Path frontOutline = parseAnatomicalSvgPath(
+    kAnatomicalFrontOutline,
+  );
+  static final ui.Path backOutline = parseAnatomicalSvgPath(
+    kAnatomicalBackOutline,
+  );
 
   static final List<_ParsedMuscleShape> frontMuscles = [
     for (final r in kAnatomicalFrontMuscles)
@@ -82,43 +86,83 @@ class _CachedAnatomicalGeometry {
   ];
 }
 
+/// How one muscle is painted on the map.
+enum BodyMapFill {
+  /// No sets: the bare `surfaceHigh` figure.
+  none,
+
+  /// In range, in the lower, middle or upper third of it: the accent ramp.
+  low,
+  mid,
+  high,
+
+  /// Flagged below its landmark (some sets, fewer than MEV): `volumeUnder`.
+  under,
+
+  /// Flagged above its landmark (more than MRV): `volumeOver`.
+  over,
+}
+
+/// The fill for one report row. Volume is a single-hue ramp of the accent,
+/// placed by where the sets fall inside the muscle's own MEV–MRV range; the
+/// meaning colours appear only on a muscle flagged under or over. A muscle
+/// with no sets stays bare rather than gold, so muscles a program skips on
+/// purpose do not shout; the report list still marks them Undertrained.
+BodyMapFill bodyMapFillFor(WeeklyMuscleVolume? row) {
+  if (row == null || row.effectiveSets <= 0) return BodyMapFill.none;
+  switch (row.status) {
+    case MuscleVolumeStatus.undertrained:
+      return BodyMapFill.under;
+    case MuscleVolumeStatus.overtrained:
+      return BodyMapFill.over;
+    case MuscleVolumeStatus.optimal:
+      final lo = row.landmark.mev;
+      final span = row.landmark.mrv - lo;
+      final t = span <= 0 ? 1.0 : (row.effectiveSets - lo) / span;
+      if (t < 1 / 3) return BodyMapFill.low;
+      if (t < 2 / 3) return BodyMapFill.mid;
+      return BodyMapFill.high;
+  }
+}
+
+/// The colour for a [BodyMapFill] in the current theme.
+Color bodyMapColor(BodyMapFill fill, AppColors c) => switch (fill) {
+  BodyMapFill.none => c.surfaceHigh,
+  BodyMapFill.low => c.volumeRamp[0],
+  BodyMapFill.mid => c.volumeRamp[1],
+  BodyMapFill.high => c.volumeRamp[2],
+  BodyMapFill.under => c.gold,
+  BodyMapFill.over => c.danger,
+};
+
+/// The muscle-volume body map: front and back figures, each muscle filled
+/// by [bodyMapFillFor], a readout of the tapped muscle and a plain legend.
+/// Sits in its own [AppCard] on the report.
 class AnatomicalBodyMap extends StatefulWidget {
   final List<WeeklyMuscleVolume> report;
   final String? selectedMuscle;
   final ValueChanged<String>? onMuscleSelected;
+
+  /// What one count of sets covers ("per rotation", "this week"); shown
+  /// after the count in the readout.
+  final String period;
 
   const AnatomicalBodyMap({
     super.key,
     required this.report,
     this.selectedMuscle,
     this.onMuscleSelected,
+    this.period = 'this week',
   });
 
   @override
   State<AnatomicalBodyMap> createState() => _AnatomicalBodyMapState();
 }
 
-class _AnatomicalBodyMapState extends State<AnatomicalBodyMap>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _pulseCtrl;
+class _AnatomicalBodyMapState extends State<AnatomicalBodyMap> {
   String? _internalSelected;
 
   String? get _activeSelection => widget.selectedMuscle ?? _internalSelected;
-
-  @override
-  void initState() {
-    super.initState();
-    _pulseCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 2200),
-    )..repeat(reverse: true);
-  }
-
-  @override
-  void dispose() {
-    _pulseCtrl.dispose();
-    super.dispose();
-  }
 
   void _handleSelect(String muscle) {
     setState(() => _internalSelected = muscle);
@@ -127,173 +171,125 @@ class _AnatomicalBodyMapState extends State<AnatomicalBodyMap>
 
   @override
   Widget build(BuildContext context) {
+    final t = context.type;
     final byMuscle = {for (final r in widget.report) r.muscle: r};
-    final selectedRow =
-        _activeSelection != null ? byMuscle[_activeSelection] : null;
+    final selectedRow = _activeSelection != null
+        ? byMuscle[_activeSelection]
+        : null;
 
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        gradient: const RadialGradient(
-          center: Alignment(0, -0.2),
-          radius: 0.95,
-          colors: [Color(0xFF1B2036), Color(0xFF0E101B)],
-        ),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'ANATOMICAL VOLUME MAP',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.1,
-                    color: Colors.white54,
-                  ),
-                ),
-              ),
-              _LegendDot(
-                  color: const Color(0xFF10B981), label: 'Optimal'),
-              const SizedBox(width: 8),
-              _LegendDot(
-                  color: const Color(0xFFF59E0B), label: 'Under'),
-              const SizedBox(width: 8),
-              _LegendDot(color: const Color(0xFFEF4444), label: 'Over'),
-              const SizedBox(width: 8),
-              _LegendDot(
-                  color: const Color(0xFF475569), label: '0 sets'),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.05),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-            ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Readout: the tapped muscle, or how to get one.
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Align(
+            alignment: Alignment.centerLeft,
             child: selectedRow != null
                 ? Row(
                     children: [
-                      Text(
-                        selectedRow.muscle,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(selectedRow.muscle, style: t.body),
+                            Text(
+                              '${_fmtSets(selectedRow.effectiveSets)} sets '
+                              '${widget.period} · '
+                              'MEV ${selectedRow.landmark.mev.toInt()} · '
+                              'MRV ${selectedRow.landmark.mrv.toInt()}',
+                              style: t.meta,
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Text(
-                        '${_fmtSets(selectedRow.effectiveSets)} sets/rotation',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: _colorForRow(selectedRow),
-                        ),
-                      ),
-                      const Spacer(),
-                      Text(
-                        'MEV ${selectedRow.landmark.mev.toInt()} · MRV ${selectedRow.landmark.mrv.toInt()}',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: Colors.white.withValues(alpha: 0.5),
-                        ),
-                      ),
+                      const SizedBox(width: AppSpace.sm),
+                      VolumeStatusText(status: selectedRow.status),
                     ],
                   )
                 : Text(
-                    'Tap any muscle belly to inspect planned sets vs MEV/MRV',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: Colors.white.withValues(alpha: 0.45),
-                    ),
+                    'Tap a muscle to see its sets against MEV and MRV',
+                    style: t.meta,
                   ),
           ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 290,
-            child: AnimatedBuilder(
-              animation: _pulseCtrl,
-              builder: (context, _) {
-                return Row(
-                  children: [
-                    Expanded(
-                      child: _FigurePane(
-                        label: 'FRONT',
-                        outline: _CachedAnatomicalGeometry.frontOutline,
-                        muscles: _CachedAnatomicalGeometry.frontMuscles,
-                        byMuscle: byMuscle,
-                        selectedMuscle: _activeSelection,
-                        pulseValue: _pulseCtrl.value,
-                        onMuscleTap: _handleSelect,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _FigurePane(
-                        label: 'BACK',
-                        outline: _CachedAnatomicalGeometry.backOutline,
-                        muscles: _CachedAnatomicalGeometry.backMuscles,
-                        byMuscle: byMuscle,
-                        selectedMuscle: _activeSelection,
-                        pulseValue: _pulseCtrl.value,
-                        onMuscleTap: _handleSelect,
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
+        ),
+        const SizedBox(height: AppSpace.md),
+        SizedBox(
+          height: 300,
+          child: Row(
+            children: [
+              Expanded(
+                child: _FigurePane(
+                  label: 'Front',
+                  outline: _CachedAnatomicalGeometry.frontOutline,
+                  muscles: _CachedAnatomicalGeometry.frontMuscles,
+                  byMuscle: byMuscle,
+                  selectedMuscle: _activeSelection,
+                  onMuscleTap: _handleSelect,
+                ),
+              ),
+              const SizedBox(width: AppSpace.sm),
+              Expanded(
+                child: _FigurePane(
+                  label: 'Back',
+                  outline: _CachedAnatomicalGeometry.backOutline,
+                  muscles: _CachedAnatomicalGeometry.backMuscles,
+                  byMuscle: byMuscle,
+                  selectedMuscle: _activeSelection,
+                  onMuscleTap: _handleSelect,
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+        const SizedBox(height: AppSpace.md),
+        const BodyMapLegend(),
+      ],
     );
   }
 
   static String _fmtSets(double v) =>
       v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
-
-  static Color _colorForRow(WeeklyMuscleVolume row) {
-    if (row.effectiveSets <= 0) return const Color(0xFF64748B);
-    return switch (row.status) {
-      MuscleVolumeStatus.optimal => const Color(0xFF34D399),
-      MuscleVolumeStatus.undertrained => const Color(0xFFFBBF24),
-      MuscleVolumeStatus.overtrained => const Color(0xFFF87171),
-    };
-  }
 }
 
-class _LegendDot extends StatelessWidget {
-  final Color color;
-  final String label;
-  const _LegendDot({required this.color, required this.label});
+/// The map's key, in `meta` text: the three ramp steps for volume in range,
+/// then the two flags and the bare figure.
+class BodyMapLegend extends StatelessWidget {
+  const BodyMapLegend({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    final c = context.colors;
+    final t = context.type;
+    Widget swatch(BodyMapFill f) => Container(
+      width: 10,
+      height: 10,
+      decoration: BoxDecoration(
+        color: bodyMapColor(f, c),
+        borderRadius: BorderRadius.circular(3),
+      ),
+    );
+    Widget item(List<BodyMapFill> fills, String label) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: 7,
-          height: 7,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
-        const SizedBox(width: 4),
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.w600,
-            color: Colors.white.withValues(alpha: 0.6),
-          ),
-        ),
+        for (final f in fills) ...[swatch(f), const SizedBox(width: 2)],
+        const SizedBox(width: AppSpace.xs),
+        Text(label, style: t.meta),
+      ],
+    );
+    return Wrap(
+      spacing: AppSpace.md,
+      runSpacing: AppSpace.xs,
+      children: [
+        item(const [
+          BodyMapFill.low,
+          BodyMapFill.mid,
+          BodyMapFill.high,
+        ], 'Low to high'),
+        item(const [BodyMapFill.under], 'Under'),
+        item(const [BodyMapFill.over], 'Over'),
+        item(const [BodyMapFill.none], 'No sets'),
       ],
     );
   }
@@ -305,7 +301,6 @@ class _FigurePane extends StatelessWidget {
   final List<_ParsedMuscleShape> muscles;
   final Map<String, WeeklyMuscleVolume> byMuscle;
   final String? selectedMuscle;
-  final double pulseValue;
   final ValueChanged<String> onMuscleTap;
 
   const _FigurePane({
@@ -314,7 +309,6 @@ class _FigurePane extends StatelessWidget {
     required this.muscles,
     required this.byMuscle,
     required this.selectedMuscle,
-    required this.pulseValue,
     required this.onMuscleTap,
   });
 
@@ -340,16 +334,8 @@ class _FigurePane extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 1.2,
-            color: Colors.white.withValues(alpha: 0.4),
-          ),
-        ),
-        const SizedBox(height: 4),
+        Text(label, style: context.type.meta),
+        const SizedBox(height: AppSpace.xs),
         Expanded(
           child: LayoutBuilder(
             builder: (context, constraints) {
@@ -372,7 +358,7 @@ class _FigurePane extends StatelessWidget {
                     muscles: muscles,
                     byMuscle: byMuscle,
                     selectedMuscle: selectedMuscle,
-                    pulseValue: pulseValue,
+                    colors: context.colors,
                   ),
                 ),
               );
@@ -384,19 +370,23 @@ class _FigurePane extends StatelessWidget {
   }
 }
 
+/// Paints one figure flat: the silhouette in `surfaceHigh`, each muscle in
+/// its [bodyMapColor], and the seams between muscles in the card's
+/// `surface` so the bellies read apart without an outline colour. The
+/// selected muscle gets a `text` seam.
 class _BodyFigurePainter extends CustomPainter {
   final ui.Path outline;
   final List<_ParsedMuscleShape> muscles;
   final Map<String, WeeklyMuscleVolume> byMuscle;
   final String? selectedMuscle;
-  final double pulseValue;
+  final AppColors colors;
 
   const _BodyFigurePainter({
     required this.outline,
     required this.muscles,
     required this.byMuscle,
     required this.selectedMuscle,
-    required this.pulseValue,
+    required this.colors,
   });
 
   static const double _minX = 170;
@@ -417,68 +407,38 @@ class _BodyFigurePainter extends CustomPainter {
     canvas.scale(scale, scale);
     canvas.translate(-_minX, -_minY);
 
-    // 1. Body base silhouette
-    final baseFill = Paint()
-      ..style = PaintingStyle.fill
-      ..color = const Color(0xFF181C2E);
-    final baseStroke = Paint()
+    // 1. Silhouette.
+    canvas.drawPath(
+      outline,
+      Paint()
+        ..style = PaintingStyle.fill
+        ..color = colors.surfaceHigh,
+    );
+
+    // 2. Muscle bellies, with surface-coloured seams.
+    final fill = Paint()..style = PaintingStyle.fill;
+    final seam = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 5.0
       ..strokeJoin = StrokeJoin.round
-      ..color = const Color(0xFF475569);
-
-    canvas.drawPath(outline, baseFill);
-    canvas.drawPath(outline, baseStroke);
-
-    // 2. Individual anatomical muscle bellies
-    final muscleBorder = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.5
-      ..strokeJoin = StrokeJoin.round;
+      ..strokeWidth = 5
+      ..color = colors.surface;
 
     for (final m in muscles) {
-      final row = byMuscle[m.muscle];
-      final isSelected = selectedMuscle == m.muscle;
+      fill.color = bodyMapColor(bodyMapFillFor(byMuscle[m.muscle]), colors);
+      canvas.drawPath(m.path, fill);
+      canvas.drawPath(m.path, seam);
+    }
 
-      Color fillColor;
-      Color strokeColor;
-      double alpha;
-
-      if (row == null || row.effectiveSets <= 0) {
-        fillColor = const Color(0xFF334155);
-        strokeColor = const Color(0xFF1E293B);
-        alpha = isSelected ? 0.85 : 0.55;
-      } else {
-        switch (row.status) {
-          case MuscleVolumeStatus.optimal:
-            fillColor = const Color(0xFF10B981);
-            strokeColor = const Color(0xFF064E3B);
-            alpha = 0.78 + 0.14 * pulseValue;
-          case MuscleVolumeStatus.undertrained:
-            fillColor = const Color(0xFFF59E0B);
-            strokeColor = const Color(0xFF451A03);
-            alpha = 0.78;
-          case MuscleVolumeStatus.overtrained:
-            fillColor = const Color(0xFFEF4444);
-            strokeColor = const Color(0xFF450A0A);
-            alpha = 0.82 + 0.14 * pulseValue;
-        }
+    // 3. The selected muscle on top, so its edge is not cut by neighbours.
+    if (selectedMuscle != null) {
+      final sel = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = 8
+        ..color = colors.text;
+      for (final m in muscles) {
+        if (m.muscle == selectedMuscle) canvas.drawPath(m.path, sel);
       }
-
-      if (isSelected) {
-        alpha = 1.0;
-        strokeColor = Colors.white;
-      }
-
-      final fillPaint = Paint()
-        ..style = PaintingStyle.fill
-        ..color = fillColor.withValues(alpha: alpha);
-
-      canvas.drawPath(m.path, fillPaint);
-      muscleBorder
-        ..color = strokeColor
-        ..strokeWidth = isSelected ? 6.0 : 3.5;
-      canvas.drawPath(m.path, muscleBorder);
     }
 
     canvas.restore();
@@ -488,5 +448,5 @@ class _BodyFigurePainter extends CustomPainter {
   bool shouldRepaint(covariant _BodyFigurePainter oldDelegate) =>
       oldDelegate.byMuscle != byMuscle ||
       oldDelegate.selectedMuscle != selectedMuscle ||
-      oldDelegate.pulseValue != pulseValue;
+      oldDelegate.colors != colors;
 }

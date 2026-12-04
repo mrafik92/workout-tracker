@@ -1,87 +1,80 @@
 import 'package:flutter/material.dart';
+import '../theme/app_theme.dart';
 import 'weight_goal_calculations.dart';
 
-/// Shared color/icon/label mapping for [WeightGoalVerdict] so the Weight Hub,
-/// the post-weigh-in status card, and the home tile all agree on status
-/// treatment. Every status pairs a color with a distinct icon + label so
-/// meaning never depends on color alone (accessibility).
+/// Shared colour and label for a [WeightGoalVerdict], so the Weight Hub, the
+/// post-weigh-in status and Today's bodyweight card agree on wording.
+///
+/// Colours are the meaning tokens only (spec §2.4): `success` when the
+/// plan is working (on track, ahead, stable, goal reached), `gold` when
+/// it needs attention (behind, too fast, plateau), `danger` for an unsafe
+/// pace, and `textMuted` while there is nothing to judge yet. The verdict
+/// is always written out, so meaning never rests on colour alone.
 class WeightGoalStatusStyle {
   final Color color;
-  final IconData icon;
   final String label;
 
-  const WeightGoalStatusStyle(
-      {required this.color, required this.icon, required this.label});
+  const WeightGoalStatusStyle({required this.color, required this.label});
 
-  static const _cyan = Color(0xFF38BDF8);
-  static const _indigo = Color(0xFF818CF8);
-  static const _amber = Color(0xFFFF9F0A);
-  static const _orange = Color(0xFFFF7A00);
-  static const _red = Color(0xFFFF453A);
-  static const _neutral = Color(0x73FFFFFF); // white45
-
-  static WeightGoalStatusStyle of(WeightGoalVerdict verdict) {
-    switch (verdict) {
-      case WeightGoalVerdict.noPlan:
-        return const WeightGoalStatusStyle(
-          color: _neutral,
-          icon: Icons.flag_outlined,
-          label: 'No goal set',
-        );
-      case WeightGoalVerdict.buildingTrend:
-        return const WeightGoalStatusStyle(
-          color: _neutral,
-          icon: Icons.hourglass_top_rounded,
-          label: 'Building trend',
-        );
-      case WeightGoalVerdict.onTrack:
-        return const WeightGoalStatusStyle(
-          color: _cyan,
-          icon: Icons.check_circle_rounded,
-          label: 'On track',
-        );
-      case WeightGoalVerdict.ahead:
-        return const WeightGoalStatusStyle(
-          color: _indigo,
-          icon: Icons.trending_up_rounded,
-          label: 'Ahead of pace',
-        );
-      case WeightGoalVerdict.behind:
-        return const WeightGoalStatusStyle(
-          color: _amber,
-          icon: Icons.trending_down_rounded,
-          label: 'Behind pace',
-        );
-      case WeightGoalVerdict.tooFast:
-        return const WeightGoalStatusStyle(
-          color: _orange,
-          icon: Icons.speed_rounded,
-          label: 'Too fast',
-        );
-      case WeightGoalVerdict.unsafe:
-        return const WeightGoalStatusStyle(
-          color: _red,
-          icon: Icons.error_rounded,
-          label: 'Unsafe pace',
-        );
-      case WeightGoalVerdict.plateau:
-        return const WeightGoalStatusStyle(
-          color: _amber,
-          icon: Icons.trending_flat_rounded,
-          label: 'Plateau',
-        );
-      case WeightGoalVerdict.maintenanceOnTrack:
-        return const WeightGoalStatusStyle(
-          color: _cyan,
-          icon: Icons.check_circle_rounded,
-          label: 'Stable',
-        );
-      case WeightGoalVerdict.goalReached:
-        return const WeightGoalStatusStyle(
-          color: _indigo,
-          icon: Icons.emoji_events_rounded,
-          label: 'Goal reached',
-        );
-    }
+  static WeightGoalStatusStyle of(WeightGoalVerdict verdict, AppColors colors) {
+    return switch (verdict) {
+      WeightGoalVerdict.noPlan => WeightGoalStatusStyle(
+        color: colors.textMuted,
+        label: 'No goal set',
+      ),
+      WeightGoalVerdict.buildingTrend => WeightGoalStatusStyle(
+        color: colors.textMuted,
+        label: 'Building trend',
+      ),
+      WeightGoalVerdict.onTrack => WeightGoalStatusStyle(
+        color: colors.success,
+        label: 'On track',
+      ),
+      WeightGoalVerdict.ahead => WeightGoalStatusStyle(
+        color: colors.success,
+        label: 'Ahead of pace',
+      ),
+      WeightGoalVerdict.behind => WeightGoalStatusStyle(
+        color: colors.gold,
+        label: 'Behind pace',
+      ),
+      WeightGoalVerdict.tooFast => WeightGoalStatusStyle(
+        color: colors.gold,
+        label: 'Too fast',
+      ),
+      WeightGoalVerdict.unsafe => WeightGoalStatusStyle(
+        color: colors.danger,
+        label: 'Unsafe pace',
+      ),
+      WeightGoalVerdict.plateau => WeightGoalStatusStyle(
+        color: colors.gold,
+        label: 'Plateau',
+      ),
+      WeightGoalVerdict.maintenanceOnTrack => WeightGoalStatusStyle(
+        color: colors.success,
+        label: 'Stable',
+      ),
+      WeightGoalVerdict.goalReached => WeightGoalStatusStyle(
+        color: colors.success,
+        label: 'Goal reached',
+      ),
+    };
   }
+}
+
+/// Whether a higher bodyweight is better for [goalDirection], for colouring
+/// a [Delta]: false on a cut, true on a build, null (neither) on
+/// maintenance.
+bool? higherWeightIsBetter(String goalDirection) => switch (goalDirection) {
+  'lose' => false,
+  'build' => true,
+  _ => null,
+};
+
+/// The calorie change a coaching result suggests, in words:
+/// "150 kcal/day less", "100 kcal/day more (if it continues)".
+String kcalAdviceText(WeightGoalProgress result) {
+  final delta = result.suggestedKcalDelta!;
+  return '${delta.abs()} kcal/day ${delta >= 0 ? 'more' : 'less'}'
+      '${result.isConfirmed ? '' : ' (if it continues)'}';
 }

@@ -6,11 +6,16 @@ import '../../../models/weight_suggestion.dart';
 import '../../../models/wod_item.dart';
 import '../models/session_models.dart';
 import '../session_formatters.dart';
+import '../../../utils/rir_conversion.dart';
+import '../../../widgets/ui/ui.dart';
 import 'session_common.dart';
 import 'history_chip_row.dart';
 import 'set_row.dart';
 import 'check_circle_button.dart';
 
+/// One round of a circuit exercise: the same row as a standalone set
+/// ([SetRowItem]), numbered by round. The current round is editable and
+/// ends in [doneControl]; logged rounds hand taps to [onEdit].
 class RoundRowItem extends StatelessWidget {
   final int roundIndex;
   final bool isTimed;
@@ -21,6 +26,7 @@ class RoundRowItem extends StatelessWidget {
   final WeightSuggestion? suggestion;
   final void Function(SetData)? onChanged;
   final VoidCallback? onEdit;
+  final Widget? doneControl;
 
   const RoundRowItem({super.key, 
     required this.roundIndex,
@@ -30,6 +36,7 @@ class RoundRowItem extends StatelessWidget {
     required this.data,
     this.suggestion,
     required this.onChanged, this.onEdit,
+    this.doneControl,
   }) : trackingMode = trackingMode ??
             (isTimed
                 ? ExerciseTrackingMode.timed
@@ -37,52 +44,21 @@ class RoundRowItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final teal = Theme.of(context).colorScheme.secondary;
-    final accent = Theme.of(context).colorScheme.primary;
-    return GestureDetector(
-      onTap: onEdit,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 3),
-        child: Row(children: [
-          SizedBox(width: 54, child: Text('Round ${roundIndex + 1}', style: TextStyle(
-            fontSize: 10,
-            fontWeight: isActive ? FontWeight.w800 : FontWeight.w500,
-            color: isActive ? teal : Colors.white.withValues(alpha: isDone ? 0.4 : 0.2),
-          ))),
-          Icon(isDone ? Icons.check_circle : Icons.radio_button_unchecked,
-              size: 13, color: isDone ? teal : isActive ? accent : Colors.white24),
-          const SizedBox(width: 8),
-          if (isActive && onChanged != null)
-            Expanded(child: SetRow(
-              key: ValueKey('round-input-$roundIndex'),
-              setNumber: roundIndex + 1,
-              isTimed: trackingMode == ExerciseTrackingMode.timed,
-              trackingMode: trackingMode,
-              data: data,
-              suggestion: suggestion,
-              onChanged: onChanged!,
-            ))
-          else ...[
-            if (trackingMode == ExerciseTrackingMode.weightedReps) ...[
-              Expanded(child: ReadOnlyField(label: 'WEIGHT',
-                  value: data.weightKg > 0 ? '${fmtW(data.weightKg)} kg' : '—', dim: !isDone)),
-              const SizedBox(width: 6),
-            ],
-            Expanded(child: ReadOnlyField(
-              label: trackingMode == ExerciseTrackingMode.timed ? 'DURATION' : 'REPS',
-              value: trackingMode == ExerciseTrackingMode.timed
-                  ? (data.durationSeconds > 0 ? fmtSec(data.durationSeconds) : '—')
-                  : (data.reps > 0 ? '${data.reps}' : '—'),
-              dim: !isDone,
-            )),
-            if (onEdit != null)
-              const Padding(
-                padding: EdgeInsets.only(left: 6),
-                child: Icon(Icons.edit, size: 12, color: Colors.white24),
-              ),
-          ],
-        ]),
-      ),
+    return SetRowItem(
+      key: onEdit != null ? ValueKey('round-edit-$roundIndex') : null,
+      setIndex: roundIndex,
+      trackingMode: trackingMode,
+      isActive: isActive,
+      isDone: isDone,
+      isSkipped: false,
+      canSkip: false,
+      data: data,
+      suggestion: suggestion,
+      onChanged: onChanged,
+      onSkip: () {},
+      onEdit: onEdit,
+      doneControl: doneControl,
+      inputKey: ValueKey('round-input-$roundIndex'),
     );
   }
 }
@@ -124,84 +100,93 @@ class CircuitExerciseSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.type;
     final te = exercise.templateExercise;
-    final isTimed = exercise.exercise.isTimed;
-    final accent = Theme.of(context).colorScheme.primary;
+    final mode = exercise.exercise.mode;
+    final isTimed = exercise.exercise.isTimedMode;
+    final rir = effectiveRir(te.targetRir, te.targetRpe);
+    final target = [
+      isTimed ? fmtSec(te.repRangeMin) : '${te.repRangeMax} reps',
+      if (rir != null) 'target RIR ${fmtRir(rir)}',
+    ].join(' · ');
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+      padding: const EdgeInsets.symmetric(vertical: AppSpace.md),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (isCurrentExercise) StatusBadge(label: '▶ NOW', color: accent),
-            Text(exercise.exercise.name,
-                style: Theme.of(context).textTheme.titleMedium!.copyWith(fontWeight: FontWeight.w700)),
-            Text(
-              isTimed ? fmtSec(te.repRangeMin) : '${te.repRangeMax} reps',
-              style: TextStyle(fontSize: 10, color: Colors.white.withValues(alpha: 0.45)),
+          Expanded(
+            child: Text(
+              exercise.exercise.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: t.body.copyWith(fontWeight: FontWeight.w700),
             ),
-          ])),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              IconButton(
-                icon: const Icon(Icons.more_horiz, size: 18),
-                onPressed: onShowActions,
-                padding: EdgeInsets.zero,
-                style: IconButton.styleFrom(minimumSize: const Size(28, 28), tapTargetSize: MaterialTapTargetSize.shrinkWrap, foregroundColor: Colors.white38),
-              ),
-              SuggestionBadge(suggestion: exercise.suggestion),
-            ],
+          ),
+          IconAction.bare(
+            icon: Icons.more_horiz,
+            tooltip: 'Exercise actions',
+            onPressed: onShowActions,
           ),
         ]),
-        const SizedBox(height: 6),
+        Text(target, style: t.meta),
         HistoryChipRow(
           lastSets: lastSets,
           isTimed: isTimed,
-          trackingMode: exercise.exercise.mode,
+          trackingMode: mode,
           prKg: prKg, prDurationSeconds: prDurationSeconds,
           expanded: historyExpanded, onToggle: onToggleHistory,
           tabs: historyTabs,
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppSpace.xs),
         for (int r = 0; r < rounds; r++)
           Builder(builder: (context) {
             final isRoundActive = isCurrentExercise && r == currentRound;
             final isRoundDone = r < currentRound || (!isCurrentExercise && r < setData.length &&
                 (isTimed ? setData[r].durationSeconds > 0 : setData[r].reps > 0));
-            return RoundRowItem(
-              roundIndex: r,
-              isTimed: isTimed,
-              trackingMode: exercise.exercise.mode,
-              isActive: isRoundActive,
-              isDone: isRoundDone,
-              data: r < setData.length ? setData[r] : SetData(weightKg: 0, reps: 0),
-              suggestion: exercise.suggestion,
-              onChanged: isRoundActive ? (d) => onSetDataChanged(r, d) : null,
-              onEdit: (isRoundDone && !isRoundActive && onEditRound != null)
-                  ? () => onEditRound!(r)
-                  : null,
+            return KeyedSubtree(
+              key: ValueKey('round-row-$r'),
+              child: RoundRowItem(
+                roundIndex: r,
+                isTimed: isTimed,
+                trackingMode: mode,
+                isActive: isRoundActive,
+                isDone: isRoundDone,
+                data: r < setData.length ? setData[r] : SetData(weightKg: 0, reps: 0),
+                suggestion: exercise.suggestion,
+                onChanged: isRoundActive ? (d) => onSetDataChanged(r, d) : null,
+                onEdit: (isRoundDone && !isRoundActive && onEditRound != null)
+                    ? () => onEditRound!(r)
+                    : null,
+                doneControl: isRoundActive && onDoneSet != null && !isTimed
+                    ? CheckCircleButton(
+                        key: ValueKey('circ-check-${te.exerciseId}-$currentRound'),
+                        semanticLabel: 'Round ${r + 1} done',
+                        onDone: onDoneSet!,
+                      )
+                    : null,
+              ),
             );
           }),
-        if (isCurrentExercise && onDoneSet != null) ...[
-          const SizedBox(height: 10),
-          if (isTimed)
-            TimedSetInput(
-              running: timedRunning, elapsed: timedElapsed, stopped: timedStopped,
-              target: te.repRangeMin, isCircuit: true,
-              onStart: onStartTimer ?? () {}, onStop: onStopTimer ?? () {},
-            )
-          else
-            Center(child: CheckCircleButton(
-              key: ValueKey('circ-check-${te.exerciseId}-$currentRound'),
-              onDone: onDoneSet!,
-            )),
+        if (isCurrentExercise && suggestionText(exercise.suggestion) != null) ...[
+          const SizedBox(height: AppSpace.sm),
+          SuggestionLine(suggestion: exercise.suggestion),
+        ],
+        if (isCurrentExercise && onDoneSet != null && isTimed) ...[
+          const SizedBox(height: AppSpace.md),
+          TimedSetInput(
+            running: timedRunning, elapsed: timedElapsed, stopped: timedStopped,
+            target: te.repRangeMin, isCircuit: true,
+            onStart: onStartTimer ?? () {}, onStop: onStopTimer ?? () {},
+          ),
         ],
       ]),
     );
   }
 }
 
+/// A circuit: one flat [AppCard] with the circuit's name and rounds as its
+/// header, then each exercise as a [CircuitExerciseSection] (same anatomy and
+/// rows as an [ExerciseCard]) separated by hairlines.
 class CircuitCard extends StatelessWidget {
   final WodCircuit circuit;
   final CardState cardState;
@@ -245,57 +230,53 @@ class CircuitCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final teal = Theme.of(context).colorScheme.secondary;
+    final c = context.colors;
+    final t = context.type;
     final isActive = cardState == CardState.active && itemIndex == currentItemIdx;
     final isDone = cardState == CardState.completed;
+    final name = circuit.name != null && circuit.name!.isNotEmpty ? circuit.name! : 'Circuit';
+    final rest = circuit.restBetweenRoundsSeconds;
 
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 280),
-      decoration: BoxDecoration(
-        color: teal.withValues(alpha: isDone ? 0.04 : 0.07),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: isActive ? teal.withValues(alpha: 0.55) : isDone ? Colors.green.withValues(alpha: 0.25) : teal.withValues(alpha: 0.18),
-          width: isActive ? 1.5 : 1.0,
-        ),
-        boxShadow: isActive ? [BoxShadow(color: teal.withValues(alpha: 0.12), blurRadius: 12)] : null,
-      ),
+    return AppCard(
+      padding: const EdgeInsets.fromLTRB(AppSpace.card, AppSpace.card, AppSpace.card, AppSpace.xs),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         // Circuit header
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-          child: Row(children: [
-            Icon(Icons.loop, size: 14, color: teal),
-            const SizedBox(width: 7),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(
-                circuit.name != null && circuit.name!.isNotEmpty ? circuit.name! : 'Circuit',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: teal),
-              ),
-              Text(
-                '${circuit.rounds} rounds · ${circuit.restBetweenRoundsSeconds}s rest between rounds',
-                style: TextStyle(fontSize: 9, color: teal.withValues(alpha: 0.6)),
-              ),
-            ])),
-            if (isDone) const StatusBadge(label: '✓ DONE', color: Colors.green),
-            if (dragIndex != null)
-              ReorderableDragStartListener(
-                index: dragIndex!,
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-                  child: Icon(Icons.drag_handle, size: 20, color: Colors.white24),
+        Row(children: [
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(
+              name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: t.headline.copyWith(color: isDone ? c.textMuted : c.text),
+            ),
+            Text(
+              [
+                'Circuit',
+                '${circuit.rounds} ${circuit.rounds == 1 ? 'round' : 'rounds'}',
+                if (rest > 0) '${rest}s rest between rounds',
+              ].join(' · '),
+              style: t.meta,
+            ),
+          ])),
+          if (dragIndex != null)
+            ReorderableDragStartListener(
+              index: dragIndex!,
+              child: Semantics(
+                label: 'Reorder',
+                child: SizedBox.square(
+                  dimension: 40,
+                  child: Icon(Icons.drag_indicator_rounded, size: 20, color: c.textMuted),
                 ),
               ),
-            IconButton(
-              icon: const Icon(Icons.more_horiz, size: 18),
-              onPressed: onShowCircuitActions,
-              padding: EdgeInsets.zero,
-              style: IconButton.styleFrom(minimumSize: const Size(28, 28), tapTargetSize: MaterialTapTargetSize.shrinkWrap, foregroundColor: Colors.white38),
             ),
-          ]),
-        ),
-        Divider(height: 1, color: teal.withValues(alpha: 0.08)),
+          IconAction.bare(
+            icon: Icons.more_horiz,
+            tooltip: 'Circuit actions',
+            onPressed: onShowCircuitActions,
+          ),
+        ]),
         for (int exIdx = 0; exIdx < circuit.exercises.length; exIdx++) ...[
+          const Divider(height: AppSpace.lg),
           CircuitExerciseSection(
             exercise: circuit.exercises[exIdx],
             rounds: circuit.rounds,
@@ -320,10 +301,7 @@ class CircuitCard extends StatelessWidget {
             timedElapsed: isActive && exIdx == currentCircuitExIdx ? timedElapsed : 0,
             timedStopped: isActive && exIdx == currentCircuitExIdx ? timedStopped : false,
           ),
-          if (exIdx < circuit.exercises.length - 1)
-            const Divider(height: 1, color: Color(0x08FFFFFF)),
         ],
-        const SizedBox(height: 6),
       ]),
     );
   }

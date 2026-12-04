@@ -7,8 +7,8 @@ import '../../providers/home_providers.dart';
 import '../../providers/user_profile_provider.dart';
 import '../../providers/weight_goal_providers.dart';
 import '../../utils/weight_goal_calculations.dart';
-import '../../widgets/glass_background.dart';
-import '../../widgets/glass_card.dart';
+import '../../widgets/ui/ui.dart';
+import 'widgets/weight_wheel.dart';
 
 /// Goal-setup screen (FR-004 — FR-013): choose direction, weights, target
 /// date/duration and cadence, with a live pace/calorie/macro readout that
@@ -32,22 +32,16 @@ class _WeightGoalSetupScreenState extends ConsumerState<WeightGoalSetupScreen> {
   bool _initialized = false;
   bool _saving = false;
 
-  late final TextEditingController _currentWeightCtrl;
-  late final TextEditingController _desiredWeightCtrl;
   late final TextEditingController _customCadenceCtrl;
 
   @override
   void initState() {
     super.initState();
-    _currentWeightCtrl = TextEditingController();
-    _desiredWeightCtrl = TextEditingController();
     _customCadenceCtrl = TextEditingController();
   }
 
   @override
   void dispose() {
-    _currentWeightCtrl.dispose();
-    _desiredWeightCtrl.dispose();
     _customCadenceCtrl.dispose();
     super.dispose();
   }
@@ -70,13 +64,11 @@ class _WeightGoalSetupScreenState extends ConsumerState<WeightGoalSetupScreen> {
       final rawGoal = profile?.fitnessGoal;
       _goalDirection =
           (rawGoal == 'lose' || rawGoal == 'build' || rawGoal == 'maintain')
-              ? rawGoal!
-              : 'maintain';
+          ? rawGoal!
+          : 'maintain';
       _currentWeightKg = latest?.weightKg ?? profile?.weightKg ?? 70;
       _desiredWeightKg = profile?.targetWeightKg ?? _currentWeightKg;
     }
-    _currentWeightCtrl.text = _currentWeightKg.toStringAsFixed(1);
-    _desiredWeightCtrl.text = _desiredWeightKg.toStringAsFixed(1);
     _customCadenceCtrl.text = '$_cadenceDays';
     _initialized = true;
   }
@@ -98,7 +90,9 @@ class _WeightGoalSetupScreenState extends ConsumerState<WeightGoalSetupScreen> {
   String? get _paceWarning {
     if (_isMaintenance) return null;
     return WeightGoalCalculations.paceWarningFor(
-        _goalDirection, _requiredWeeklyRateKg);
+      _goalDirection,
+      _requiredWeeklyRateKg,
+    );
   }
 
   WeightGoalPlanPreview get _preview {
@@ -130,145 +124,181 @@ class _WeightGoalSetupScreenState extends ConsumerState<WeightGoalSetupScreen> {
   @override
   Widget build(BuildContext context) {
     _initFromProfile();
+    final c = context.colors;
     final preview = _preview;
     final warning = _paceWarning;
+    const gap = SizedBox(height: AppSpace.cardGap);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Set Weight Goal')),
-      body: Stack(
+      backgroundColor: c.background,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Positioned.fill(child: GlassBackground()),
-          ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
-            children: [
-              _sectionLabel('GOAL'),
-              const SizedBox(height: 8),
-              _goalChips(),
-              const SizedBox(height: 20),
-              _sectionLabel('WEIGHTS'),
-              const SizedBox(height: 8),
-              _weightFields(),
-              const SizedBox(height: 20),
-              _sectionLabel('TARGET DATE'),
-              const SizedBox(height: 8),
-              _targetDateSection(),
-              const SizedBox(height: 20),
-              _sectionLabel('WEIGH-IN CADENCE'),
-              const SizedBox(height: 8),
-              _cadenceSection(),
-              const SizedBox(height: 20),
-              _remindersSwitch(),
-              const SizedBox(height: 20),
-              _sectionLabel('LIVE READOUT'),
-              const SizedBox(height: 8),
-              _readoutCard(preview, warning),
-              if (warning != null) ...[
-                const SizedBox(height: 12),
-                _warningCard(warning),
-              ],
-            ],
-          ),
-        ],
-      ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          child: SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              onPressed: _saving ? null : () => _onSavePressed(warning),
-              child: _saving
-                  ? const SizedBox(
-                      width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Text('Save goal'),
+          const ScreenHeader.pushed(title: 'Set weight goal'),
+          Expanded(
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpace.gutter,
+                  AppSpace.xs,
+                  AppSpace.gutter,
+                  AppSpace.xl,
+                ),
+                children: [
+                  _goalCard(),
+                  gap,
+                  _weightsCard(),
+                  gap,
+                  _targetDateCard(),
+                  gap,
+                  _cadenceCard(),
+                  gap,
+                  _readoutCard(preview, warning),
+                  if (warning != null) ...[gap, _warningCard(warning)],
+                ],
+              ),
             ),
           ),
-        ),
+          ColoredBox(
+            color: c.background,
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpace.gutter,
+                  AppSpace.sm,
+                  AppSpace.gutter,
+                  AppSpace.lg,
+                ),
+                child: PrimaryButton(
+                  label: _saving ? 'Saving…' : 'Save goal',
+                  onPressed: _saving ? null : () => _onSavePressed(warning),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _sectionLabel(String label) => Padding(
-        padding: const EdgeInsets.only(left: 4),
-        child: Text(label,
-            style: const TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.1,
-                color: Color(0x73FFFFFF))),
-      );
-
-  Widget _goalChips() {
-    final options = const [
+  Widget _goalCard() {
+    const options = [
       ('lose', 'Lose weight'),
       ('build', 'Build muscle'),
       ('maintain', 'Maintain'),
     ];
-    return Wrap(
-      spacing: 8,
-      children: options.map((o) {
-        final selected = _goalDirection == o.$1;
-        return ChoiceChip(
-          label: Text(o.$2),
-          selected: selected,
-          onSelected: (_) => setState(() => _goalDirection = o.$1),
-        );
-      }).toList(),
-    );
-  }
-
-  Widget _weightFields() {
-    return GlassCard(
+    return AppCard(
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpace.md,
         children: [
-          TextField(
-            controller: _currentWeightCtrl,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(
-                labelText: 'Current weight (kg)', suffixText: 'kg'),
-            onChanged: (v) {
-              final parsed = double.tryParse(v.replaceAll(',', '.'));
-              if (parsed != null) setState(() => _currentWeightKg = parsed);
-            },
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _desiredWeightCtrl,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(
-                labelText: 'Desired weight (kg)', suffixText: 'kg'),
-            onChanged: (v) {
-              final parsed = double.tryParse(v.replaceAll(',', '.'));
-              if (parsed != null) setState(() => _desiredWeightKg = parsed);
-            },
+          const CardHeader(label: 'Goal'),
+          Wrap(
+            spacing: AppSpace.sm,
+            runSpacing: AppSpace.sm,
+            children: [
+              for (final (key, label) in options)
+                Choice(
+                  label: label,
+                  selected: _goalDirection == key,
+                  onSelected: (_) => setState(() => _goalDirection = key),
+                ),
+            ],
           ),
         ],
       ),
     );
   }
 
-  Widget _targetDateSection() {
-    return GlassCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [8, 12, 16, 24].map((weeks) {
-              final candidate =
-                  DateTime.now().add(Duration(days: weeks * 7));
-              final selected = candidate.difference(_targetDate).inDays.abs() < 2;
-              return ChoiceChip(
-                label: Text('$weeks wks'),
-                selected: selected,
-                onSelected: (_) => setState(() => _targetDate = candidate),
-              );
-            }).toList(),
+  Widget _weightsCard() {
+    Widget field(String label, double kg, void Function(double) onPicked) =>
+        Expanded(
+          child: LabeledField(
+            label: label,
+            child: ValueField(
+              value: kg.toStringAsFixed(1),
+              unit: 'kg',
+              semanticLabel: label,
+              onTap: () async {
+                final picked = await showWeightWheelSheet(
+                  context,
+                  title: label,
+                  initialKg: kg,
+                );
+                if (picked != null && mounted) setState(() => onPicked(picked));
+              },
+            ),
           ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: () async {
+        );
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpace.md,
+        children: [
+          const CardHeader(label: 'Weights'),
+          Row(
+            spacing: AppSpace.md,
+            children: [
+              field(
+                'Current weight',
+                _currentWeightKg,
+                (v) => _currentWeightKg = v,
+              ),
+              field(
+                'Desired weight',
+                _desiredWeightKg,
+                (v) => _desiredWeightKg = v,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _targetDateCard() {
+    const presets = [8, 12, 16, 24];
+    // The preset that matches the target date, or -1 for a picked date.
+    final matched = presets.firstWhere(
+      (weeks) =>
+          DateTime.now()
+              .add(Duration(days: weeks * 7))
+              .difference(_targetDate)
+              .inDays
+              .abs() <
+          2,
+      orElse: () => -1,
+    );
+    final weeksAway = (_targetDate.difference(DateTime.now()).inHours / 168)
+        .ceil();
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpace.md,
+        children: [
+          CardHeader(
+            label: 'Target date',
+            value: weeksAway > 0
+                ? '$weeksAway ${weeksAway == 1 ? 'week' : 'weeks'} away'
+                : null,
+          ),
+          Segmented<int>(
+            options: [
+              for (final weeks in presets) SegmentOption(weeks, '$weeks wks'),
+            ],
+            selected: matched,
+            onChanged: (weeks) => setState(
+              () => _targetDate = DateTime.now().add(Duration(days: weeks * 7)),
+            ),
+          ),
+          ValueField(
+            value: DateFormat('d MMM y').format(_targetDate),
+            semanticLabel: 'Target date',
+            onTap: () async {
               final picked = await showDatePicker(
                 context: context,
                 initialDate: _targetDate,
@@ -277,74 +307,67 @@ class _WeightGoalSetupScreenState extends ConsumerState<WeightGoalSetupScreen> {
               );
               if (picked != null) setState(() => _targetDate = picked);
             },
-            icon: const Icon(Icons.calendar_today, size: 16),
-            label: Text('Target: ${DateFormat('d MMM y').format(_targetDate)}'),
           ),
         ],
       ),
     );
   }
 
-  Widget _cadenceSection() {
-    final options = const [
-      (3, 'Every 3 days'),
-      (7, 'Weekly'),
-      (14, 'Every 2 weeks'),
-    ];
-    return GlassCard(
+  Widget _cadenceCard() {
+    const options = [(3, 'Every 3 days'), (7, 'Weekly'), (14, 'Every 2 weeks')];
+    final custom = ![3, 7, 14].contains(_cadenceDays);
+    return AppCard(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpace.md,
         children: [
+          const CardHeader(label: 'Weigh-in cadence'),
           Wrap(
-            spacing: 8,
-            runSpacing: 8,
+            spacing: AppSpace.sm,
+            runSpacing: AppSpace.sm,
             children: [
-              ...options.map((o) {
-                final selected = _cadenceDays == o.$1;
-                return ChoiceChip(
-                  label: Text(o.$2),
-                  selected: selected,
-                  onSelected: (_) => setState(() => _cadenceDays = o.$1),
-                );
-              }),
-              ChoiceChip(
-                label: const Text('Custom'),
-                selected: ![3, 7, 14].contains(_cadenceDays),
-                onSelected: (_) => setState(() => _cadenceDays = 10),
+              for (final (days, label) in options)
+                Choice(
+                  label: label,
+                  selected: _cadenceDays == days,
+                  onSelected: (_) => setState(() => _cadenceDays = days),
+                ),
+              Choice(
+                label: 'Custom',
+                selected: custom,
+                onSelected: (_) => setState(() {
+                  _cadenceDays = 10;
+                  // Show the value that will be saved, not the last preset.
+                  _customCadenceCtrl.text = '$_cadenceDays';
+                }),
               ),
             ],
           ),
-          if (![3, 7, 14].contains(_cadenceDays)) ...[
-            const SizedBox(height: 12),
-            TextField(
-              controller: _customCadenceCtrl,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                  labelText: 'Days between weigh-ins'),
-              onChanged: (v) {
-                final parsed = int.tryParse(v);
-                if (parsed != null && parsed > 0) {
-                  setState(() => _cadenceDays = parsed);
-                }
-              },
+          if (custom)
+            LabeledField(
+              label: 'Days between weigh-ins',
+              child: TextField(
+                controller: _customCadenceCtrl,
+                keyboardType: TextInputType.number,
+                style: context.type.body,
+                onChanged: (v) {
+                  final parsed = int.tryParse(v);
+                  if (parsed != null && parsed > 0) {
+                    setState(() => _cadenceDays = parsed);
+                  }
+                },
+              ),
             ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _remindersSwitch() {
-    return GlassCard(
-      child: Row(
-        children: [
-          const Icon(Icons.notifications_active_outlined,
-              color: Color(0xFF818CF8)),
-          const SizedBox(width: 12),
-          const Expanded(child: Text('Weigh-in reminders')),
-          Switch(
-            value: _remindersEnabled,
-            onChanged: (v) => setState(() => _remindersEnabled = v),
+          Row(
+            children: [
+              Expanded(
+                child: Text('Weigh-in reminders', style: context.type.body),
+              ),
+              Switch(
+                value: _remindersEnabled,
+                onChanged: (v) => setState(() => _remindersEnabled = v),
+              ),
+            ],
           ),
         ],
       ),
@@ -352,46 +375,42 @@ class _WeightGoalSetupScreenState extends ConsumerState<WeightGoalSetupScreen> {
   }
 
   Widget _readoutCard(WeightGoalPlanPreview preview, String? warning) {
-    final color = warning == 'danger'
-        ? const Color(0xFFFF453A)
-        : warning == 'warn'
-            ? const Color(0xFFFF9F0A)
-            : const Color(0xFF38BDF8);
-    return GlassCard(
+    final c = context.colors;
+    final maintain = preview.plan.goalDirection == 'maintain';
+    final paceColor = switch (warning) {
+      'danger' => c.danger,
+      'warn' => c.gold,
+      _ => c.success,
+    };
+    Widget macro(String label, double grams) => Expanded(
+      child: StatBlock(
+        small: true,
+        label: label,
+        value: grams.round().toString(),
+        unit: 'g/day',
+      ),
+    );
+    return AppCard(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpace.md,
         children: [
-          Row(
-            children: [
-              Icon(Icons.speed_rounded, color: color, size: 20),
-              const SizedBox(width: 8),
-              Text(
-                preview.plan.goalDirection == 'maintain'
-                    ? 'Maintenance'
-                    : '${preview.plan.requiredWeeklyRateKg.toStringAsFixed(2)} kg/week required',
-                style: TextStyle(fontWeight: FontWeight.w700, color: color),
-              ),
-            ],
+          const CardHeader(label: 'Your plan'),
+          StatBlock(
+            label: 'Daily calories',
+            value: preview.macros.dailyCalories.round().toString(),
+            unit: 'kcal',
+            caption: maintain
+                ? 'Maintenance'
+                : '${preview.plan.requiredWeeklyRateKg.toStringAsFixed(2)} kg/week required',
+            captionColor: maintain ? null : paceColor,
           ),
-          const SizedBox(height: 14),
+          const Divider(),
           Row(
             children: [
-              Expanded(
-                  child: _readoutStat(
-                      'Calories', '${preview.macros.dailyCalories.round()} kcal')),
-              Expanded(
-                  child: _readoutStat(
-                      'Protein', '${preview.macros.proteinG.round()} g')),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                  child: _readoutStat('Fat', '${preview.macros.fatG.round()} g')),
-              Expanded(
-                  child:
-                      _readoutStat('Carbs', '${preview.macros.carbsG.round()} g')),
+              macro('Protein', preview.macros.proteinG),
+              macro('Carbs', preview.macros.carbsG),
+              macro('Fat', preview.macros.fatG),
             ],
           ),
         ],
@@ -399,58 +418,41 @@ class _WeightGoalSetupScreenState extends ConsumerState<WeightGoalSetupScreen> {
     );
   }
 
-  Widget _readoutStat(String label, String value) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(value, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-        Text(label, style: TextStyle(fontSize: 10, color: Colors.white.withValues(alpha: 0.4))),
-      ],
-    );
-  }
-
   Widget _warningCard(String level) {
+    final t = context.type;
     final isDanger = level == 'danger';
-    final color = isDanger ? const Color(0xFFFF453A) : const Color(0xFFFF9F0A);
+    final color = isDanger ? context.colors.danger : context.colors.gold;
     final recommended = _recommendedRateFor(_goalDirection);
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
-      ),
+    return AppCard(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpace.xs,
         children: [
+          Text(
+            isDanger ? 'Not recommended' : 'Heads up',
+            style: t.headline.copyWith(color: color),
+          ),
+          Text(
+            isDanger
+                ? 'This pace is not recommended for safe, sustainable progress.'
+                : 'This pace may be aggressive.',
+            style: t.body,
+          ),
+          const SizedBox(height: AppSpace.sm),
           Row(
+            spacing: AppSpace.md,
             children: [
-              Icon(isDanger ? Icons.error_rounded : Icons.warning_amber_rounded,
-                  color: color, size: 20),
-              const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  isDanger
-                      ? 'This pace is not recommended for safe, sustainable progress.'
-                      : 'This pace may be aggressive.',
-                  style: TextStyle(color: color, fontWeight: FontWeight.w600),
+                child: SecondaryButton(
+                  label: 'Use recommended pace',
+                  onPressed: () => _useRecommendedPace(recommended),
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              OutlinedButton(
-                onPressed: () => _useRecommendedPace(recommended),
-                child: const Text('Use recommended pace'),
-              ),
               if (isDanger)
-                TextButton(
-                  onPressed: _confirmSaveAnyway,
-                  child: Text('Save anyway', style: TextStyle(color: color)),
+                TextAction(
+                  label: 'Save anyway',
+                  color: color,
+                  onPressed: () => _onSavePressed(level),
                 ),
             ],
           ),
@@ -494,29 +496,22 @@ class _WeightGoalSetupScreenState extends ConsumerState<WeightGoalSetupScreen> {
   }
 
   Future<bool?> _confirmSaveAnyway() {
-    return showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Save this pace anyway?'),
-        content: const Text(
-            'This pace is faster than recommended. You can still save it, '
-            'but consider extending your timeframe or using the recommended '
-            'pace instead.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Save anyway')),
-        ],
-      ),
+    return showAppConfirm(
+      context,
+      title: 'Save this pace anyway?',
+      message:
+          'This pace is faster than recommended. You can still save it, '
+          'but consider extending your timeframe or using the recommended '
+          'pace instead.',
+      confirmLabel: 'Save anyway',
     );
   }
 
   Future<void> _save() async {
     setState(() => _saving = true);
-    await ref.read(weightGoalActionsProvider).savePlan(
+    await ref
+        .read(weightGoalActionsProvider)
+        .savePlan(
           goalDirection: _isMaintenance ? 'maintain' : _goalDirection,
           startDate: DateTime.now(),
           startWeightKg: _currentWeightKg,

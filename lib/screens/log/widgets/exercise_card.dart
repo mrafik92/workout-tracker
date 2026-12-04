@@ -5,11 +5,18 @@ import '../../../models/next_wod_result.dart';
 import '../../../utils/rir_conversion.dart';
 import '../models/session_models.dart';
 import '../session_formatters.dart';
+import '../../../widgets/ui/ui.dart';
 import 'session_common.dart';
 import 'history_chip_row.dart';
 import 'set_row.dart';
 import 'check_circle_button.dart';
 
+/// One exercise of the workout: a flat [AppCard] with the title, a muted
+/// targets line, the tappable "Last: … · PR …" line, then one [SetRowItem]
+/// per set. The current set is marked
+/// by the accent ring on its field and ends in the 44 done toggle; the
+/// suggestion follows in `accent`. Upcoming exercises that have not been
+/// started fold down to their header.
 class ExerciseCard extends StatelessWidget {
   final WodExerciseEntry entry;
   final CardState cardState;
@@ -75,7 +82,7 @@ class ExerciseCard extends StatelessWidget {
       context: context,
       barrierDismissible: true,
       barrierLabel: 'Close coaching note',
-      barrierColor: Colors.black26,
+      barrierColor: context.colors.scrim,
       transitionDuration: const Duration(milliseconds: 220),
       // The popover animates itself (scale from the icon), so no default fade.
       transitionBuilder: (ctx, anim, _, child) => child,
@@ -89,114 +96,85 @@ class ExerciseCard extends StatelessWidget {
     );
   }
 
+  /// "3 sets · 6–10 reps · target RIR 2" (timed: "3 sets · 0:30").
+  static String targetLine(WodExerciseEntry entry, {bool isAdHoc = false}) {
+    final te = entry.templateExercise;
+    final rir = effectiveRir(te.targetRir, te.targetRpe);
+    final reps = te.repRangeMin == te.repRangeMax
+        ? '${te.repRangeMax} reps'
+        : '${te.repRangeMin}–${te.repRangeMax} reps';
+    return [
+      if (isAdHoc) 'Added',
+      '${te.targetSets} ${te.targetSets == 1 ? 'set' : 'sets'}',
+      entry.exercise.isTimedMode ? fmtSec(te.repRangeMin) : reps,
+      if (rir != null) 'target RIR ${fmtRir(rir)}',
+    ].join(' · ');
+  }
+
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
+    final t = context.type;
     final te = entry.templateExercise;
-    final isTimed = entry.exercise.isTimed;
-    final accent = Theme.of(context).colorScheme.primary;
+    final mode = entry.exercise.mode;
+    final isTimed = entry.exercise.isTimedMode;
     final isActive = cardState == CardState.active;
     final isDone = cardState == CardState.completed;
+    // An upcoming exercise that has not been started folds down to its
+    // title and targets; its rows appear once it becomes the current one.
+    final collapsed = cardState == CardState.upcoming &&
+        currentSetIdx == 0 &&
+        skippedSets.isEmpty;
+    final hasNotes = te.notes != null && te.notes!.isNotEmpty;
 
-    final borderColor = isActive
-        ? accent.withValues(alpha: 0.6)
-        : isDone ? Colors.green.withValues(alpha: 0.25) : Colors.white.withValues(alpha: 0.08);
-    final bgColor = isActive
-        ? accent.withValues(alpha: 0.09)
-        : isDone ? Colors.green.withValues(alpha: 0.04) : Colors.white.withValues(alpha: 0.03);
-
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 280),
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: borderColor, width: isActive ? 1.5 : 1.0),
-        boxShadow: isActive ? [BoxShadow(color: accent.withValues(alpha: 0.14), blurRadius: 14, spreadRadius: 1)] : null,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          // Header
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              if (isActive) StatusBadge(label: '▶ NOW', color: accent)
-              else if (isDone) const StatusBadge(label: '✓ DONE', color: Colors.green)
-              else if (isAdHoc) const StatusBadge(label: '＋ added', color: Colors.orange),
-              Text(entry.exercise.name,
-                  style: Theme.of(context).textTheme.titleLarge!.copyWith(fontWeight: FontWeight.w800)),
-              const SizedBox(height: 2),
-              Text(
-                isTimed ? '${te.targetSets} sets · ${fmtSec(te.repRangeMin)}'
-                        : '${te.targetSets} sets · ${te.repRangeMin}–${te.repRangeMax} reps',
-                style: TextStyle(fontSize: 11, color: Colors.white.withValues(alpha: 0.45)),
-              ),
-            ])),
-            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (te.notes != null && te.notes!.isNotEmpty)
-                    IconButton(
-                      key: infoIconKey,
-                      icon: const Icon(Icons.info_outline_rounded, size: 19),
-                      onPressed: () => showCoachingNotes(context, entry, te, anchorKey: infoIconKey),
-                      padding: EdgeInsets.zero,
-                      style: IconButton.styleFrom(
-                        minimumSize: const Size(32, 32),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        foregroundColor: const Color(0xFFFBBF24),
-                        backgroundColor: const Color(0xFFFBBF24).withValues(alpha: 0.14),
-                      ),
-                    ),
-                  if (dragIndex != null)
-                    ReorderableDragStartListener(
-                      index: dragIndex!,
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-                        child: Icon(Icons.drag_handle, size: 20, color: Colors.white24),
-                      ),
-                    ),
-                  IconButton(
-                    icon: const Icon(Icons.more_horiz, size: 20),
-                    onPressed: onShowActions,
-                    padding: EdgeInsets.zero,
-                    style: IconButton.styleFrom(
-                      minimumSize: const Size(32, 32),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      foregroundColor: Colors.white38,
-                    ),
-                  ),
-                ],
-              ),
-              SuggestionBadge(suggestion: entry.suggestion),
-            ]),
-          ]),
-          const SizedBox(height: 8),
-          // History chip
-          HistoryChipRow(
-            lastSets: lastSets,
-            isTimed: isTimed,
-            trackingMode: entry.exercise.mode,
-            prKg: prKg, prDurationSeconds: prDurationSeconds,
-            expanded: historyExpanded, onToggle: onToggleHistory,
-            tabs: historyTabs,
-          ),
-          const SizedBox(height: 10),
-          if (isActive && effectiveRir(te.targetRir, te.targetRpe) != null) ...[
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Set ${currentSetIdx + 1} / ${te.targetSets}',
-                  style: TextStyle(fontSize: 8, color: Colors.white.withValues(alpha: 0.3)),
-                ),
-                RirPill(
-                  rir: effectiveRir(te.targetRir, te.targetRpe)!,
-                  isTarget: true,
-                ),
-              ],
+    return AppCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        // Header: title, PR badge, notes / drag / more.
+        Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+          Expanded(
+            child: Text(
+              entry.exercise.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: t.headline.copyWith(color: isDone ? c.textMuted : c.text),
             ),
-            const SizedBox(height: 6),
-          ],
+          ),
+          const SizedBox(width: AppSpace.xs),
+          if (hasNotes)
+            IconAction.bare(
+              key: infoIconKey,
+              icon: Icons.info_outline_rounded,
+              tooltip: 'Coaching note',
+              onPressed: () => showCoachingNotes(context, entry, te, anchorKey: infoIconKey),
+            ),
+          if (dragIndex != null)
+            ReorderableDragStartListener(
+              index: dragIndex!,
+              child: Semantics(
+                label: 'Reorder',
+                child: SizedBox.square(
+                  dimension: 40,
+                  child: Icon(Icons.drag_indicator_rounded, size: 20, color: c.textMuted),
+                ),
+              ),
+            ),
+          IconAction.bare(
+            icon: Icons.more_horiz,
+            tooltip: 'Exercise actions',
+            onPressed: onShowActions,
+          ),
+        ]),
+        Text(targetLine(entry, isAdHoc: isAdHoc), style: t.meta),
+        HistoryChipRow(
+          lastSets: lastSets,
+          isTimed: isTimed,
+          trackingMode: mode,
+          prKg: prKg, prDurationSeconds: prDurationSeconds,
+          expanded: historyExpanded, onToggle: onToggleHistory,
+          tabs: historyTabs,
+        ),
+        if (!collapsed) ...[
+          const SizedBox(height: AppSpace.sm),
           // Set rows
           ...List.generate(te.targetSets, (setIdx) {
             final isSetSkipped = skippedSets.contains(setIdx);
@@ -207,7 +185,7 @@ class ExerciseCard extends StatelessWidget {
               key: ValueKey('set-${te.exerciseId}-$itemIndex-$setIdx'),
               setIndex: setIdx,
               isTimed: isTimed,
-              trackingMode: entry.exercise.mode,
+              trackingMode: mode,
               isActive: isSetActive, isDone: isSetDone, isSkipped: isSetSkipped,
               canSkip: !isSetActive && !isSetDone && !isSetSkipped && isActive,
               data: setIdx < setData.length ? setData[setIdx] : SetData(weightKg: 0, reps: 0),
@@ -215,25 +193,30 @@ class ExerciseCard extends StatelessWidget {
               onChanged: isSetActive ? (data) => onSetDataChanged(setIdx, data) : null,
               onSkip: () => onSkipSet(setIdx),
               onEdit: isSetDone ? () => onEditSet(setIdx) : null,
+              doneControl: isSetActive && onDoneSet != null && !isTimed
+                  ? CheckCircleButton(
+                      key: ValueKey('check-${entry.exercise.id}-$currentSetIdx'),
+                      semanticLabel: 'Set ${setIdx + 1} done',
+                      onDone: onDoneSet!,
+                    )
+                  : null,
             );
           }),
-          // Done button / timer
-          if (isActive && onDoneSet != null) ...[
-            const SizedBox(height: 12),
-            if (isTimed)
-              TimedSetInput(
-                running: timedRunning, elapsed: timedElapsed, stopped: timedStopped,
-                target: te.repRangeMin, isCircuit: false,
-                onStart: onStartTimer ?? () {}, onStop: onStopTimer ?? () {},
-              )
-            else
-              Center(child: CheckCircleButton(
-                key: ValueKey('check-${entry.exercise.id}-$currentSetIdx'),
-                onDone: onDoneSet!,
-              )),
+          if (isActive && suggestionText(entry.suggestion) != null) ...[
+            const SizedBox(height: AppSpace.sm),
+            SuggestionLine(suggestion: entry.suggestion),
           ],
-        ]),
-      ),
+          // Timed sets are logged by their timer.
+          if (isActive && onDoneSet != null && isTimed) ...[
+            const SizedBox(height: AppSpace.md),
+            TimedSetInput(
+              running: timedRunning, elapsed: timedElapsed, stopped: timedStopped,
+              target: te.repRangeMin, isCircuit: false,
+              onStart: onStartTimer ?? () {}, onStop: onStopTimer ?? () {},
+            ),
+          ],
+        ],
+      ]),
     );
   }
 }
@@ -292,62 +275,25 @@ class _CoachingNotePopoverState extends State<_CoachingNotePopover> {
     final top = widget.anchorBottom + 8;
     final caretX = (widget.anchor.dx - left - 6).clamp(14.0, width - 26);
 
-    const gold = Color(0xFFFBBF24);
-    const surfaceTop = Color(0xFF332811);
-    const surfaceBottom = Color(0xFF1F190C);
-    const noteTextColor = Color(0xFFFEF3C7);
+    final c = context.colors;
+    final fill = c.surfaceHigh;
 
     final card = Container(
       constraints: BoxConstraints(maxHeight: screen.height * 0.4),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.md),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [surfaceTop, surfaceBottom],
-        ),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: gold.withValues(alpha: 0.65),
-          width: 1.5,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: gold.withValues(alpha: 0.18),
-            blurRadius: 16,
-            spreadRadius: 1,
-            offset: const Offset(0, 6),
-          ),
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.45),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        color: fill,
+        borderRadius: BorderRadius.circular(AppRadius.control),
       ),
       child: SingleChildScrollView(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Padding(
-              padding: EdgeInsets.only(top: 1, right: 8),
-              child: Icon(
-                Icons.lightbulb_outline_rounded,
-                size: 16,
-                color: gold,
-              ),
+            Padding(
+              padding: const EdgeInsets.only(top: 2, right: AppSpace.sm),
+              child: Icon(Icons.info_outline_rounded, size: 16, color: c.textMuted),
             ),
-            Expanded(
-              child: Text(
-                widget.note,
-                style: const TextStyle(
-                  fontSize: 13,
-                  height: 1.45,
-                  fontWeight: FontWeight.w600,
-                  color: noteTextColor,
-                ),
-              ),
-            ),
+            Expanded(child: Text(widget.note, style: context.type.body)),
           ],
         ),
       ),
@@ -389,23 +335,7 @@ class _CoachingNotePopoverState extends State<_CoachingNotePopover> {
                     left: caretX,
                     child: Transform.rotate(
                       angle: 0.785398,
-                      child: Container(
-                        width: 12,
-                        height: 12,
-                        decoration: BoxDecoration(
-                          color: surfaceTop,
-                          border: Border(
-                            top: BorderSide(
-                              color: gold.withValues(alpha: 0.65),
-                              width: 1.5,
-                            ),
-                            left: BorderSide(
-                              color: gold.withValues(alpha: 0.65),
-                              width: 1.5,
-                            ),
-                          ),
-                        ),
-                      ),
+                      child: Container(width: 12, height: 12, color: fill),
                     ),
                   ),
                   card,

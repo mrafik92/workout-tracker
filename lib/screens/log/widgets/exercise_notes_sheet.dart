@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../../../database/app_database.dart';
 import '../../../providers/database_provider.dart';
+import '../../../widgets/ui/ui.dart';
 
 class ExerciseNotesSheet extends ConsumerStatefulWidget {
   final int exerciseId;
@@ -65,22 +66,12 @@ class _ExerciseNotesSheetState extends ConsumerState<ExerciseNotesSheet> {
   }
 
   Future<void> _deleteNote(ExerciseNote note) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete note?'),
-        content: const Text('This note will be permanently removed.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+    final confirmed = await showAppConfirm(
+      context,
+      title: 'Delete note?',
+      message: 'This note will be permanently removed.',
+      confirmLabel: 'Delete',
+      destructive: true,
     );
     if (confirmed != true) return;
     await ref.read(databaseProvider).exerciseNotesDao.deleteNote(note.id);
@@ -89,166 +80,103 @@ class _ExerciseNotesSheetState extends ConsumerState<ExerciseNotesSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final c = context.colors;
+    final t = context.type;
 
-    return DraggableScrollableSheet(
-      initialChildSize: 0.72,
-      minChildSize: 0.45,
-      maxChildSize: 0.95,
-      expand: false,
-      builder: (ctx, scroll) => Container(
-        decoration: BoxDecoration(
-          color: scheme.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: EdgeInsets.only(
-              left: 16,
-              right: 16,
-              top: 10,
-              bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
+    return AppSheet(
+      title: 'Exercise notes',
+      subtitle: widget.exerciseName,
+      primary: PrimaryButton(
+        label: _saving ? 'Saving…' : 'Save note',
+        onPressed: _saving ? null : _saveNote,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            controller: _controller,
+            minLines: 2,
+            maxLines: 4,
+            textCapitalization: TextCapitalization.sentences,
+            style: t.body,
+            decoration: const InputDecoration(
+              hintText: 'Add a note for next time',
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 3,
-                    decoration: BoxDecoration(
-                      color: Colors.white24,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  'Exercise Notes',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  widget.exerciseName,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurface.withValues(alpha: 0.55),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: _controller,
-                  minLines: 2,
-                  maxLines: 4,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: InputDecoration(
-                    hintText: 'Add a note for next time...',
-                    filled: true,
-                    fillColor: Colors.white.withValues(alpha: 0.07),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
-                  onSubmitted: (_) => _saveNote(),
-                ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: _saving ? null : _saveNote,
-                    icon: _saving
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.save_outlined, size: 18),
-                    label: Text(_saving ? 'Saving...' : 'Save Note'),
-                  ),
-                ),
-                const SizedBox(height: 18),
-                Text(
-                  'Previous notes',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 8),
-                Expanded(
-                  child: _loading
-                      ? const Center(child: CircularProgressIndicator())
-                      : _notes.isEmpty
-                      ? Center(
-                          child: Text(
-                            'No notes yet.',
-                            style: TextStyle(
-                              color: scheme.onSurface.withValues(alpha: 0.45),
-                            ),
-                          ),
-                        )
-                      : ListView.separated(
-                          controller: scroll,
-                          itemCount: _notes.length,
-                          separatorBuilder: (context, index) =>
-                              const SizedBox(height: 8),
-                          itemBuilder: (context, index) {
-                            final note = _notes[index];
-                            return Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.06),
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.08),
-                                ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.center,
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          _dateFormat.format(note.createdAt),
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w700,
-                                            color: scheme.primary,
-                                          ),
-                                        ),
-                                      ),
-                                      InkWell(
-                                        onTap: () => _deleteNote(note),
-                                        borderRadius: BorderRadius.circular(20),
-                                        child: Padding(
-                                          padding: const EdgeInsets.all(4),
-                                          child: Icon(
-                                            Icons.delete_outline,
-                                            size: 18,
-                                            color: scheme.onSurface
-                                                .withValues(alpha: 0.5),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Text(note.note),
-                                ],
-                              ),
-                            );
-                          },
-                        ),
-                ),
-              ],
+            onSubmitted: (_) => _saveNote(),
+          ),
+          const SizedBox(height: AppSpace.lg),
+          const GroupLabel('Previous notes'),
+          if (_loading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: AppSpace.xl),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_notes.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 4,
+                vertical: AppSpace.sm,
+              ),
+              child: Text('No notes yet.', style: t.meta),
+            )
+          else
+            for (var i = 0; i < _notes.length; i++) ...[
+              if (i > 0) Divider(color: c.divider),
+              _NoteRow(
+                note: _notes[i],
+                date: _dateFormat.format(_notes[i].createdAt),
+                onDelete: () => _deleteNote(_notes[i]),
+              ),
+            ],
+        ],
+      ),
+    );
+  }
+}
+
+/// One saved note: the text, its date in `meta`, and a quiet delete.
+class _NoteRow extends StatelessWidget {
+  final ExerciseNote note;
+  final String date;
+  final VoidCallback onDelete;
+
+  const _NoteRow({
+    required this.note,
+    required this.date,
+    required this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.type;
+    return Padding(
+      padding: const EdgeInsets.only(
+        left: 4,
+        top: AppSpace.xs,
+        bottom: AppSpace.xs,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(top: AppSpace.sm),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(note.note, style: t.body),
+                  const SizedBox(height: 2),
+                  Text(date, style: t.meta),
+                ],
+              ),
             ),
           ),
-        ),
+          IconAction.bare(
+            icon: Icons.delete_outline_rounded,
+            tooltip: 'Delete note',
+            onPressed: onDelete,
+          ),
+        ],
       ),
     );
   }

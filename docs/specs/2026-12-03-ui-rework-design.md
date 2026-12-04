@@ -1,0 +1,208 @@
+# UI Rework: Design Guidelines
+
+**Date:** 2026-12-03
+**Scope:** every screen, sheet and shared widget under `lib/screens/` and `lib/widgets/`, plus
+`lib/theme/app_theme.dart`. UI only: no schema, DAO, provider or session-logic changes.
+**Supersedes:** the visual language in `2026-05-05-liquid-glass-redesign.md` ("Liquid Glass").
+**Reference:** [`assets/2026-12-03-ui-rework-reference.png`](assets/2026-12-03-ui-rework-reference.png)
+(right-hand phone is the chosen palette; the middle phone is the workout screen). Component sheet:
+[`assets/2026-12-03-ui-kit.png`](assets/2026-12-03-ui-kit.png).
+
+---
+
+## 1. Why the current UI fails
+
+Seen on the real app with sample data, after the colour rework:
+
+1. **Everything is a pill.** Week, Switch, "+25% vs Week 1", "13 Weight Up", "PR", "2 / 3 taken", "Take All",
+   "Target 2 RIR", "NOW", "Last". When every fact has a container, nothing stands out.
+2. **Boxes inside boxes.** Supplement rows are outlined cards inside a card. The active exercise is an
+   outlined, tinted, glowing card holding outlined fields holding outlined pills.
+3. **Labels are duplicated.** A section heading above the card ("PROGRESSIVE OVERLOAD") and an eyebrow
+   inside it ("THIS WEEK").
+4. **Low density.** Large radii and padding mean two and a half cards fit on a screen.
+5. **Every card invents its own layout** and its own button style (outlined pill, tinted pill, text
+   link, grey pill).
+6. **Chrome collides with content.** Lists scroll under the status bar and show through the tab bar.
+7. **Decoration without meaning.** Emoji, coloured icons, strike-through text, borders.
+
+## 2. Principles
+
+1. **Content before chrome.** Text and numbers carry the screen. Containers stay quiet.
+2. **Two layers, no more.** Cards sit on the background. Inside a card the only other fill is an *inset*
+   (a field, a value, a tile, a secondary button). Never a card in a card.
+3. **White is what you operate, blue is what you read.** Primary buttons, selected tabs and selected
+   segments are white. Data (charts, rings, progress, suggestions, text links) is blue.
+4. **Green, red and gold mean something.** Green: done or up. Red: down or destructive. Gold: a PR.
+   They never decorate. No other hues exist in dark mode.
+5. **Plain text beats a pill.** Metadata is muted text joined with ` · `. A badge is allowed only for a
+   status that carries one of the meaning colours, and at most one per card header or row.
+6. **One primary action per screen.** One white button. Everything else is a secondary button or text.
+7. **One card, one job.** Label, headline, one visual or one list, at most one action.
+
+## 3. Tokens
+
+All tokens live in `lib/theme/app_theme.dart`, the single theme file. Screens never hold a hex value,
+a `Colors.white54`, or a one-off `withValues(alpha: …)` text colour.
+
+### 3.1 Colour (dark)
+
+| Token | Value | Use |
+|---|---|---|
+| `background` | `#1C1C20` | Screen. Flat, nothing painted on it. |
+| `surface` | `#26262B` | Cards, tab bar base. |
+| `surfaceHigh` | `#333339` | Insets: fields, values, tiles, secondary buttons, tracks. |
+| `sheet` | `#222226` | Bottom sheets and dialogs. |
+| `text` | `#EEEEF1` | Titles, values, body. |
+| `textMuted` | `#9D9EA5` | Labels, metadata, inactive tabs. |
+| `textFaint` | `#6F7077` | Placeholders, disabled, axis labels. Never for information the user must read. |
+| `divider` | `#FFFFFF` at 6% | Hairlines inside lists. Prefer spacing. |
+| `cta` / `onCta` | `#EEEEF1` / `#1C1C20` | Primary button, selected segment. |
+| `accent` | `#7FBCF0` | Data, links. |
+| `success` | `#52CD86` | Done, up. |
+| `danger` | `#EF6567` | Down, destructive. |
+| `gold` | `#EEC651` | PRs. |
+
+`AppColors` already carries most of these. Add `text`, `textMuted`, `textFaint`, `surface`,
+`surfaceHigh`, `background` and `divider` so widgets stop reaching for `Colors.white54`.
+A tinted fill is always `wash(color)` (colour at about 15% over the surface), never a border.
+
+### 3.2 Type (Inter)
+
+| Style | Size / weight | Use |
+|---|---|---|
+| `display` | 28 / 800, tracking -0.4 | Title of a tab root ("Today"). |
+| `title` | 20 / 700 | Title of a pushed screen, hero card title. |
+| `headline` | 17 / 700 | Card title, exercise name, sheet title. |
+| `body` | 15 / 500 | Rows, values in fields. |
+| `meta` | 13 / 500, `textMuted` | Card labels, metadata, subtitles. |
+| `eyebrow` | 11 / 600, caps, tracking +0.8, `textMuted` | Hero eyebrow and list-group labels only. |
+| `stat` | 28 / 800, tabular figures | The one headline number of a card. |
+| `statSmall` | 20 / 700, tabular figures | Secondary numbers. |
+| `button` | 15 / 700 | Buttons. |
+
+All numbers use tabular figures. Sentence case everywhere ("Start workout", not "Start Workout").
+Caps only in `eyebrow`. No other sizes.
+
+### 3.3 Space, shape, depth
+
+- **Grid:** 4. Allowed gaps: 4, 8, 12, 16, 24.
+- **Screen gutter** 16. **Card padding** 16. **Gap between cards** 12. Row height at least 48.
+- **Radii:** card 20, control 12 (buttons 14), small 8, full only for the tab bar and status badges.
+- **Depth:** no borders, no shadows, no glows, no blur, no gradients. Two exceptions: the tab bar has
+  one soft shadow, and the single hero card per screen has a faint accent glow in its top-right corner.
+
+## 4. Components
+
+Build these once in `lib/widgets/ui/` and use them everywhere. Each takes data in and callbacks out.
+
+| Component | Spec |
+|---|---|
+| `AppCard` | `surface`, radius 20, padding 16, optional `onTap`. `AppCard.hero` adds the corner glow. |
+| `CardHeader` | `meta` label on the left, optional trailing: a plain value ("2 / 3"), a `Delta`, a `StatusBadge` or a `TextAction`. |
+| `GroupLabel` | `eyebrow` above a group of rows on list screens (Hub, settings, pickers). Not used above cards that label themselves. |
+| `PrimaryButton` | `cta` fill, height 48, radius 14, full width, optional leading icon. One per screen. |
+| `SecondaryButton` | `surfaceHigh` fill, `text` label, same shape. Destructive variant uses `danger` text. |
+| `TextAction` | `accent` text 13 / 600, no container, 44 tap target. |
+| `IconAction` | 40 circle, `surfaceHigh`, 20 icon in `text`. |
+| `ValueField` | `surfaceHigh`, radius 12, height 44, centred `body` value with its unit ("80 kg"). Focused: 1.5 `accent` ring. |
+| `DoneToggle` | 36 square, radius 10. Off: `surfaceHigh`. On: `success` with a dark check. |
+| `IconTile` | 36 square, radius 10, `surfaceHigh`, 18 icon in `textMuted`. Active: `wash(accent)` with an `accent` icon. |
+| `StatusBadge` | Full radius, `wash(color)` fill, coloured 12 / 700 text. Gold "★ PR", green, red only. |
+| `Delta` | "▲ 6.2%" in `success` or "▼ 3%" in `danger`, 13 / 700, no container. |
+| `Segmented` | `surfaceHigh` track, radius 12, height 40. Selected: `cta` fill with `onCta` text. Others `textMuted`. |
+| `Choice` | A selectable option in a wrap (filters, muscle pickers, weekdays). `surfaceHigh`, radius 10, height 36, `body` text. Selected: `cta` fill with `onCta` text. This is a control, not a metadata pill. |
+| `ProgressBar` | Height 6, radius 3, `surfaceHigh` track. Fill `accent` for data, `success` for completion. |
+| `StatBlock` | `meta` label over a `stat` number with its unit. |
+| `ListRow` | Optional `IconTile`, `body` title, `meta` subtitle, trailing value or chevron. No box per row. |
+| `ScreenHeader` | Tab root: `meta` line, `display` title, trailing `IconAction`. Pushed: back `IconAction`, `title`, optional `TextAction`. Opaque, so content never shows under the status bar. |
+| `AppTabBar` | Floating pill, `surfaceHigh`, selected item white on a 12% white fill. A bottom fade keeps content from showing through. |
+| `AppSheet` | `sheet`, top radius 24, grab handle, `headline` title, padding 16, primary button pinned at the bottom. |
+| `EmptyState` | `IconTile`, one `body` line, one `meta` line, one `TextAction` or `SecondaryButton`. |
+| `RingTimer` | 4 stroke, `accent` on a `surfaceHigh` track, `statSmall` time inside. |
+| Charts | Bars radius 6, `accent`; empty or future bars `surfaceHigh`. Lines 2.5 `accent`, no fill, no grid. Axis text 11 `textFaint`. |
+
+### Card anatomy
+
+```
+┌──────────────────────────────────────┐
+│ Label                      trailing  │   CardHeader
+│ 18.4 t                               │   headline: stat or title
+│ ▂▅▁▃▁▁▁                              │   one visual or one list
+│ [ action ]                           │   at most one
+└──────────────────────────────────────┘
+```
+
+## 5. Never
+
+- A border or outline on a card, pill or button.
+- A card inside a card.
+- A pill for metadata (week, counts, targets, "now").
+- A gradient, glow, blur or shadow outside the two exceptions in 3.3.
+- Emoji, or a coloured icon that only decorates.
+- Strike-through for done items. Use `textMuted` plus a green `DoneToggle`.
+- A second white button on the same screen.
+- Purple, teal, orange or any hue outside the table in 3.1.
+- A heading above a card that repeats the card's own label.
+- Hex values, `Colors.white54`, or ad-hoc alpha text colours outside the theme file.
+- Changes to behaviour, navigation targets, data or copy that tests assert on, unless the ticket says so.
+
+## 6. Light theme
+
+Same structure and components; the palette is the neutral counterpart of dark. The primary button,
+the selected segment, choice and tab are near-black with white text (the mirror of dark's white
+button). The four hues are the dark ones darkened until they pass WCAG AA (4.5:1) as text on both
+`surface` and `background`; `test/theme_contrast_test.dart` enforces this for both themes.
+
+| Token | Value | Contrast on surface / background | Use |
+|---|---|---|---|
+| `background` | `#F4F4F6` | | Screen. Flat. |
+| `surface` | `#FFFFFF` | | Cards. |
+| `surfaceHigh` | `#E9E9EE` | | Insets, tracks, secondary buttons. |
+| `sheet` | `#FFFFFF` | | Sheets and dialogs, raised over the scrim. |
+| `text` | `#1C1C20` | 17.0 / 15.5 | Titles, values, body. |
+| `textMuted` | `#66676E` | 5.6 / 5.1 | Labels, metadata, inactive tabs. |
+| `textFaint` | `#8E8F96` | 3.2 / 2.9 | Placeholders, disabled, axis labels only. |
+| `divider` | `#000000` at 8% | | Hairlines. |
+| `cta` / `onCta` | `#1C1C20` / `#FFFFFF` | | Primary button, selected segment and choice. |
+| `accent` | `#2A69A8` | 5.7 / 5.2 | Data, links. |
+| `success` | `#177A45` | 5.4 / 4.9 | Done, up. |
+| `danger` | `#C8373B` | 5.2 / 4.7 | Down, destructive. |
+| `gold` | `#8A6700` | 5.2 / 4.8 | PRs; also caution. |
+| `onSolid` | `#FFFFFF` | | Icons on a solid success / accent / gold fill. |
+| `tabBar` | `#FFFFFF` | | Floating tab bar pill. |
+| `tabSelected` / `onTabSelected` | `#1C1C20` / `#FFFFFF` | | Selected tab. |
+| `tabBarShadow` | `#000000` at 12% | | The tab bar's one shadow (dark: 35%). |
+| `heroGlow` | accent at 14% | | Hero card corner glow (dark: 24%). |
+| `scrim` | `#000000` at 40% | | Behind sheets and dialogs (dark: 60%). |
+
+Dark gains the matching `tabBar` (`#333339`), `tabSelected` (`text` at 12%), `onTabSelected` (`text`),
+`tabBarShadow`, `heroGlow` and `scrim` tokens with its existing values. The legacy multi-hue light
+palette, `AppPalette` and the unused tokens are gone; "warning" and the volume colours are `gold` and
+`danger`.
+
+## 7. How each ticket is verified
+
+1. `flutter analyze` shows no new issues and `flutter test` passes.
+2. The screen is checked on the Android emulator, in dark mode, with the sample data already on it,
+   against the reference image and this document. Before and after screenshots go in the ticket.
+3. The "Never" list is checked against the diff.
+
+## 8. Tickets
+
+Worked in this order, each building on the last, on the integration branch `feat/ui-rework`.
+
+1. Foundation: tokens, the component kit, a debug-only gallery screen, shell chrome (header, tab bar).
+2. Today screen and all its cards.
+3. Active workout: session shell, exercise card, set row, rest timer.
+4. Active workout sheets and overlays: keypad, RIR, notes, swap, library, countdown, resume, celebration.
+5. Progress hub and exercise history.
+6. Reports: progressive overload detail, weekly muscle report, body map.
+7. Session history and session detail.
+8. Hub and profile.
+9. Programs: list, program setup, WOD setup, WOD exercise setup, week view.
+10. Exercise library and muscle assignment.
+11. Bodyweight: weight hub, goal setup, weigh-in sheet.
+12. Daily tasks, supplements, reminder and drum pickers.
+13. Flash workouts and challenges.
+14. Light theme parity, removal of the legacy glass widgets, final consistency audit.

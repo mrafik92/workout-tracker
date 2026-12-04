@@ -14,6 +14,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../theme/app_theme.dart';
 /// Converts an RPE value to its RIR equivalent.
 double rirFromRpe(double rpe) => 10.0 - rpe;
 
@@ -82,47 +83,14 @@ String rirSemanticsLabel(double rir) {
   return micro == null ? '$value RIR' : '$value RIR, $micro';
 }
 
-/// Color mapping (inverted vs the old RPE scale — lower RIR is harder and
-/// therefore "hotter"): 0–0.5 red, 1–1.5 orange, 2–2.5 yellow, 3 indigo,
-/// 3.5+ blue.
-Color rirColor(double rir) {
-  if (rir <= 0.5) return const Color(0xFFF87171);
-  if (rir <= 1.5) return const Color(0xFFFB923C);
-  if (rir <= 2.5) return const Color(0xFFFBBF24);
-  if (rir <= 3.0) return const Color(0xFF818CF8);
-  return const Color(0xFF38BDF8);
-}
-
-/// Compact read-only pill for a recorded or target RIR value, e.g. "1.5 RIR"
-/// or (with [isTarget]) "Target 2 RIR". Callers should omit this widget
-/// entirely when the RIR is null (not recorded) rather than passing a
-/// placeholder.
-class RirPill extends StatelessWidget {
-  final double rir;
-  final bool isTarget;
-  const RirPill({super.key, required this.rir, this.isTarget = false});
-
-  @override
-  Widget build(BuildContext context) {
-    final color = rirColor(rir);
-    final label =
-        isTarget ? 'Target ${fmtRir(rir)} RIR' : '${fmtRir(rir)} RIR';
-    final micro = rirMicrocopy[rir];
-    return Semantics(
-      label: micro == null ? label : '$label, $micro',
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: color.withValues(alpha: 0.35)),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-              fontSize: 11, fontWeight: FontWeight.w700, color: color),
-        ),
-      ),
-    );
-  }
+/// Colour for an effort value, from [AppColors.effortRamp] (lower RIR is
+/// harder and therefore "hotter"): 0–0.5 danger, 1–1.5 gold, 2–2.5 accent,
+/// 3 dimmed accent, 3.5+ muted.
+Color rirColor(double rir, AppColors colors) {
+  final ramp = colors.effortRamp;
+  if (rir <= 0.5) return ramp[0];
+  if (rir <= 1.5) return ramp[1];
+  if (rir <= 2.5) return ramp[2];
+  if (rir <= 3.0) return ramp[3];
+  return ramp[4];
 }

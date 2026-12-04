@@ -19,7 +19,7 @@ import '../../providers/home_providers.dart';
 import '../../providers/next_workout_provider.dart';
 import '../../providers/program_providers.dart';
 import '../../widgets/celebration_overlay.dart';
-import '../../widgets/glass_background.dart';
+import '../../widgets/ui/ui.dart';
 import 'models/session_models.dart';
 import 'audio/session_sound_player.dart';
 import 'session_formatters.dart';
@@ -573,13 +573,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   }
 
   Future<RirPick?> _showRirSheet(String exerciseName, int setNumber) {
-    return showModalBottomSheet<RirPick>(
-      context: context,
-      isDismissible: true,
-      enableDrag: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => RirSheet(exerciseName: exerciseName, setNumber: setNumber),
-    );
+    return showRirSheet(context, exerciseName: exerciseName, setNumber: setNumber);
   }
 
   Future<void> _onDoneSet() async {
@@ -947,16 +941,12 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   }
 
   Future<void> _restartWorkout() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Restart Workout?'),
-        content: const Text('Your saved progress will be lost.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Restart')),
-        ],
-      ),
+    final confirmed = await showAppConfirm(
+      context,
+      title: 'Restart workout?',
+      message: 'Your saved progress will be lost.',
+      confirmLabel: 'Restart',
+      destructive: true,
     );
     if (confirmed == true && mounted) {
       await _clearProgress();
@@ -965,20 +955,12 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   }
 
   Future<void> _discardWorkout() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Discard Workout?'),
-        content: const Text('You will return to the home screen with no sets logged.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Theme.of(ctx).colorScheme.error),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Discard'),
-          ),
-        ],
-      ),
+    final confirmed = await showAppConfirm(
+      context,
+      title: 'Discard workout?',
+      message: 'You will return to the home screen with no sets logged.',
+      confirmLabel: 'Discard',
+      destructive: true,
     );
     if (confirmed == true && mounted) {
       await _clearProgress();
@@ -1087,111 +1069,72 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   }
 
   Future<bool?> _showReviewSheet(_SessionCompletionSummary summary) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    return showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: cs.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+    return showAppSheet<bool>(
+      context,
+      builder: (ctx) {
+        final c = ctx.colors;
+        final t = ctx.type;
+        return AppSheet(
+          title: 'Review & finish',
+          subtitle: '${summary.resolvedExercises} of ${summary.totalExercises} exercises done',
+          primary: Row(children: [
+            Expanded(
+              child: SecondaryButton(
+                label: 'Keep logging',
+                onPressed: () => Navigator.pop(ctx, false),
+              ),
+            ),
+            const SizedBox(width: AppSpace.md),
+            Expanded(
+              child: PrimaryButton(
+                label: 'Finish',
+                icon: Icons.check_rounded,
+                onPressed: () => Navigator.pop(ctx, true),
+              ),
+            ),
+          ]),
           child: Column(
-            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 3,
-                  decoration: BoxDecoration(
-                    color: Colors.white24,
-                    borderRadius: BorderRadius.circular(2),
+              _reviewStatRow(Icons.fitness_center_rounded, 'Exercises',
+                  '${summary.totalExercises}'),
+              _reviewStatRow(Icons.check_rounded, 'Completed / resolved',
+                  '${summary.resolvedExercises}'),
+              _reviewStatRow(Icons.playlist_add_check_rounded, 'Sets logged',
+                  '${summary.setsLogged}'),
+              if (summary.skippedExercises > 0)
+                _reviewStatRow(Icons.skip_next_rounded, 'Skipped',
+                    '${summary.skippedExercises}'),
+              if (summary.unfinishedExercises.isNotEmpty) ...[
+                const SizedBox(height: AppSpace.lg),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Text(
+                    'Unfinished · ${summary.unfinishedExercises.length}',
+                    style: t.meta.copyWith(color: c.danger, fontWeight: FontWeight.w600),
                   ),
                 ),
-              ),
-              const SizedBox(height: 16),
-              Text('Review & Finish', style: theme.textTheme.titleLarge),
-              const SizedBox(height: 4),
-              Text(
-                '${summary.resolvedExercises} of ${summary.totalExercises} exercises done',
-                style: theme.textTheme.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
-              ),
-              const SizedBox(height: 16),
-              Flexible(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _reviewStatRow(Icons.fitness_center, 'Exercises',
-                          '${summary.totalExercises}'),
-                      _reviewStatRow(Icons.check_circle_outline, 'Completed / resolved',
-                          '${summary.resolvedExercises}'),
-                      _reviewStatRow(Icons.playlist_add_check, 'Sets logged',
-                          '${summary.setsLogged}'),
-                      if (summary.skippedExercises > 0)
-                        _reviewStatRow(Icons.skip_next, 'Skipped',
-                            '${summary.skippedExercises}'),
-                      if (summary.unfinishedExercises.isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        Row(children: [
-                          Icon(Icons.error_outline, size: 18, color: cs.error),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Unfinished (${summary.unfinishedExercises.length})',
-                            style: theme.textTheme.labelLarge?.copyWith(color: cs.error),
-                          ),
-                        ]),
-                        const SizedBox(height: 6),
-                        for (final name in summary.unfinishedExercises)
-                          Padding(
-                            padding: const EdgeInsets.only(left: 26, top: 2),
-                            child: Text('• $name', style: theme.textTheme.bodyMedium),
-                          ),
-                      ],
-                    ],
+                const SizedBox(height: AppSpace.xs),
+                for (final name in summary.unfinishedExercises)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 2, 4, 2),
+                    child: Text('• $name', style: t.body),
                   ),
-                ),
-              ),
-              const SizedBox(height: 20),
-              Row(children: [
-                Expanded(
-                  child: TextButton(
-                    onPressed: () => Navigator.pop(ctx, false),
-                    child: const Text('Keep logging'),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: () => Navigator.pop(ctx, true),
-                    icon: const Icon(Icons.check, size: 18),
-                    label: const Text('Finish'),
-                  ),
-                ),
-              ]),
+              ],
             ],
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
+  /// One line of the review: icon tile, label, the number on the right.
   Widget _reviewStatRow(IconData icon, String label, String value) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(children: [
-        Icon(icon, size: 20, color: theme.colorScheme.onSurfaceVariant),
-        const SizedBox(width: 12),
-        Expanded(child: Text(label, style: theme.textTheme.bodyLarge)),
-        Text(value,
-            style: theme.textTheme.titleMedium
-                ?.copyWith(fontWeight: FontWeight.w600)),
-      ]),
+    final t = context.type;
+    return ListRow(
+      icon: icon,
+      title: label,
+      trailing: Text(value, style: t.body.copyWith(fontWeight: FontWeight.w700)),
     );
   }
 
@@ -1200,48 +1143,34 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     const maxNamed = 6;
     final named = unfinished.take(maxNamed).toList();
     final remaining = unfinished.length - named.length;
-    return showDialog<bool>(
-      context: context,
-      builder: (ctx) {
-        final theme = Theme.of(ctx);
-        return AlertDialog(
-          title: const Text('Finish with unfinished work?'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'You\'ve completed ${summary.resolvedExercises} of '
-                '${summary.totalExercises} exercises. '
-                'These still have unfinished sets:',
-              ),
-              const SizedBox(height: 10),
-              for (final name in named)
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Text('• $name', style: theme.textTheme.bodyMedium),
-                ),
-              if (remaining > 0)
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Text('• +$remaining more',
-                      style: theme.textTheme.bodyMedium
-                          ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-                ),
-            ],
+    final t = context.type;
+    return showAppConfirm(
+      context,
+      title: 'Finish with unfinished work?',
+      cancelLabel: 'Keep going',
+      confirmLabel: 'Finish anyway',
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'You\'ve completed ${summary.resolvedExercises} of '
+            '${summary.totalExercises} exercises. '
+            'These still have unfinished sets:',
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Keep going'),
+          const SizedBox(height: AppSpace.sm),
+          for (final name in named)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text('• $name', style: t.body),
             ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Finish anyway'),
+          if (remaining > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text('• +$remaining more', style: t.meta),
             ),
-          ],
-        );
-      },
+        ],
+      ),
     );
   }
 
@@ -1383,12 +1312,10 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     final sets = _setData[exerciseId] ?? [];
     final current = setIdx < sets.length ? sets[setIdx] : SetData(weightKg: 0, reps: 0);
 
-    final saved = await showModalBottomSheet<SetData>(
-      context: parentContext,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+    final saved = await showAppSheet<SetData>(
+      parentContext,
       builder: (ctx) => _EditSetSheet(
-        title: 'Edit $unitLabel ${setIdx + 1}',
+        title: 'Edit ${unitLabel.toLowerCase()} ${setIdx + 1}',
         exerciseName: entry.exercise.name,
         isTimed: isTimed,
         trackingMode: entry.exercise.mode,
@@ -1487,7 +1414,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       temporaryIcon: Icons.delete_sweep_outlined,
       permanentLabel: 'Save to program permanently',
       permanentIcon: Icons.playlist_remove_rounded,
-      permanentColor: Colors.red.shade300,
+      permanentColor: context.colors.danger,
       showPermanent: hasProgramEntry,
     );
     if (!mounted || choice == null) {
@@ -1554,35 +1481,38 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
 
   // ── Action sheets ─────────────────────────────────────────────────────────────
 
+  /// The circuit's name as its card shows it.
+  String _circuitTitle(WodCircuit circuit) =>
+      circuit.name != null && circuit.name!.isNotEmpty ? circuit.name! : 'Circuit';
+
+  /// Title of an action menu: the exercise or circuit it acts on.
+  String _sessionItemTitle(SessionItem item) => switch (item.wodItem) {
+        StandaloneWodExercise(:final entry) => entry.exercise.name,
+        final WodCircuit circuit => _circuitTitle(circuit),
+      };
+
   void _showExerciseActions(BuildContext context, int itemIdx) {
     final si = _sessionItems[itemIdx];
     final wodItem = si.wodItem;
     final standalone = wodItem is StandaloneWodExercise ? wodItem.entry : null;
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Container(width: 36, height: 3, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2))),
-            const SizedBox(height: 14),
+    showAppSheet<void>(
+      context,
+      builder: (ctx) => AppSheet(
+        title: _sessionItemTitle(si),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
             if (standalone != null)
               ActionTile(icon: Icons.notes_rounded, label: 'Notes',
                   onTap: () { Navigator.pop(ctx); _showExerciseNotesSheet(standalone); }),
-            ActionTile(icon: Icons.swap_horiz, label: 'Swap Exercise',
+            ActionTile(icon: Icons.swap_horiz_rounded, label: 'Swap exercise',
                 onTap: () { Navigator.pop(ctx); _showSwapExerciseSheet(itemIdx); }),
-            ActionTile(icon: Icons.add, label: 'Add Exercise',
+            ActionTile(icon: Icons.add_rounded, label: 'Add exercise',
                 onTap: () { Navigator.pop(ctx); _showAddExerciseSheet(itemIdx + 1); }),
-            ActionTile(icon: Icons.skip_next, label: 'Skip Exercise',
+            ActionTile(icon: Icons.skip_next_rounded, label: 'Skip exercise',
                 onTap: () { Navigator.pop(ctx); _skipExercise(itemIdx); }),
             if (wodItem is StandaloneWodExercise)
-              ActionTile(icon: Icons.delete_outline, label: 'Remove', color: Colors.red.shade300,
+              ActionTile(icon: Icons.delete_outline_rounded, label: 'Remove', color: context.colors.danger,
                   onTap: () { Navigator.pop(ctx); _removeExerciseWithProgramChoice(itemIdx); }),
-            const SizedBox(height: 4),
           ]),
-        ),
       ),
     );
   }
@@ -1591,61 +1521,46 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     final circuit = _sessionItems[itemIdx].wodItem as WodCircuit;
     final entry = circuit.exercises[exIdx];
     final isLastInCircuit = circuit.exercises.length <= 1;
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Container(width: 36, height: 3, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2))),
-            const SizedBox(height: 14),
+    showAppSheet<void>(
+      context,
+      builder: (ctx) => AppSheet(
+        title: entry.exercise.name,
+        subtitle: _circuitTitle(circuit),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
             ActionTile(icon: Icons.notes_rounded, label: 'Notes',
                 onTap: () { Navigator.pop(ctx); _showExerciseNotesSheet(entry); }),
-            ActionTile(icon: Icons.swap_horiz, label: 'Swap Exercise',
+            ActionTile(icon: Icons.swap_horiz_rounded, label: 'Swap exercise',
                 onTap: () { Navigator.pop(ctx); _showSwapCircuitExerciseSheet(itemIdx, exIdx); }),
             ActionTile(
-                icon: Icons.delete_outline,
-                label: isLastInCircuit ? 'Remove (last · removes circuit)' : 'Remove from Circuit',
-                color: Colors.red.shade300,
+                icon: Icons.delete_outline_rounded,
+                label: isLastInCircuit ? 'Remove (last · removes circuit)' : 'Remove from circuit',
+                color: context.colors.danger,
                 onTap: () { Navigator.pop(ctx); _removeCircuitExercise(itemIdx, exIdx); }),
-            const SizedBox(height: 4),
           ]),
-        ),
       ),
     );
   }
 
   void _showCircuitActions(BuildContext context, int itemIdx) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Container(width: 36, height: 3, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2))),
-            const SizedBox(height: 14),
-            ActionTile(icon: Icons.add, label: 'Add Exercise',
+    showAppSheet<void>(
+      context,
+      builder: (ctx) => AppSheet(
+        title: _sessionItemTitle(_sessionItems[itemIdx]),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+            ActionTile(icon: Icons.add_rounded, label: 'Add exercise',
                 onTap: () { Navigator.pop(ctx); _showAddExerciseSheet(itemIdx + 1); }),
-            ActionTile(icon: Icons.skip_next, label: 'Skip Circuit',
+            ActionTile(icon: Icons.skip_next_rounded, label: 'Skip circuit',
                 onTap: () { Navigator.pop(ctx); _skipExercise(itemIdx); }),
-            ActionTile(icon: Icons.delete_outline, label: 'Remove Circuit', color: Colors.red.shade300,
+            ActionTile(icon: Icons.delete_outline_rounded, label: 'Remove circuit', color: context.colors.danger,
                 onTap: () { Navigator.pop(ctx); _removeCircuit(itemIdx); }),
-            const SizedBox(height: 4),
           ]),
-        ),
       ),
     );
   }
 
   void _showExerciseNotesSheet(WodExerciseEntry entry) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+    showAppSheet<void>(
+      context,
       builder: (_) => ExerciseNotesSheet(
         exerciseId: entry.templateExercise.exerciseId,
         exerciseName: entry.exercise.name,
@@ -1662,8 +1577,8 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       return;
     }
     final entry = original.entry;
-    showModalBottomSheet(
-      context: context, isScrollControlled: true, backgroundColor: Colors.transparent,
+    showAppSheet<void>(
+      context,
       builder: (_) => ExerciseSwapSheet(
         exerciseId: entry.templateExercise.exerciseId,
         exerciseName: entry.exercise.name,
@@ -1688,12 +1603,10 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     String? originalExerciseName, {
     required void Function(Exercise) onSwap,
   }) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+    showAppSheet<void>(
+      context,
       builder: (_) => ExerciseLibrarySheet(
-        title: 'Choose Swap Exercise',
+        title: 'Choose replacement',
         onSelected: (exercise) {
           Navigator.pop(context);
           if (originalExerciseId == null ||
@@ -1719,36 +1632,15 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     Exercise exercise, {
     required void Function(Exercise) onSwap,
   }) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Center(
-              child: Container(width: 36, height: 3, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2))),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Save as variation?',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Save ${exercise.name} as a variation of '
-              '$originalExerciseName so it appears as a quick swap next time.',
-            ),
-            const SizedBox(height: 18),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                icon: const Icon(Icons.playlist_add_rounded),
-                label: const Text('Swap & Save Variation'),
-                onPressed: () async {
+    showAppSheet<void>(
+      context,
+      builder: (ctx) => AppSheet(
+        title: 'Save as variation?',
+        primary: Column(mainAxisSize: MainAxisSize.min, children: [
+          PrimaryButton(
+            icon: Icons.playlist_add_rounded,
+            label: 'Swap and save variation',
+            onPressed: () async {
                   final navigator = Navigator.of(ctx);
                   final messenger = ScaffoldMessenger.of(context);
                   await ref
@@ -1768,21 +1660,21 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
                       ),
                     ),
                   );
-                },
-              ),
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: TextButton(
-                child: const Text('Swap once'),
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  onSwap(exercise);
-                },
-              ),
-            ),
-          ]),
+            },
+          ),
+          const SizedBox(height: AppSpace.sm),
+          SecondaryButton(
+            label: 'Swap once',
+            onPressed: () {
+              Navigator.pop(ctx);
+              onSwap(exercise);
+            },
+          ),
+        ]),
+        child: Text(
+          'Save ${exercise.name} as a variation of '
+          '$originalExerciseName so it appears as a quick swap next time.',
+          style: ctx.type.body.copyWith(color: ctx.colors.textMuted),
         ),
       ),
     );
@@ -1955,8 +1847,8 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   void _showSwapCircuitExerciseSheet(int itemIdx, int exIdx) {
     final circuit = _sessionItems[itemIdx].wodItem as WodCircuit;
     final entry = circuit.exercises[exIdx];
-    showModalBottomSheet(
-      context: context, isScrollControlled: true, backgroundColor: Colors.transparent,
+    showAppSheet<void>(
+      context,
       builder: (_) => ExerciseSwapSheet(
         exerciseId: entry.templateExercise.exerciseId,
         exerciseName: entry.exercise.name,
@@ -2187,42 +2079,26 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     Color? permanentColor,
     bool showPermanent = true,
   }) {
-    return showModalBottomSheet<_ProgramChangeScope>(
-      context: context,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Center(
-              child: Container(width: 36, height: 3, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2))),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              title,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 8),
-            Text(message),
-            const SizedBox(height: 12),
+    return showAppSheet<_ProgramChangeScope>(
+      context,
+      builder: (ctx) => AppSheet(
+        title: title,
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(message, style: ctx.type.body.copyWith(color: ctx.colors.textMuted)),
+          const SizedBox(height: AppSpace.sm),
+          ActionTile(
+            icon: temporaryIcon,
+            label: temporaryLabel,
+            onTap: () => Navigator.pop(ctx, _ProgramChangeScope.temporary),
+          ),
+          if (showPermanent)
             ActionTile(
-              icon: temporaryIcon,
-              label: temporaryLabel,
-              onTap: () => Navigator.pop(ctx, _ProgramChangeScope.temporary),
+              icon: permanentIcon,
+              label: permanentLabel,
+              color: permanentColor,
+              onTap: () => Navigator.pop(ctx, _ProgramChangeScope.permanent),
             ),
-            if (showPermanent)
-              ActionTile(
-                icon: permanentIcon,
-                label: permanentLabel,
-                color: permanentColor,
-                onTap: () => Navigator.pop(ctx, _ProgramChangeScope.permanent),
-              ),
-            const SizedBox(height: 4),
-          ]),
-        ),
+        ]),
       ),
     );
   }
@@ -2368,10 +2244,10 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   // ── Add exercise ──────────────────────────────────────────────────────────────
 
   void _showAddExerciseSheet(int insertAt) {
-    showModalBottomSheet(
-      context: context, isScrollControlled: true, backgroundColor: Colors.transparent,
+    showAppSheet<void>(
+      context,
       builder: (_) => ExerciseLibrarySheet(
-        title: 'Add Exercise',
+        title: 'Add exercise',
         onSelected: (exercise) { Navigator.pop(context); _showAddExerciseConfig(insertAt, exercise); },
       ),
     );
@@ -2380,43 +2256,34 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   void _showAddExerciseConfig(int insertAt, Exercise exercise) {
     int sets = 3, repMax = 12, durationSecs = 30;
     final isTimed = exercise.isTimed;
-    showModalBottomSheet(
-      context: context, isScrollControlled: true,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+    showAppSheet<void>(
+      context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setM) => Padding(
-          padding: EdgeInsets.only(left: 20, right: 20, top: 20, bottom: MediaQuery.of(ctx).viewInsets.bottom + 20),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(exercise.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 4),
-            Text('Configure for this session', style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.5), fontSize: 12)),
-            const SizedBox(height: 20),
-            if (isTimed)
-              Row(children: [
-                Expanded(child: ConfigStepper(label: 'Sets', value: sets, min: 1, max: 10, onChanged: (v) => setM(() => sets = v))),
-                const SizedBox(width: 12),
-                Expanded(child: ConfigStepper(label: 'Duration (s)', value: durationSecs, min: 5, max: 600, step: 5, onChanged: (v) => setM(() => durationSecs = v))),
-              ])
-            else
-              Row(children: [
-                Expanded(child: ConfigStepper(label: 'Sets', value: sets, min: 1, max: 10, onChanged: (v) => setM(() => sets = v))),
-                const SizedBox(width: 12),
-                Expanded(child: ConfigStepper(label: 'Reps', value: repMax, min: 1, max: 100, onChanged: (v) => setM(() => repMax = v))),
-              ]),
-            const SizedBox(height: 20),
-            SizedBox(width: double.infinity, child: FilledButton(
-              onPressed: () {
-                Navigator.pop(ctx);
-                _addExerciseWithProgramChoice(
-                  insertAt, exercise, sets,
-                  isTimed ? durationSecs : (repMax * 0.8).round(),
-                  isTimed ? durationSecs : repMax,
-                );
-              },
-              child: const Text('Add to Workout'),
-            )),
-          ]),
+        builder: (ctx, setM) => AppSheet(
+          title: exercise.name,
+          subtitle: 'Configure for this session',
+          primary: PrimaryButton(
+            label: 'Add to workout',
+            onPressed: () {
+              Navigator.pop(ctx);
+              _addExerciseWithProgramChoice(
+                insertAt, exercise, sets,
+                isTimed ? durationSecs : (repMax * 0.8).round(),
+                isTimed ? durationSecs : repMax,
+              );
+            },
+          ),
+          child: isTimed
+              ? Row(children: [
+                  Expanded(child: ConfigStepper(label: 'Sets', value: sets, min: 1, max: 10, onChanged: (v) => setM(() => sets = v))),
+                  const SizedBox(width: AppSpace.md),
+                  Expanded(child: ConfigStepper(label: 'Duration (s)', value: durationSecs, min: 5, max: 600, step: 5, onChanged: (v) => setM(() => durationSecs = v))),
+                ])
+              : Row(children: [
+                  Expanded(child: ConfigStepper(label: 'Sets', value: sets, min: 1, max: 10, onChanged: (v) => setM(() => sets = v))),
+                  const SizedBox(width: AppSpace.md),
+                  Expanded(child: ConfigStepper(label: 'Reps', value: repMax, min: 1, max: 100, onChanged: (v) => setM(() => repMax = v))),
+                ]),
         ),
       ),
     );
@@ -2543,165 +2410,189 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
         ? 0.0
         : _allExercisesDone ? 1.0 : _currentItemIdx / totalItems;
 
+    final c = context.colors;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final headerMeta = () {
+      final prefix = widget.result.isFlashWorkout
+          ? 'Flash workout'
+          : 'Week ${widget.result.weekNumberInProgram}';
+      if (_loading || _sessionItems.isEmpty) return prefix;
+      final circuit = _currentCircuit;
+      if (circuit != null) {
+        final name = (circuit.name != null && circuit.name!.isNotEmpty) ? circuit.name! : 'Circuit';
+        return '$prefix · $name · Round ${_currentSetIdx + 1}/${circuit.rounds}';
+      }
+      final ts = _currentEntry.templateExercise.targetSets;
+      return '$prefix · Set ${_currentSetIdx + 1}/$ts';
+    }();
+
     return Scaffold(
-      appBar: AppBar(
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(widget.result.wodTemplate.name),
-          Text(
-            () {
-              final prefix = widget.result.isFlashWorkout
-                  ? 'Flash Workout'
-                  : 'Week ${widget.result.weekNumberInProgram}';
-              if (_loading || _sessionItems.isEmpty) return prefix;
-              final circuit = _currentCircuit;
-              if (circuit != null) {
-                final name = (circuit.name != null && circuit.name!.isNotEmpty) ? circuit.name! : 'Circuit';
-                return '$prefix · $name · Round ${_currentSetIdx + 1}/${circuit.rounds}';
-              }
-              final ts = _currentEntry.templateExercise.targetSets;
-              return '$prefix · Set ${_currentSetIdx + 1}/$ts';
-            }(),
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ]),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(4),
-          child: LinearProgressIndicator(
-            value: progressValue,
-            minHeight: 4,
-            backgroundColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.12),
-          ),
-        ),
-        actions: [
-          TextButton.icon(
-            onPressed: _saving || _loading ? null : _reviewAndFinish,
-            icon: _saving
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.flag_outlined, size: 20),
-            label: const Text('Finish'),
-          ),
-          const SizedBox(width: 4),
-        ],
-      ),
-      body: Stack(
+      backgroundColor: c.background,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Positioned.fill(child: GlassBackground()),
-          if (_loading)
-            const Center(child: CircularProgressIndicator())
-          else
-            ReorderableListView.builder(
-              padding: EdgeInsets.fromLTRB(16, _resting ? 72 : 8, 16, 24),
-              buildDefaultDragHandles: false,
-              onReorder: _onReorder,
-              itemCount: _sessionItems.length,
-              itemBuilder: (_, itemIdx) {
-                final state = _cardStateFor(itemIdx);
-                final si = _sessionItems[itemIdx];
-                return Padding(
-                  key: ValueKey(si.id),
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: switch (si.wodItem) {
-                    StandaloneWodExercise(:final entry) => ExerciseCard(
-                        entry: entry,
-                        cardState: state,
-                        itemIndex: itemIdx,
-                        dragIndex: state == CardState.completed ? null : itemIdx,
-                        setData: _setData[entry.templateExercise.exerciseId] ?? [],
-                        currentSetIdx: itemIdx == _currentItemIdx ? _currentSetIdx : si.savedSetIdx,
-                        lastSets: _lastSets[entry.templateExercise.exerciseId] ?? [],
-                        prKg: _prData[entry.templateExercise.exerciseId],
-                        prDurationSeconds: _prDurationData[entry.templateExercise.exerciseId],
-                        skippedSets: si.skippedSets,
-                        isAdHoc: si.isAdHoc,
-                        historyTabs: _swapHistory[si.id] ?? const [],
-                        infoIconKey: _infoIconKeys.putIfAbsent(si.id, () => GlobalKey()),
-                        timedRunning: itemIdx == _currentItemIdx ? _timedRunning : false,
-                        timedElapsed: itemIdx == _currentItemIdx ? _timedElapsed : 0,
-                        timedStopped: itemIdx == _currentItemIdx ? _timedStopped : false,
-                        historyExpanded: _historyExpanded[entry.templateExercise.exerciseId] ?? false,
-                        onToggleHistory: () => setState(() {
-                          final id = entry.templateExercise.exerciseId;
-                          _historyExpanded[id] = !(_historyExpanded[id] ?? false);
-                        }),
-                        onSetDataChanged: (setIdx, data) => _onSetChanged(entry.templateExercise.exerciseId, setIdx, data),
-                        onDoneSet: itemIdx == _currentItemIdx ? _onDoneSet : null,
-                        onStartTimer: itemIdx == _currentItemIdx ? _startExerciseTimer : null,
-                        onStopTimer: itemIdx == _currentItemIdx ? _stopExerciseTimer : null,
-                        onSkipSet: (setIdx) => _skipSet(itemIdx, setIdx),
-                        onEditSet: (setIdx) => _editSet(context, itemIdx, setIdx),
-                        onShowActions: () => _showExerciseActions(context, itemIdx),
+          ScreenHeader.pushed(
+            title: widget.result.wodTemplate.name,
+            meta: headerMeta,
+            trailing: _saving
+                ? SizedBox.square(
+                    dimension: 44,
+                    child: Center(
+                      child: SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: c.accent),
                       ),
-                    WodCircuit() => CircuitCard(
-                        circuit: si.wodItem as WodCircuit,
-                        cardState: state,
-                        itemIndex: itemIdx,
-                        dragIndex: state == CardState.completed ? null : itemIdx,
-                        currentItemIdx: _currentItemIdx,
-                        currentSetIdx: _currentSetIdx,
-                        currentCircuitExIdx: _circuitExerciseIdx,
-                        setData: _setData,
-                        lastSets: _lastSets,
-                        prData: _prData,
-                        prDurationData: _prDurationData,
-                        historyTabsByExerciseId: _circuitVariationHistory,
-                        historyExpanded: _historyExpanded,
-                        onToggleHistory: (exerciseId) => setState(() {
-                          _historyExpanded[exerciseId] = !(_historyExpanded[exerciseId] ?? false);
-                        }),
-                        onSetDataChanged: _onSetChanged,
-                        onDoneSet: itemIdx == _currentItemIdx ? _onDoneSet : null,
-                        onStartTimer: itemIdx == _currentItemIdx ? _startExerciseTimer : null,
-                        onStopTimer: itemIdx == _currentItemIdx ? _stopExerciseTimer : null,
-                        onShowCircuitActions: () => _showCircuitActions(context, itemIdx),
-                        onShowExerciseActions: (exIdx) => _showCircuitExerciseActions(context, itemIdx, exIdx),
-                        onEditRound: (exIdx, round) => _editCircuitRound(context, itemIdx, exIdx, round),
-                        timedRunning: itemIdx == _currentItemIdx ? _timedRunning : false,
-                        timedElapsed: itemIdx == _currentItemIdx ? _timedElapsed : 0,
-                        timedStopped: itemIdx == _currentItemIdx ? _timedStopped : false,
-                      ),
-                  },
-                );
-              },
+                    ),
+                  )
+                : TextAction(
+                    label: 'Finish',
+                    large: true,
+                    onPressed: _loading ? null : _reviewAndFinish,
+                  ),
+          ),
+          // Workout progress (exercises done / total).
+          Padding(
+            padding: const EdgeInsets.fromLTRB(AppSpace.gutter, 0, AppSpace.gutter, AppSpace.sm),
+            child: ProgressBar(value: progressValue),
+          ),
+          // Rest timer: slides in above the list while resting.
+          AnimatedSize(
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOut,
+            alignment: Alignment.topCenter,
+            child: (_resting && !_loading && _sessionItems.isNotEmpty)
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.xs, AppSpace.gutter, AppSpace.xs),
+                    child: RestPill(
+                      secondsLeft: _restSecondsLeft,
+                      totalSeconds: _restTotalSeconds,
+                      nextLabel: _restNextLabel(),
+                      onSkip: _skipRest,
+                    ),
+                  )
+                : const SizedBox(width: double.infinity),
+          ),
+          Expanded(
+            child: Stack(
+              children: [
+                if (_loading)
+                  const Center(child: CircularProgressIndicator())
+                else
+                  ReorderableListView.builder(
+                    padding: EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.sm, AppSpace.gutter, AppSpace.xl + bottomInset),
+                    buildDefaultDragHandles: false,
+                    onReorder: _onReorder,
+                    proxyDecorator: (child, _, _) => Material(type: MaterialType.transparency, child: child),
+                    footer: _sessionItems.isEmpty
+                        ? null
+                        : Padding(
+                            key: const ValueKey('finish-workout'),
+                            padding: const EdgeInsets.only(top: AppSpace.md),
+                            child: PrimaryButton(
+                              label: 'Finish workout',
+                              onPressed: _saving ? null : _reviewAndFinish,
+                            ),
+                          ),
+                    itemCount: _sessionItems.length,
+                    itemBuilder: (_, itemIdx) {
+                      final state = _cardStateFor(itemIdx);
+                      final si = _sessionItems[itemIdx];
+                      return Padding(
+                        key: ValueKey(si.id),
+                        padding: const EdgeInsets.only(bottom: AppSpace.cardGap),
+                        child: switch (si.wodItem) {
+                          StandaloneWodExercise(:final entry) => ExerciseCard(
+                              entry: entry,
+                              cardState: state,
+                              itemIndex: itemIdx,
+                              dragIndex: state == CardState.completed ? null : itemIdx,
+                              setData: _setData[entry.templateExercise.exerciseId] ?? [],
+                              currentSetIdx: itemIdx == _currentItemIdx ? _currentSetIdx : si.savedSetIdx,
+                              lastSets: _lastSets[entry.templateExercise.exerciseId] ?? [],
+                              prKg: _prData[entry.templateExercise.exerciseId],
+                              prDurationSeconds: _prDurationData[entry.templateExercise.exerciseId],
+                              skippedSets: si.skippedSets,
+                              isAdHoc: si.isAdHoc,
+                              historyTabs: _swapHistory[si.id] ?? const [],
+                              infoIconKey: _infoIconKeys.putIfAbsent(si.id, () => GlobalKey()),
+                              timedRunning: itemIdx == _currentItemIdx ? _timedRunning : false,
+                              timedElapsed: itemIdx == _currentItemIdx ? _timedElapsed : 0,
+                              timedStopped: itemIdx == _currentItemIdx ? _timedStopped : false,
+                              historyExpanded: _historyExpanded[entry.templateExercise.exerciseId] ?? false,
+                              onToggleHistory: () => setState(() {
+                                final id = entry.templateExercise.exerciseId;
+                                _historyExpanded[id] = !(_historyExpanded[id] ?? false);
+                              }),
+                              onSetDataChanged: (setIdx, data) => _onSetChanged(entry.templateExercise.exerciseId, setIdx, data),
+                              onDoneSet: itemIdx == _currentItemIdx ? _onDoneSet : null,
+                              onStartTimer: itemIdx == _currentItemIdx ? _startExerciseTimer : null,
+                              onStopTimer: itemIdx == _currentItemIdx ? _stopExerciseTimer : null,
+                              onSkipSet: (setIdx) => _skipSet(itemIdx, setIdx),
+                              onEditSet: (setIdx) => _editSet(context, itemIdx, setIdx),
+                              onShowActions: () => _showExerciseActions(context, itemIdx),
+                            ),
+                          WodCircuit() => CircuitCard(
+                              circuit: si.wodItem as WodCircuit,
+                              cardState: state,
+                              itemIndex: itemIdx,
+                              dragIndex: state == CardState.completed ? null : itemIdx,
+                              currentItemIdx: _currentItemIdx,
+                              currentSetIdx: _currentSetIdx,
+                              currentCircuitExIdx: _circuitExerciseIdx,
+                              setData: _setData,
+                              lastSets: _lastSets,
+                              prData: _prData,
+                              prDurationData: _prDurationData,
+                              historyTabsByExerciseId: _circuitVariationHistory,
+                              historyExpanded: _historyExpanded,
+                              onToggleHistory: (exerciseId) => setState(() {
+                                _historyExpanded[exerciseId] = !(_historyExpanded[exerciseId] ?? false);
+                              }),
+                              onSetDataChanged: _onSetChanged,
+                              onDoneSet: itemIdx == _currentItemIdx ? _onDoneSet : null,
+                              onStartTimer: itemIdx == _currentItemIdx ? _startExerciseTimer : null,
+                              onStopTimer: itemIdx == _currentItemIdx ? _stopExerciseTimer : null,
+                              onShowCircuitActions: () => _showCircuitActions(context, itemIdx),
+                              onShowExerciseActions: (exIdx) => _showCircuitExerciseActions(context, itemIdx, exIdx),
+                              onEditRound: (exIdx, round) => _editCircuitRound(context, itemIdx, exIdx, round),
+                              timedRunning: itemIdx == _currentItemIdx ? _timedRunning : false,
+                              timedElapsed: itemIdx == _currentItemIdx ? _timedElapsed : 0,
+                              timedStopped: itemIdx == _currentItemIdx ? _timedStopped : false,
+                            ),
+                        },
+                      );
+                    },
+                  ),
+                if (_showResumePrompt && !_loading)
+                  ResumePromptOverlay(
+                    savedAtMs: _savedAtMs,
+                    onResume: _resumeWorkout,
+                    onRestart: _restartWorkout,
+                    onDiscard: _discardWorkout,
+                  ),
+                if (_countingDown && !_loading && _sessionItems.isNotEmpty)
+                  CountdownOverlay(
+                    secondsLeft: _countdownLeft,
+                    exerciseName: _currentEntry.exercise.name,
+                    setLabel: _circuitContext ?? 'Set ${_currentSetIdx + 1} / ${_currentEntry.templateExercise.targetSets}',
+                    circuitNextLabel: _circuitNextLabel,
+                  ),
+              ],
             ),
-          if (!_loading && _sessionItems.isNotEmpty)
-            AnimatedPositioned(
-              duration: const Duration(milliseconds: 280),
-              curve: Curves.easeOut,
-              top: _resting ? 8 : -80,
-              left: 16,
-              right: 16,
-              child: AnimatedOpacity(
-                duration: const Duration(milliseconds: 220),
-                opacity: _resting ? 1.0 : 0.0,
-                child: RestPill(
-                  secondsLeft: _restSecondsLeft,
-                  totalSeconds: _restTotalSeconds,
-                  currentLabel: 'Next: ${_getCurrentRestLabel()}',
-                  nextLabel: '',
-                  onSkip: _skipRest,
-                ),
-              ),
-            ),
-          if (_showResumePrompt && !_loading)
-            ResumePromptOverlay(
-              savedAtMs: _savedAtMs,
-              onResume: _resumeWorkout,
-              onRestart: _restartWorkout,
-              onDiscard: _discardWorkout,
-            ),
-          if (_countingDown && !_loading && _sessionItems.isNotEmpty)
-            CountdownOverlay(
-              secondsLeft: _countdownLeft,
-              exerciseName: _currentEntry.exercise.name,
-              setLabel: _circuitContext ?? 'Set ${_currentSetIdx + 1} / ${_currentEntry.templateExercise.targetSets}',
-              circuitNextLabel: _circuitNextLabel,
-            ),
+          ),
         ],
       ),
     );
+  }
+
+  /// "Next: Barbell Row · set 3" (circuits: "Next: Circuit · Round 2 / 3")
+  /// for the rest timer.
+  String _restNextLabel() {
+    if (_sessionItems.isEmpty || _currentItemIdx >= _sessionItems.length) return '';
+    final circuitContext = _circuitContext;
+    if (circuitContext != null) return 'Next: $circuitContext';
+    final entry = _currentEntry;
+    return 'Next: ${entry.exercise.name} · set ${_currentSetIdx + 1}';
   }
 }
 
@@ -2728,6 +2619,13 @@ class _EditSetSheet extends StatefulWidget {
 }
 
 class _EditSetSheetState extends State<_EditSetSheet> {
+  /// A `meta` label above a field (the theme's floating label would sit on
+  /// the focus ring).
+  Widget _fieldLabel(BuildContext context, String label) => Padding(
+        padding: const EdgeInsets.only(left: 4, bottom: AppSpace.xs),
+        child: Text(label, style: context.type.meta),
+      );
+
   late final TextEditingController weightCtrl;
   late final TextEditingController secondaryCtrl;
 
@@ -2754,62 +2652,47 @@ class _EditSetSheetState extends State<_EditSetSheet> {
     final isTimed = widget.trackingMode == ExerciseTrackingMode.timed;
     final showWeight = widget.trackingMode == ExerciseTrackingMode.weightedReps;
     final current = widget.current;
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
-      child: Container(
-        decoration: BoxDecoration(
-          color: const Color(0xFF1e2030),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(widget.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white)),
-          const SizedBox(height: 4),
-          Text(widget.exerciseName, style: const TextStyle(fontSize: 12, color: Colors.white54)),
-          const SizedBox(height: 20),
-          if (showWeight) ...[
-            TextField(
-              controller: weightCtrl,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              autofocus: true,
-              style: const TextStyle(color: Colors.white),
-              decoration: const InputDecoration(labelText: 'Weight (kg)', labelStyle: TextStyle(color: Colors.white54)),
-            ),
-            const SizedBox(height: 12),
-          ],
-          TextField(
-            controller: secondaryCtrl,
-            keyboardType: TextInputType.number,
-            autofocus: !showWeight,
-            style: const TextStyle(color: Colors.white),
-            decoration: InputDecoration(
-              labelText: isTimed ? 'Duration (seconds)' : 'Reps',
-              labelStyle: const TextStyle(color: Colors.white54),
-            ),
-          ),
-          const SizedBox(height: 24),
-          Row(children: [
-            Expanded(child: TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
-            )),
-            const SizedBox(width: 12),
-            Expanded(child: FilledButton(
-              onPressed: () {
-                final w = double.tryParse(weightCtrl.text.replaceAll(',', '.')) ?? current.weightKg;
-                final s = int.tryParse(secondaryCtrl.text);
-                Navigator.pop(ctx, SetData(
-                  weightKg: showWeight ? w : 0,
-                  reps: isTimed ? 0 : (s ?? current.reps),
-                  durationSeconds: isTimed ? (s ?? current.durationSeconds) : 0,
-                  rir: current.rir,
-                ));
-              },
-              child: const Text('Save'),
-            )),
-          ]),
-        ]),
+    return AppSheet(
+      title: widget.title,
+      subtitle: widget.exerciseName,
+      trailing: TextAction(
+        label: 'Cancel',
+        onPressed: () => Navigator.pop(ctx),
       ),
+      primary: PrimaryButton(
+        label: 'Save',
+        onPressed: () {
+          final w = double.tryParse(weightCtrl.text.replaceAll(',', '.')) ?? current.weightKg;
+          final s = int.tryParse(secondaryCtrl.text);
+          Navigator.pop(ctx, SetData(
+            weightKg: showWeight ? w : 0,
+            reps: isTimed ? 0 : (s ?? current.reps),
+            durationSeconds: isTimed ? (s ?? current.durationSeconds) : 0,
+            rir: current.rir,
+          ));
+        },
+      ),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (showWeight) ...[
+          _fieldLabel(context, 'Weight (kg)'),
+          TextField(
+            key: const ValueKey('edit-set-Weight (kg)'),
+            controller: weightCtrl,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            autofocus: true,
+            style: context.type.body,
+          ),
+          const SizedBox(height: AppSpace.md),
+        ],
+        _fieldLabel(context, isTimed ? 'Duration (seconds)' : 'Reps'),
+        TextField(
+          key: ValueKey('edit-set-${isTimed ? 'Duration (seconds)' : 'Reps'}'),
+          controller: secondaryCtrl,
+          keyboardType: TextInputType.number,
+          autofocus: !showWeight,
+          style: context.type.body,
+        ),
+      ]),
     );
   }
 }

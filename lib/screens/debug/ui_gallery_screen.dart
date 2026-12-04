@@ -1,0 +1,1393 @@
+import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter/material.dart';
+
+import '../../theme/app_theme.dart';
+import '../../widgets/ui/ui.dart';
+
+/// Debug-only catalogue of the UI kit (`lib/widgets/ui/`): every component
+/// in every state, with realistic content, so it can be judged on a device.
+/// Reached from Hub → Developer in debug builds. The "Light" / "Dark"
+/// action previews the other theme without changing the app setting.
+class UiGalleryScreen extends StatefulWidget {
+  const UiGalleryScreen({super.key});
+
+  @override
+  State<UiGalleryScreen> createState() => _UiGalleryScreenState();
+}
+
+class _UiGalleryScreenState extends State<UiGalleryScreen> {
+  /// Null follows the app theme; otherwise previews this brightness.
+  Brightness? _preview;
+
+  @override
+  Widget build(BuildContext context) {
+    final appBrightness = Theme.of(context).brightness;
+    final brightness = _preview ?? appBrightness;
+    final theme = brightness == appBrightness
+        ? Theme.of(context)
+        : (brightness == Brightness.dark
+              ? AppThemeData.dark()
+              : AppThemeData.light());
+    return Theme(
+      data: theme,
+      child: Builder(
+        builder: (context) => Scaffold(
+          backgroundColor: context.colors.background,
+          body: Column(
+            children: [
+              ScreenHeader.pushed(
+                title: 'Component gallery',
+                meta:
+                    'UI kit · ${brightness == Brightness.dark ? 'dark' : 'light'}',
+                trailing: TextAction(
+                  label: brightness == Brightness.dark ? 'Light' : 'Dark',
+                  large: true,
+                  onPressed: () => setState(
+                    () => _preview = brightness == Brightness.dark
+                        ? Brightness.light
+                        : Brightness.dark,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeTop: true,
+                  child: const _GalleryBody(),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GalleryBody extends StatefulWidget {
+  const _GalleryBody();
+
+  @override
+  State<_GalleryBody> createState() => _GalleryBodyState();
+}
+
+class _GalleryBodyState extends State<_GalleryBody> {
+  final _supplements = {
+    'Creatine': true,
+    '10k steps': true,
+    'Stretch 10 min': false,
+  };
+  final _setsDone = [true, true, false];
+  int _focusedSet = 2;
+  String _chart = 'volume';
+  String _range = '4w';
+  final _muscles = {'Chest', 'Back'};
+  final _days = {0, 2, 4};
+  bool _darkSwitch = true;
+  bool _reminder = false;
+  int _tab = 0;
+  double _rest = 0.62;
+  int _targetSets = 3;
+  final _counter = TextEditingController(text: '12');
+
+  @override
+  void dispose() {
+    _counter.dispose();
+    super.dispose();
+  }
+
+  void _stepCounter(int by) {
+    final n = (int.tryParse(_counter.text) ?? 0) + by;
+    setState(() => _counter.text = '${n < 1 ? 1 : n}');
+  }
+
+  static const _muscleNames = [
+    'Chest',
+    'Back',
+    'Shoulders',
+    'Biceps',
+    'Triceps',
+    'Quads',
+    'Hamstrings',
+    'Glutes',
+    'Calves',
+    'Core',
+  ];
+  static const _sets = [('77.5', '9'), ('80', '8'), ('80', '8')];
+  static const _dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+  void _snack(String text) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.type;
+    final c = context.colors;
+    const gap = SizedBox(height: AppSpace.cardGap);
+
+    return ListView(
+      padding: EdgeInsets.fromLTRB(
+        AppSpace.gutter,
+        AppSpace.xs,
+        AppSpace.gutter,
+        MediaQuery.paddingOf(context).bottom + 32,
+      ),
+      children: [
+        // ── Tokens ────────────────────────────────────────────────────────
+        const GroupLabel('Colour tokens'),
+        AppCard(
+          child: Wrap(
+            spacing: AppSpace.md,
+            runSpacing: AppSpace.md,
+            children: [
+              _Swatch('background', c.background),
+              _Swatch('surface', c.surface),
+              _Swatch('surfaceHigh', c.surfaceHigh),
+              _Swatch('sheet', c.sheet),
+              _Swatch('text', c.text),
+              _Swatch('textMuted', c.textMuted),
+              _Swatch('textFaint', c.textFaint),
+              _Swatch('cta', c.cta),
+              _Swatch('accent', c.accent),
+              _Swatch('success', c.success),
+              _Swatch('danger', c.danger),
+              _Swatch('gold', c.gold),
+              _Swatch('tabBar', c.tabBar),
+              _Swatch('tabSelected', c.tabSelected),
+            ],
+          ),
+        ),
+        const GroupLabel('Type scale'),
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppSpace.sm,
+            children: [
+              Text('Today', style: t.display),
+              Text('Pull Day A', style: t.title),
+              Text('Barbell Row', style: t.headline),
+              Text('Incline DB Press', style: t.body),
+              Text('3 sets · 6–10 reps · target RIR 2', style: t.meta),
+              Text('NEXT WORKOUT', style: t.eyebrow),
+              Text('18.4 t', style: t.stat),
+              Text('62.5 kg × 8', style: t.statSmall),
+              Text('Start workout', style: t.button),
+              Text('Show all 5', style: t.link),
+              Text('Mon  Tue  Wed  0  50  100', style: t.axis),
+            ],
+          ),
+        ),
+
+        // ── Today cards ───────────────────────────────────────────────────
+        const GroupLabel('Today cards'),
+        AppCard.hero(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CardHeader(
+                label: 'Next workout',
+                eyebrow: true,
+                trailing: TextAction(
+                  label: 'Switch',
+                  onPressed: () => _snack('Switch workout'),
+                ),
+              ),
+              Text('Pull Day A', style: t.title),
+              const SizedBox(height: 2),
+              Text('Week 4 · Last done 6 days ago', style: t.meta),
+              const SizedBox(height: AppSpace.lg),
+              PrimaryButton(
+                label: 'Start workout',
+                onPressed: () => _snack('Start workout'),
+              ),
+            ],
+          ),
+        ),
+        gap,
+        AppCard(
+          onTap: () => _snack('Open progressive overload'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppSpace.sm,
+            children: [
+              const CardHeader(
+                label: 'Progressive overload',
+                trailing: Delta.up('25% vs week 1'),
+              ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  const Expanded(
+                    child: StatBlock(
+                      value: '13 / 13',
+                      unit: 'progressed',
+                      caption: '13 weight up · 0 reps up · 0 held',
+                    ),
+                  ),
+                  const SizedBox(width: AppSpace.md),
+                  SizedBox(
+                    width: 76,
+                    child: MiniBars(
+                      values: const [9, 11, 13],
+                      dimmed: const {0, 1},
+                      height: 52,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        gap,
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppSpace.sm,
+            children: [
+              const CardHeader(
+                label: 'Volume this week',
+                trailing: Delta.up('6.2%'),
+              ),
+              const StatBlock(value: '18.4', unit: 't'),
+              const MiniBars(values: [6.1, 7.4, null, 5.9, null, null, null]),
+            ],
+          ),
+        ),
+        gap,
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppSpace.sm,
+            children: [
+              const CardHeader(
+                label: 'PRs this week',
+                trailing: StatusBadge.pr(label: '5'),
+              ),
+              for (final (name, set) in const [
+                ('Bench Press', '62.5 kg × 8'),
+                ('Overhead Press', '40 kg × 8'),
+                ('Incline DB Press', '22.5 kg × 10'),
+              ])
+                Row(
+                  children: [
+                    Expanded(child: Text(name, style: t.body)),
+                    Text(set, style: t.meta),
+                  ],
+                ),
+              TextAction(
+                label: 'Show all 5',
+                dense: true,
+                onPressed: () => _snack('Show all'),
+              ),
+            ],
+          ),
+        ),
+        gap,
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CardHeader(
+                label: 'Supplements',
+                value:
+                    '${_supplements.values.where((v) => v).length} / ${_supplements.length}',
+              ),
+              const SizedBox(height: AppSpace.xs),
+              for (final e in _supplements.entries)
+                ListRow(
+                  icon: Icons.medication_outlined,
+                  title: e.key,
+                  done: e.value,
+                  trailing: DoneToggle(
+                    value: e.value,
+                    semanticLabel: e.key,
+                    onChanged: (v) => setState(() => _supplements[e.key] = v),
+                  ),
+                ),
+            ],
+          ),
+        ),
+
+        // ── Workout ───────────────────────────────────────────────────────
+        const GroupLabel('During a workout'),
+        AppCard(
+          child: Row(
+            children: [
+              GestureDetector(
+                onTap: () =>
+                    setState(() => _rest = _rest <= 0.1 ? 1 : _rest - 0.2),
+                child: RingTimer(progress: _rest, label: '1:12'),
+              ),
+              const SizedBox(width: AppSpace.lg),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Rest', style: t.headline),
+                    const SizedBox(height: 2),
+                    Text('Next: Barbell Row · set 3', style: t.meta),
+                  ],
+                ),
+              ),
+              TextAction(
+                label: 'Skip',
+                onPressed: () => _snack('Rest skipped'),
+              ),
+            ],
+          ),
+        ),
+        gap,
+        // RingTimer.large: the circuit countdown before an autopilot set.
+        AppCard(
+          child: Center(
+            child: Column(
+              spacing: AppSpace.sm,
+              children: [
+                Text('AUTOPILOT', style: t.eyebrow),
+                RingTimer.large(progress: 2 / 3, label: '2'),
+                Text('Get ready', style: t.meta),
+              ],
+            ),
+          ),
+        ),
+        gap,
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: Text('Barbell Row', style: t.headline)),
+                  const StatusBadge.pr(),
+                  IconAction.bare(
+                    icon: Icons.more_horiz,
+                    tooltip: 'Exercise actions',
+                    onPressed: () => _snack('Exercise actions'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 2),
+              Text('3 sets · 6–10 reps · target RIR 2', style: t.meta),
+              Text('Last: 77.5 kg × 9 · RIR 2', style: t.meta),
+              const SizedBox(height: AppSpace.md),
+              for (final (i, (kg, reps)) in _sets.indexed) ...[
+                if (i > 0) const SizedBox(height: AppSpace.sm),
+                Row(
+                  children: [
+                    SizedBox(width: 20, child: Text('${i + 1}', style: t.meta)),
+                    Expanded(
+                      flex: 2,
+                      child: ValueField(
+                        value: kg,
+                        unit: 'kg',
+                        focused: _focusedSet == i,
+                        dim: !_setsDone[i] && _focusedSet != i,
+                        semanticLabel: 'Weight, set ${i + 1}',
+                        onTap: () => setState(() => _focusedSet = i),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpace.sm),
+                    Expanded(
+                      flex: 3,
+                      child: ValueField(
+                        value: reps,
+                        unit: 'reps',
+                        dim: !_setsDone[i] && _focusedSet != i,
+                        semanticLabel: 'Reps, set ${i + 1}',
+                        onTap: () => setState(() => _focusedSet = i),
+                        // The current set carries the ±1 stepper.
+                        onDecrement: _focusedSet == i
+                            ? () => _snack('Reps −1')
+                            : null,
+                        onIncrement: _focusedSet == i
+                            ? () => _snack('Reps +1')
+                            : null,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpace.sm),
+                    SizedBox(
+                      width: 44,
+                      child: Center(
+                        child: DoneToggle(
+                          value: _setsDone[i],
+                          size: _focusedSet == i ? 44 : 36,
+                          semanticLabel: 'Set ${i + 1} done',
+                          onChanged: (v) => setState(() => _setsDone[i] = v),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: AppSpace.md),
+              Text(
+                'Suggested: 80 kg × 6–8',
+                style: t.body.copyWith(
+                  color: c.accent,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: AppSpace.md),
+              SecondaryButton(
+                label: 'Add set',
+                icon: Icons.add_rounded,
+                onPressed: () => _snack('Set added'),
+              ),
+            ],
+          ),
+        ),
+        gap,
+        for (final (name, meta) in const [
+          ('Pull Up', '3 sets · 6–10 reps'),
+          ('Face Pull', '3 sets · 12–15 reps'),
+        ]) ...[
+          AppCard(
+            onTap: () => _snack(name),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(name, style: t.headline),
+                      const SizedBox(height: 2),
+                      Text(meta, style: t.meta),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded, color: c.textFaint, size: 20),
+              ],
+            ),
+          ),
+          gap,
+        ],
+
+        // ── Program setup ─────────────────────────────────────────────────
+        const GroupLabel('Program setup'),
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Push Day A', style: t.headline),
+              Text('5 exercises', style: t.meta),
+              const SizedBox(height: AppSpace.sm),
+              for (final (name, rx) in const [
+                ('Bench Press', '3 × 6–10 · RIR 2'),
+                ('Overhead Press', '3 × 8–10'),
+              ])
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Row(
+                    children: [
+                      Expanded(child: Text(name, style: t.body)),
+                      Text(rx, style: t.meta),
+                    ],
+                  ),
+                ),
+              const SizedBox(height: AppSpace.xs),
+              const Divider(),
+              GroupLabel.inCard(
+                'Finisher',
+                trailing: Text('3 rounds', style: t.meta),
+              ),
+              Row(
+                children: [
+                  Expanded(child: Text('Push Up', style: t.body)),
+                  Text('12 reps', style: t.meta),
+                ],
+              ),
+            ],
+          ),
+        ),
+        gap,
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: AppSpace.md,
+            children: [
+              LabeledField(
+                label: 'Sets',
+                child: ValueField(
+                  value: '$_targetSets',
+                  unit: _targetSets == 1 ? 'set' : 'sets',
+                  onDecrement: _targetSets > 1
+                      ? () => setState(() => _targetSets--)
+                      : null,
+                  onIncrement: () => setState(() => _targetSets++),
+                ),
+              ),
+              const LabeledField(
+                label: 'Coaching note',
+                hint: 'optional',
+                child: TextField(
+                  decoration: InputDecoration(hintText: 'Pause 1 s at chest'),
+                ),
+              ),
+            ],
+          ),
+        ),
+        gap,
+
+        // ── Hub rows ──────────────────────────────────────────────────────
+        const GroupLabel('Hub rows'),
+        AppCard.rows(
+          children: [
+            ListRow(
+              leading: const IconTile(icon: Icons.person_rounded, circle: true),
+              title: 'Set up your profile',
+              subtitle: 'Height, weight, units',
+              onTap: () => _snack('Profile'),
+            ),
+          ],
+        ),
+        const GroupLabel('Training'),
+        AppCard.rows(
+          children: [
+            ListRow(
+              icon: Icons.fitness_center_rounded,
+              title: 'Programs',
+              subtitle: 'Push Pull Legs · week 4',
+              onTap: () => _snack('Programs'),
+            ),
+            ListRow(
+              icon: Icons.bolt_rounded,
+              iconActive: true,
+              title: 'Flash workouts',
+              onTap: () => _snack('Flash workouts'),
+            ),
+            ListRow(
+              icon: Icons.menu_book_rounded,
+              title: 'Exercises',
+              value: '181',
+              onTap: () => _snack('Exercises'),
+            ),
+            ListRow(
+              icon: Icons.history_rounded,
+              title: 'History',
+              value: '10 sessions',
+              onTap: () => _snack('History'),
+            ),
+          ],
+        ),
+        const GroupLabel('Appearance'),
+        AppCard.rows(
+          children: [
+            ListRow(
+              icon: Icons.dark_mode_outlined,
+              title: 'Dark mode',
+              trailing: Switch(
+                value: _darkSwitch,
+                onChanged: (v) => setState(() => _darkSwitch = v),
+              ),
+            ),
+            ListRow(
+              icon: Icons.notifications_none_rounded,
+              title: 'Weigh-in reminder',
+              subtitle: 'Mondays at 07:30',
+              trailing: Switch(
+                value: _reminder,
+                onChanged: (v) => setState(() => _reminder = v),
+              ),
+            ),
+          ],
+        ),
+
+        const GroupLabel('Data'),
+        AppCard.rows(
+          children: [
+            ListRow(
+              icon: Icons.delete_outline_rounded,
+              title: 'Clear all sessions & PRs',
+              subtitle: 'Permanently removes workout history',
+              destructive: true,
+              onTap: () => _snack('Clear history'),
+            ),
+          ],
+        ),
+
+        // ── Data ──────────────────────────────────────────────────────────
+        const GroupLabel('Data'),
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Segmented<String>(
+                options: const [
+                  SegmentOption('volume', 'Volume'),
+                  SegmentOption('strength', 'Strength'),
+                  SegmentOption('weight', 'Weight'),
+                ],
+                selected: _chart,
+                onChanged: (v) => setState(() => _chart = v),
+              ),
+              const SizedBox(height: AppSpace.lg),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  const Expanded(
+                    child: StatBlock(value: '77.5', unit: 'kg'),
+                  ),
+                  Delta.of(2.5, suffix: ' kg'),
+                ],
+              ),
+              const SizedBox(height: AppSpace.md),
+              Sparkline(
+                values: switch (_chart) {
+                  'volume' => const [70, 71, 70.5, 73, 74, 76, 77.5],
+                  'strength' => const [92, 95, 94, 98, 101, 103, 104],
+                  _ => const [84.2, 83.9, 83.1, 83.4, 82.6, 82.0, 81.7],
+                },
+              ),
+            ],
+          ),
+        ),
+        gap,
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppSpace.md,
+            children: [
+              CardHeader(label: 'Sets per day', value: 'Week 4'),
+              Segmented<String>(
+                options: const [
+                  SegmentOption('1w', '1W'),
+                  SegmentOption('4w', '4W'),
+                ],
+                selected: _range,
+                onChanged: (v) => setState(() => _range = v),
+              ),
+              SizedBox(height: 140, child: _AxisBarChart()),
+            ],
+          ),
+        ),
+        gap,
+        // A full-size line with date labels and tooltips (exercise history).
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppSpace.sm,
+            children: [
+              const Row(
+                children: [
+                  Expanded(
+                    child: StatBlock(value: '62.5', unit: 'kg'),
+                  ),
+                  Delta.up('22.5 kg'),
+                ],
+              ),
+              SizedBox(height: 140, child: _AxisLineChart()),
+            ],
+          ),
+        ),
+        gap,
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppSpace.md,
+            children: [
+              const CardHeader(label: 'Goals', value: '2 of 3 on track'),
+              _labelled(
+                'Bench Press · 62.5 of 80 kg',
+                const ProgressBar(value: 0.78),
+              ),
+              _labelled(
+                'Daily tasks · 3 of 3 done',
+                const ProgressBar.complete(value: 1),
+              ),
+              _labelled(
+                'Back Squat · not started',
+                const ProgressBar(value: 0),
+              ),
+              _labelled(
+                'Chest · 6 sets against a 4–20 range',
+                const RangeBar(
+                  value: 6,
+                  low: 4,
+                  high: 20,
+                  max: 26,
+                  labels: ('Low', 'Good', 'High'),
+                ),
+              ),
+              Builder(
+                builder: (context) => _labelled(
+                  'Lats · 1.5 sets, under range (flagged)',
+                  RangeBar(
+                    value: 1.5,
+                    low: 3,
+                    high: 16,
+                    max: 21,
+                    color: context.colors.gold,
+                  ),
+                ),
+              ),
+              Row(
+                spacing: AppSpace.sm,
+                children: const [
+                  Expanded(
+                    child: StatBlock(
+                      label: 'Best e1RM',
+                      value: '104',
+                      unit: 'kg',
+                      small: true,
+                    ),
+                  ),
+                  Expanded(
+                    child: StatBlock(
+                      label: 'Sessions',
+                      value: '10',
+                      small: true,
+                    ),
+                  ),
+                  Expanded(
+                    child: StatBlock(
+                      label: 'Streak',
+                      value: '4',
+                      unit: 'wk',
+                      small: true,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+
+        gap,
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: AppSpace.md,
+            children: [
+              const CardHeader(label: 'Your estimates'),
+              Row(
+                children: [
+                  Expanded(
+                    child: StatBlock(
+                      label: 'BMI',
+                      value: '23.9',
+                      caption: 'Normal weight',
+                      captionColor: context.colors.success,
+                    ),
+                  ),
+                  const Expanded(
+                    child: StatBlock(
+                      label: 'Daily calories',
+                      value: '1980',
+                      unit: 'kcal',
+                      caption: 'To lose weight',
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const GroupLabel('Wheel picker'),
+        AppCard(
+          child: WheelPicker(
+            height: 176,
+            unit: 'kg',
+            separators: const ['.'],
+            columns: [
+              WheelColumn(
+                itemCount: 271,
+                label: (i) => '${i + 30}',
+                initialIndex: 39,
+                onChanged: (_) {},
+              ),
+              WheelColumn(
+                itemCount: 2,
+                width: 56,
+                label: (i) => i == 1 ? '5' : '0',
+                initialIndex: 0,
+                onChanged: (_) {},
+              ),
+            ],
+          ),
+        ),
+        gap,
+        AppCard(
+          child: WheelPicker(
+            height: 176,
+            separators: const [':'],
+            columns: [
+              WheelColumn(
+                itemCount: 24,
+                looping: true,
+                label: (i) => i.toString().padLeft(2, '0'),
+                initialIndex: 8,
+                onChanged: (_) {},
+              ),
+              WheelColumn(
+                itemCount: 60,
+                looping: true,
+                label: (i) => i.toString().padLeft(2, '0'),
+                initialIndex: 30,
+                onChanged: (_) {},
+              ),
+            ],
+          ),
+        ),
+
+        // ── Controls ──────────────────────────────────────────────────────
+        const GroupLabel('Buttons'),
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppSpace.md,
+            children: [
+              PrimaryButton(
+                label: 'Finish workout',
+                onPressed: () => _snack('Finish workout'),
+              ),
+              PrimaryButton(
+                label: 'Start workout',
+                icon: Icons.play_arrow_rounded,
+                onPressed: () => _snack('Start'),
+              ),
+              const PrimaryButton(
+                label: 'Save goal (disabled)',
+                onPressed: null,
+              ),
+              SecondaryButton(
+                label: 'Add set',
+                icon: Icons.add_rounded,
+                onPressed: () => _snack('Add set'),
+              ),
+              SecondaryButton.destructive(
+                label: 'Delete session',
+                onPressed: () => _confirmDelete(context),
+              ),
+              Wrap(
+                spacing: AppSpace.lg,
+                runSpacing: AppSpace.sm,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  TextAction(
+                    label: 'Show all 5',
+                    onPressed: () => _snack('Show all'),
+                  ),
+                  TextAction(
+                    label: 'Add goal',
+                    icon: Icons.add_rounded,
+                    onPressed: () => _snack('Add goal'),
+                  ),
+                  const TextAction(label: 'Disabled', onPressed: null),
+                  IconAction(
+                    icon: Icons.person_rounded,
+                    tooltip: 'Profile',
+                    onPressed: () => _snack('Profile'),
+                  ),
+                  IconAction(
+                    icon: Icons.flag_rounded,
+                    tooltip: 'Add lift goal',
+                    onPressed: () => _snack('Goal'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const GroupLabel('Choices'),
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppSpace.md,
+            children: [
+              const CardHeader(label: 'Muscles worked'),
+              Text(
+                'First pick is primary (white); the rest are secondary '
+                '(soft blue).',
+                style: context.type.meta,
+              ),
+              Wrap(
+                spacing: AppSpace.sm,
+                runSpacing: AppSpace.sm,
+                children: [
+                  for (final m in _muscleNames)
+                    Choice(
+                      label: m,
+                      selected: _muscles.contains(m),
+                      soft: _muscles.isNotEmpty && _muscles.first != m,
+                      onSelected: (on) => setState(
+                        () => on ? _muscles.add(m) : _muscles.remove(m),
+                      ),
+                    ),
+                ],
+              ),
+              const CardHeader(label: 'Reminder days'),
+              Row(
+                spacing: AppSpace.xs,
+                children: [
+                  for (var i = 0; i < 7; i++)
+                    Expanded(
+                      child: Choice(
+                        label: _dayNames[i].substring(0, 1),
+                        fill: true,
+                        selected: _days.contains(i),
+                        onSelected: (on) =>
+                            setState(() => on ? _days.add(i) : _days.remove(i)),
+                      ),
+                    ),
+                ],
+              ),
+              const Choice(label: 'Locked', selected: false, onSelected: null),
+            ],
+          ),
+        ),
+        const GroupLabel('Badges, deltas, tiles, toggles'),
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppSpace.md,
+            children: [
+              const Wrap(
+                spacing: AppSpace.sm,
+                runSpacing: AppSpace.sm,
+                children: [
+                  StatusBadge.pr(),
+                  StatusBadge.pr(label: '5'),
+                  StatusBadge(label: 'Done', tone: BadgeTone.success),
+                  StatusBadge(label: 'Missed', tone: BadgeTone.danger),
+                ],
+              ),
+              Wrap(
+                spacing: AppSpace.lg,
+                runSpacing: AppSpace.sm,
+                children: [
+                  const Delta.up('6.2%'),
+                  const Delta.down('3%'),
+                  Delta.of(2.5, suffix: ' kg'),
+                  Delta.of(-1.2, suffix: ' kg'),
+                  const Delta.neutral('= 0 held'),
+                  // Bodyweight on a cut: a fall is good, a rise is bad.
+                  Delta.of(-0.4, suffix: ' kg', higherIsBetter: false),
+                  Delta.of(0.3, suffix: ' kg', higherIsBetter: false),
+                  // Maintenance: the arrow without a judgement.
+                  Delta.of(0.2, suffix: ' kg', higherIsBetter: null),
+                ],
+              ),
+              Row(
+                spacing: AppSpace.md,
+                children: [
+                  const IconTile(icon: Icons.fitness_center_rounded),
+                  const IconTile(icon: Icons.bolt_rounded, active: true),
+                  const IconTile(icon: Icons.person_rounded, circle: true),
+                  const Spacer(),
+                  DoneToggle(value: false, onChanged: (_) {}),
+                  DoneToggle(value: true, onChanged: (_) {}),
+                  const DoneToggle(value: true, onChanged: null),
+                ],
+              ),
+              Row(
+                spacing: AppSpace.md,
+                children: [
+                  DateTile(date: DateTime(2026, 12, 1), active: true),
+                  DateTile(date: DateTime(2026, 11, 29)),
+                  Expanded(
+                    child: Text(
+                      'DateTile, for a dated row',
+                      style: context.type.meta,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const GroupLabel('Value fields'),
+        AppCard(
+          child: Column(
+            spacing: AppSpace.sm,
+            children: [
+              Row(
+                spacing: AppSpace.sm,
+                children: [
+                  Expanded(
+                    child: ValueField(value: '82.5', unit: 'kg', onTap: () {}),
+                  ),
+                  Expanded(
+                    child: ValueField(
+                      value: '6',
+                      unit: 'reps',
+                      focused: true,
+                      onTap: () {},
+                    ),
+                  ),
+                ],
+              ),
+              Row(
+                spacing: AppSpace.sm,
+                children: [
+                  Expanded(
+                    child: ValueField(value: '', unit: 'kg', onTap: () {}),
+                  ),
+                  Expanded(
+                    child: ValueField(value: '45', unit: 's', onTap: () {}),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+
+        // CounterField: the reps of a challenge attempt, typed or stepped.
+        const GroupLabel('Counter field'),
+        AppCard(
+          child: CounterField(
+            controller: _counter,
+            unit: 'reps',
+            semanticLabel: 'Reps',
+            onDecrement: (int.tryParse(_counter.text) ?? 0) > 1
+                ? () => _stepCounter(-1)
+                : null,
+            onIncrement: () => _stepCounter(1),
+            onChanged: (_) => setState(() {}),
+          ),
+        ),
+
+        // ── Chrome ────────────────────────────────────────────────────────
+        const GroupLabel('Screen headers'),
+        _Framed(
+          child: ScreenHeader(
+            meta: 'Thursday, 3 December',
+            title: 'Today',
+            trailing: IconAction(
+              icon: Icons.person_rounded,
+              tooltip: 'Profile',
+              onPressed: () => _snack('Profile'),
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpace.sm),
+        _Framed(
+          child: ScreenHeader.pushed(
+            title: 'Pull Day A',
+            meta: 'Week 4 · 24:10',
+            onBack: () => _snack('Back'),
+            trailing: TextAction(
+              label: 'Finish',
+              large: true,
+              onPressed: () => _snack('Finish'),
+            ),
+          ),
+        ),
+        const GroupLabel('Tab bar'),
+        Center(
+          child: AppTabBar(
+            fade: false,
+            items: const [
+              AppTabItem('Today'),
+              AppTabItem('Progress'),
+              AppTabItem('Hub'),
+            ],
+            selectedIndex: _tab,
+            onSelected: (i) => setState(() => _tab = i),
+          ),
+        ),
+        const GroupLabel('Empty state'),
+        AppCard(
+          child: EmptyState(
+            icon: Icons.history_rounded,
+            title: 'No sessions yet',
+            message: 'Finish a workout to see it here.',
+            action: TextAction(
+              label: 'Start a workout',
+              onPressed: () => _snack('Start a workout'),
+            ),
+          ),
+        ),
+        gap,
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppSpace.sm,
+            children: [
+              const CardHeader(label: 'Bodyweight'),
+              EmptyState.inline(
+                icon: Icons.flag_outlined,
+                title: 'Set your weight goal',
+                message: 'Get a calorie target and coaching',
+                action: TextAction(
+                  label: 'Set goal',
+                  onPressed: () => _snack('Set goal'),
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        // ── Sheets, dialogs and stock widgets ─────────────────────────────
+        const GroupLabel('Sheets and stock widgets'),
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: AppSpace.md,
+            children: [
+              SecondaryButton(
+                label: 'Open sheet',
+                onPressed: () => _openSheet(context),
+              ),
+              SecondaryButton(
+                label: 'Open list sheet',
+                onPressed: () => _openListSheet(context),
+              ),
+              SecondaryButton(
+                label: 'Open dialog',
+                onPressed: () => _confirmDelete(context),
+              ),
+              SecondaryButton(
+                label: 'Show snack bar',
+                onPressed: () => _snack('Workout saved'),
+              ),
+              const TextField(
+                decoration: InputDecoration(hintText: 'Program name'),
+              ),
+              const LinearProgressIndicator(value: 0.4),
+              const Row(
+                children: [
+                  SizedBox.square(
+                    dimension: 24,
+                    child: CircularProgressIndicator(strokeWidth: 3),
+                  ),
+                ],
+              ),
+              const Divider(),
+              const ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.timer_outlined),
+                title: Text('Stock ListTile'),
+                subtitle: Text('Default rest 2:00'),
+                trailing: Text('Edit'),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _labelled(String label, Widget bar) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 6,
+    children: [
+      Text(label, style: context.type.meta),
+      bar,
+    ],
+  );
+
+  Future<void> _openSheet(BuildContext context) async {
+    final result = await showAppSheet<String>(
+      context,
+      builder: (ctx) => AppSheet(
+        title: 'Log weigh-in',
+        subtitle: 'Morning, before breakfast',
+        trailing: TextAction(
+          label: 'History',
+          onPressed: () => Navigator.of(ctx).pop('history'),
+        ),
+        primary: PrimaryButton(
+          label: 'Save',
+          onPressed: () => Navigator.of(ctx).pop('saved'),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: AppSpace.md,
+          children: [
+            Text('Last: 82.0 kg · 3 days ago', style: ctx.type.meta),
+            Row(
+              spacing: AppSpace.sm,
+              children: [
+                Expanded(
+                  child: ValueField(
+                    value: '81.7',
+                    unit: 'kg',
+                    focused: true,
+                    onTap: () {},
+                  ),
+                ),
+                Expanded(
+                  child: ValueField(value: '07:30', onTap: () {}),
+                ),
+              ],
+            ),
+            const TextField(decoration: InputDecoration(hintText: 'Note')),
+          ],
+        ),
+      ),
+    );
+    if (result != null) _snack('Sheet closed: $result');
+  }
+
+  Future<void> _openListSheet(BuildContext context) async {
+    const names = [
+      'Back Squat',
+      'Barbell Row',
+      'Bench Press',
+      'Biceps Curl',
+      'Deadlift',
+      'Face Pull',
+      'Hip Thrust',
+      'Lat Pulldown',
+      'Leg Press',
+      'Overhead Press',
+      'Pull Up',
+      'Romanian Deadlift',
+      'Side Plank',
+      'Tricep Pushdowns',
+    ];
+    final picked = await showAppSheet<String>(
+      context,
+      builder: (ctx) => AppSheet(
+        title: 'Add exercise',
+        scrollableChild: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const TextField(
+              decoration: InputDecoration(
+                hintText: 'Search exercises',
+                prefixIcon: Icon(Icons.search_rounded, size: 20),
+              ),
+            ),
+            const SizedBox(height: AppSpace.sm),
+            Expanded(
+              child: ListView.builder(
+                itemCount: names.length,
+                itemBuilder: (_, i) => ListRow(
+                  title: names[i],
+                  subtitle: 'Weighted',
+                  chevron: false,
+                  onTap: () => Navigator.of(ctx).pop(names[i]),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (picked != null) _snack('Picked $picked');
+  }
+
+  Future<void> _confirmDelete(BuildContext context) async {
+    final ok = await showAppConfirm(
+      context,
+      title: 'Delete session?',
+      message: 'Pull Day A on 3 December and its 14 sets will be removed.',
+      confirmLabel: 'Delete',
+      destructive: true,
+    );
+    if (ok == true) _snack('Session deleted');
+  }
+}
+
+class _Swatch extends StatelessWidget {
+  const _Swatch(this.name, this.color);
+
+  final String name;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 64,
+      child: Column(
+        spacing: AppSpace.xs,
+        children: [
+          Container(
+            height: 36,
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: BorderRadius.circular(AppRadius.small),
+            ),
+          ),
+          Text(
+            name,
+            style: context.type.axis,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shows a header sample on the screen background, clipped like a screen
+/// top (no status-bar inset).
+class _Framed extends StatelessWidget {
+  const _Framed({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(AppRadius.control),
+    child: MediaQuery.removePadding(
+      context: context,
+      removeTop: true,
+      child: child,
+    ),
+  );
+}
+
+class _AxisLineChart extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final s = AppChartStyle.of(context);
+    const kg = [40.0, 47.5, 55.0, 62.5];
+    const dates = ['Nov 13', 'Nov 19', 'Nov 25', 'Dec 1'];
+    return LineChart(
+      LineChartData(
+        minY: 35,
+        maxY: 67.5,
+        lineBarsData: [
+          // A dashed plan under the data (weight hub: the planned pace).
+          s.guideLine(const [FlSpot(0, 40), FlSpot(3, 60)]),
+          s.line([
+            for (var i = 0; i < kg.length; i++) FlSpot(i.toDouble(), kg[i]),
+          ]),
+        ],
+        titlesData: s.titles(bottom: (i) => dates[i]),
+        gridData: s.grid,
+        borderData: s.border,
+        lineTouchData: s.lineTouch((spot) => '${spot.y} kg'),
+      ),
+    );
+  }
+}
+
+class _AxisBarChart extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final s = AppChartStyle.of(context);
+    const sets = [14.0, 18.0, 0.0, 16.0, 0.0, 0.0, 0.0];
+    const days = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+    return BarChart(
+      BarChartData(
+        maxY: 20,
+        alignment: BarChartAlignment.spaceBetween,
+        barGroups: [
+          for (var i = 0; i < sets.length; i++)
+            s.barGroup(
+              i,
+              sets[i] == 0 ? 2 : sets[i],
+              empty: sets[i] == 0,
+              width: 22,
+            ),
+        ],
+        titlesData: s.titles(
+          bottom: (i) => days[i],
+          left: (v) => v % 10 == 0 ? v.toInt().toString() : '',
+          leftReserved: 24,
+        ),
+        gridData: s.grid,
+        borderData: s.border,
+        barTouchData: s.noBarTouch,
+      ),
+    );
+  }
+}

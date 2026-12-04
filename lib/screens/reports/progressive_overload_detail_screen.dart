@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../providers/home_providers.dart';
-import '../../widgets/glass_background.dart';
-import '../../widgets/liquid_glass_container.dart';
 
+import '../../providers/home_providers.dart';
+import '../../widgets/ui/ui.dart';
+
+/// The detail behind Today's "Progressive overload" card: the share of this
+/// week's exercises that beat their previous rotation, filters by outcome,
+/// and one row per exercise with its change.
 class ProgressiveOverloadDetailScreen extends ConsumerStatefulWidget {
   final OverloadBucket? initialFilter;
   const ProgressiveOverloadDetailScreen({super.key, this.initialFilter});
@@ -22,16 +25,25 @@ class _ProgressiveOverloadDetailScreenState
     final async = ref.watch(progressiveOverloadProvider);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Progressive Overload'),
-      ),
-      body: Stack(
+      body: Column(
         children: [
-          const Positioned.fill(child: GlassBackground()),
-          async.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (e, _) => Center(child: Text('Error: $e')),
-            data: (summary) => _buildContent(context, summary),
+          const ScreenHeader.pushed(
+            title: 'Progressive overload',
+            meta: 'Last 7 days',
+          ),
+          Expanded(
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              child: async.when(
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (e, _) => Padding(
+                  padding: const EdgeInsets.all(AppSpace.gutter),
+                  child: Text('Error: $e', style: context.type.meta),
+                ),
+                data: (summary) => _buildContent(context, summary),
+              ),
+            ),
           ),
         ],
       ),
@@ -39,439 +51,169 @@ class _ProgressiveOverloadDetailScreenState
   }
 
   Widget _buildContent(
-      BuildContext context, ProgressiveOverloadSummary summary) {
+    BuildContext context,
+    ProgressiveOverloadSummary summary,
+  ) {
     final items = _filter == null
         ? summary.items
         : summary.items.where((i) => i.bucket == _filter).toList();
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 48),
-      children: [
-        // ── Summary Header Card ──────────────────────────────────────────
-        LiquidGlassContainer(
-          borderRadius: 18,
-          blurSigma: 10,
-          tintColor: Colors.white.withValues(alpha: 0.07),
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'LAST 7 DAYS SUMMARY',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.1,
-                        color: Colors.white54,
-                      ),
-                    ),
-                  ),
-                  if (summary.vsWeek1Pct != null)
-                    _VsWeek1Badge(pct: summary.vsWeek1Pct!)
-                  else if (summary.firstTimeCount > 0)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF818CF8).withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color:
-                              const Color(0xFF818CF8).withValues(alpha: 0.35),
-                        ),
-                      ),
-                      child: const Text(
-                        'Baseline Week',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF818CF8),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              if (summary.totalCompared > 0)
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    Text(
-                      '${summary.overloadRatePct}%',
-                      style: const TextStyle(
-                        fontSize: 36,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: -1,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Flexible(
-                      child: Text(
-                        '${summary.progressedCount} of ${summary.totalCompared} compared exercises progressed',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white.withValues(alpha: 0.65),
-                        ),
-                      ),
-                    ),
-                  ],
-                )
-              else
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      summary.firstTimeCount > 0
-                          ? '${summary.firstTimeCount} baseline exercise${summary.firstTimeCount == 1 ? '' : 's'} logged'
-                          : 'No workouts logged this week',
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      summary.firstTimeCount > 0
-                          ? 'Week 1 establishes your reference base — progressive overload starts in Week 2'
-                          : 'Complete a session to track weight & rep overload',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.white.withValues(alpha: 0.55),
-                      ),
-                    ),
-                  ],
-                ),
-              const SizedBox(height: 14),
-              // ── Filter Chips ───────────────────────────────────────────
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  _FilterChip(
-                    label: 'All (${summary.items.length})',
-                    color: Colors.white,
-                    selected: _filter == null,
-                    onTap: () => setState(() => _filter = null),
-                  ),
-                  _FilterChip(
-                    label: '↑ Weight Up (${summary.weightUpCount})',
-                    color: const Color(0xFF34D399),
-                    selected: _filter == OverloadBucket.weightUp,
-                    onTap: () =>
-                        setState(() => _filter = OverloadBucket.weightUp),
-                  ),
-                  _FilterChip(
-                    label: '↑ Reps/Time Up (${summary.repsOrTimeUpCount})',
-                    color: const Color(0xFF38BDF8),
-                    selected: _filter == OverloadBucket.repsOrTimeUp,
-                    onTap: () =>
-                        setState(() => _filter = OverloadBucket.repsOrTimeUp),
-                  ),
-                  _FilterChip(
-                    label: '= Held (${summary.heldCount})',
-                    color: const Color(0xFF818CF8),
-                    selected: _filter == OverloadBucket.held,
-                    onTap: () => setState(() => _filter = OverloadBucket.held),
-                  ),
-                  _FilterChip(
-                    label: '↓ Dropped (${summary.droppedCount})',
-                    color: const Color(0xFFFBBF24),
-                    selected: _filter == OverloadBucket.dropped,
-                    onTap: () =>
-                        setState(() => _filter = OverloadBucket.dropped),
-                  ),
-                  if (summary.firstTimeCount > 0)
-                    _FilterChip(
-                      label: 'Baseline (${summary.firstTimeCount})',
-                      color: const Color(0xFFA78BFA),
-                      selected: _filter == OverloadBucket.firstTime,
-                      onTap: () =>
-                          setState(() => _filter = OverloadBucket.firstTime),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
+    Widget choice(OverloadBucket? bucket, String label, int count) => Choice(
+      label: '$label · $count',
+      selected: _filter == bucket,
+      onSelected: (_) => setState(() => _filter = bucket),
+    );
 
-        if (items.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 32),
-            child: Center(
-              child: Text(
-                'No exercises in this category this week.',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: Colors.white.withValues(alpha: 0.45),
-                ),
+    return ListView(
+      padding: EdgeInsets.fromLTRB(
+        AppSpace.gutter,
+        0,
+        AppSpace.gutter,
+        MediaQuery.of(context).padding.bottom + AppSpace.xl,
+      ),
+      children: [
+        _SummaryCard(summary: summary),
+        const SizedBox(height: AppSpace.cardGap),
+        Wrap(
+          spacing: AppSpace.sm,
+          runSpacing: AppSpace.sm,
+          children: [
+            choice(null, 'All', summary.items.length),
+            choice(OverloadBucket.weightUp, 'Weight up', summary.weightUpCount),
+            choice(
+              OverloadBucket.repsOrTimeUp,
+              'Reps or time up',
+              summary.repsOrTimeUpCount,
+            ),
+            choice(OverloadBucket.held, 'Held', summary.heldCount),
+            choice(OverloadBucket.dropped, 'Dropped', summary.droppedCount),
+            if (summary.firstTimeCount > 0)
+              choice(
+                OverloadBucket.firstTime,
+                'Baseline',
+                summary.firstTimeCount,
               ),
+          ],
+        ),
+        const SizedBox(height: AppSpace.cardGap),
+        if (items.isEmpty)
+          const AppCard(
+            child: EmptyState(
+              icon: Icons.filter_list_rounded,
+              title: 'No exercises in this category this week.',
             ),
           )
         else
-          for (final item in items) ...[
-            _ExerciseOverloadTile(item: item),
-            const SizedBox(height: 10),
-          ],
+          AppCard.rows(
+            children: [
+              for (final item in items) ExerciseOverloadRow(item: item),
+            ],
+          ),
       ],
     );
   }
 }
 
-class _FilterChip extends StatelessWidget {
-  final String label;
-  final Color color;
-  final bool selected;
-  final VoidCallback onTap;
+/// The headline: how many compared exercises progressed, with the change
+/// since week 1 on the right.
+class _SummaryCard extends StatelessWidget {
+  const _SummaryCard({required this.summary});
 
-  const _FilterChip({
-    required this.label,
-    required this.color,
-    required this.selected,
-    required this.onTap,
-  });
+  final ProgressiveOverloadSummary summary;
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: selected
-              ? color.withValues(alpha: 0.24)
-              : Colors.white.withValues(alpha: 0.05),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: selected
-                ? color.withValues(alpha: 0.7)
-                : Colors.white.withValues(alpha: 0.12),
-            width: selected ? 1.4 : 1.0,
+    final t = context.type;
+    final vsW1 = summary.vsWeek1Pct;
+    final firstTime = summary.firstTimeCount;
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: AppSpace.sm,
+        children: [
+          CardHeader(
+            label: 'Progressed',
+            trailing: vsW1 != null
+                ? Delta.of(vsW1, suffix: '% vs week 1')
+                : null,
+            value: vsW1 == null && firstTime > 0 ? 'Baseline week' : null,
           ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 11.5,
-            fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-            color: selected ? color : Colors.white.withValues(alpha: 0.65),
-          ),
-        ),
+          if (summary.totalCompared > 0)
+            StatBlock(
+              value: '${summary.overloadRatePct}%',
+              caption:
+                  '${summary.progressedCount} of ${summary.totalCompared} '
+                  'compared exercises progressed',
+            )
+          else ...[
+            Text(
+              firstTime > 0
+                  ? '$firstTime baseline exercise${firstTime == 1 ? '' : 's'} logged'
+                  : 'No workouts logged this week',
+              style: t.headline,
+            ),
+            Text(
+              firstTime > 0
+                  ? 'Week 1 sets your reference. Progressive overload is '
+                        'measured from week 2.'
+                  : 'Complete a session to track weight and rep overload.',
+              style: t.meta,
+            ),
+          ],
+        ],
       ),
     );
   }
 }
 
-class _ExerciseOverloadTile extends StatelessWidget {
+/// One exercise: this rotation's best set against the previous one, the
+/// change as a [Delta], and the change since week 1 under it.
+class ExerciseOverloadRow extends StatelessWidget {
+  const ExerciseOverloadRow({super.key, required this.item});
+
   final ExerciseOverloadItem item;
-  const _ExerciseOverloadTile({required this.item});
 
-  @override
-  Widget build(BuildContext context) {
-    final (Color accent, Color bgTint, String tag) = switch (item.bucket) {
-      OverloadBucket.weightUp => (
-          const Color(0xFF34D399),
-          const Color(0xFF064E3B),
-          '↑ WEIGHT'
-        ),
-      OverloadBucket.repsOrTimeUp => (
-          const Color(0xFF38BDF8),
-          const Color(0xFF0C4A6E),
-          item.exercise.isTimed ? '↑ TIME' : '↑ REPS'
-        ),
-      OverloadBucket.held => (
-          const Color(0xFF818CF8),
-          const Color(0xFF1E1B4B),
-          'HOLD'
-        ),
-      OverloadBucket.dropped => (
-          const Color(0xFFFBBF24),
-          const Color(0xFF451A03),
-          '↓ DROPPED'
-        ),
-      OverloadBucket.firstTime => (
-          const Color(0xFFA78BFA),
-          const Color(0xFF2E1065),
-          'BASE'
-        ),
-    };
-
-    return LiquidGlassContainer(
-      borderRadius: 16,
-      blurSigma: 8,
-      tintColor: Colors.white.withValues(alpha: 0.06),
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  item.exercise.name,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              // Option 3 style status badge
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 6, vertical: 3.5),
-                decoration: BoxDecoration(
-                  color: bgTint.withValues(alpha: 0.6),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: accent.withValues(alpha: 0.4)),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 5, vertical: 1.5),
-                      decoration: BoxDecoration(
-                        color: accent.withValues(alpha: 0.22),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        tag,
-                        style: TextStyle(
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w900,
-                          color: accent,
-                          letterSpacing: 0.4,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      item.deltaLabel,
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              _SetComparisonBox(
-                label: item.bucket == OverloadBucket.firstTime
-                    ? 'WEEK 1 BASE'
-                    : 'THIS ROTATION',
-                value: item.currentSummary,
-                accentColor: accent,
-                highlight: true,
-              ),
-              const SizedBox(width: 8),
-              if (item.previousSummary != null)
-                _SetComparisonBox(
-                  label: 'PREVIOUS ROTATION',
-                  value: item.previousSummary!,
-                  accentColor: Colors.white54,
-                  highlight: false,
-                ),
-              const Spacer(),
-              if (item.vsWeek1Pct != null)
-                _VsWeek1Badge(pct: item.vsWeek1Pct!),
-            ],
-          ),
-        ],
-      ),
-    );
+  /// Turns the provider's label ("↑ +7.5 kg", "= Held", "↓ -1 rep",
+  /// "Week 1 Base") into a [Delta]: the arrow becomes the direction and
+  /// colour, the sign is dropped.
+  static Delta deltaFor(ExerciseOverloadItem item) {
+    final raw = item.deltaLabel.trim();
+    String rest(String s) =>
+        s.substring(1).trim().replaceFirst(RegExp(r'^[+\-]'), '');
+    if (raw.startsWith('↑')) return Delta.up(rest(raw));
+    if (raw.startsWith('↓')) return Delta.down(rest(raw));
+    if (raw.startsWith('=')) return Delta.neutral(rest(raw));
+    if (item.bucket == OverloadBucket.firstTime) {
+      return const Delta.neutral('Baseline');
+    }
+    return Delta.neutral(raw);
   }
-}
-
-class _SetComparisonBox extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color accentColor;
-  final bool highlight;
-
-  const _SetComparisonBox({
-    required this.label,
-    required this.value,
-    required this.accentColor,
-    required this.highlight,
-  });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: highlight
-            ? accentColor.withValues(alpha: 0.12)
-            : Colors.white.withValues(alpha: 0.04),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: highlight
-              ? accentColor.withValues(alpha: 0.35)
-              : Colors.white.withValues(alpha: 0.08),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    final t = context.type;
+    final vsW1 = item.vsWeek1Pct;
+    final subtitle = item.bucket == OverloadBucket.firstTime
+        ? '${item.currentSummary} · week 1 base'
+        : item.previousSummary != null
+        ? '${item.currentSummary} · was ${item.previousSummary}'
+        : item.currentSummary;
+
+    return ListRow(
+      title: item.exercise.name,
+      subtitle: subtitle,
+      trailing: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 8.5,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.8,
-              color: Colors.white.withValues(alpha: 0.42),
+          deltaFor(item),
+          if (vsW1 != null)
+            Text(
+              '${vsW1 >= 0 ? '+' : ''}${vsW1.toStringAsFixed(1)}% vs week 1',
+              style: t.meta,
             ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w800,
-              color: highlight ? Colors.white : Colors.white70,
-            ),
-          ),
         ],
-      ),
-    );
-  }
-}
-
-class _VsWeek1Badge extends StatelessWidget {
-  final double pct;
-  const _VsWeek1Badge({required this.pct});
-
-  @override
-  Widget build(BuildContext context) {
-    final isUp = pct >= 0;
-    final color = isUp ? const Color(0xFF34D399) : const Color(0xFFFBBF24);
-    final sign = isUp ? '+' : '';
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.32)),
-      ),
-      child: Text(
-        '$sign${pct.toStringAsFixed(1)}% vs W1',
-        style: TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w800,
-          color: color,
-        ),
       ),
     );
   }

@@ -9,23 +9,22 @@ import '../../providers/database_provider.dart';
 import '../../providers/exercise_providers.dart';
 import '../../utils/constants.dart';
 import '../../utils/exercise_deduplicator.dart';
+import '../../widgets/ui/ui.dart';
 import '../settings/widgets/muscle_assignment_sheet.dart';
 
+/// "New challenge": pick an exercise (or create one), then set its goal.
+/// Each step is a sheet with one white button.
 Future<void> showCreateChallengeFlow(
   BuildContext context,
   WidgetRef ref,
 ) async {
-  final exercises =
-      (await ref.read(exercisesProvider.future)).where((e) => !e.archived).toList();
+  final exercises = (await ref.read(
+    exercisesProvider.future,
+  )).where((e) => !e.archived).toList();
   if (!context.mounted) return;
 
-  final picked = await showModalBottomSheet<Exercise>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: const Color(0xFF141826),
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-    ),
+  final picked = await showAppSheet<Exercise>(
+    context,
     builder: (ctx) => _ChallengeExercisePickerSheet(
       exercises: exercises,
       onCreateNew: (name, muscles, mode) async {
@@ -36,14 +35,16 @@ Future<void> showCreateChallengeFlow(
             .firstOrNull;
         final category =
             (primary != null ? regionForMuscle(primary) : null) ??
-                primary ??
-                'Other';
-        final id = await db.exercisesDao.insertExercise(ExercisesCompanion(
-          name: Value(name),
-          category: Value(category),
-          isTimed: Value(mode == ExerciseTrackingMode.timed),
-          trackingMode: Value(mode.dbValue),
-        ));
+            primary ??
+            'Other';
+        final id = await db.exercisesDao.insertExercise(
+          ExercisesCompanion(
+            name: Value(name),
+            category: Value(category),
+            isTimed: Value(mode == ExerciseTrackingMode.timed),
+            trackingMode: Value(mode.dbValue),
+          ),
+        );
         await db.exercisesDao.setMusclesForExercise(id, muscles);
         ref.invalidate(exercisesProvider);
         ref.invalidate(exerciseMuscleMapProvider);
@@ -65,123 +66,139 @@ Future<void> _promptTargetAndSave(
   final mode = exercise.mode;
   final durCtrl = TextEditingController(text: '90');
   final repsCtrl = TextEditingController(
-      text: mode == ExerciseTrackingMode.bodyweightReps ? '20' : '5');
+    text: mode == ExerciseTrackingMode.bodyweightReps ? '20' : '5',
+  );
   final weightCtrl = TextEditingController(text: '100');
 
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setDlg) => AlertDialog(
-        title: Text('🏁 ${exercise.name} Goal'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+  final ok = await showAppSheet<bool>(
+    context,
+    builder: (sheetCtx) => StatefulBuilder(
+      builder: (ctx, setSheet) {
+        final t = ctx.type;
+
+        Widget field(
+          TextEditingController ctrl,
+          String suffix, {
+          bool autofocus = false,
+          bool decimal = false,
+        }) => TextField(
+          controller: ctrl,
+          autofocus: autofocus,
+          style: t.body,
+          keyboardType: TextInputType.numberWithOptions(decimal: decimal),
+          decoration: InputDecoration(suffixText: suffix),
+          onChanged: (_) => setSheet(() {}),
+        );
+
+        /// Quick picks under the field; the one matching the field is on.
+        Widget presets(
+          TextEditingController ctrl,
+          List<int> values,
+          String Function(int) label,
+        ) => Wrap(
+          spacing: AppSpace.sm,
+          runSpacing: AppSpace.sm,
           children: [
-            if (mode == ExerciseTrackingMode.timed) ...[
-              TextField(
-                controller: durCtrl,
-                autofocus: true,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Target Duration (seconds)',
-                  suffixText: 's',
-                  border: OutlineInputBorder(),
-                ),
+            for (final v in values)
+              Choice(
+                label: label(v),
+                selected: ctrl.text.trim() == '$v',
+                onSelected: (_) => setSheet(() => ctrl.text = '$v'),
               ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 6,
-                children: [
-                  for (final s in const [60, 90, 120, 180])
-                    ActionChip(
-                      label: Text(fmtChallengeSec(s),
-                          style: const TextStyle(fontSize: 11.5)),
-                      onPressed: () => setDlg(() => durCtrl.text = '$s'),
-                    ),
-                ],
-              ),
-            ] else if (mode == ExerciseTrackingMode.bodyweightReps) ...[
-              TextField(
-                controller: repsCtrl,
-                autofocus: true,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Target Reps',
-                  suffixText: 'reps',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 6,
-                children: [
-                  for (final r in const [10, 15, 20, 30, 50])
-                    ActionChip(
-                      label:
-                          Text('$r', style: const TextStyle(fontSize: 11.5)),
-                      onPressed: () => setDlg(() => repsCtrl.text = '$r'),
-                    ),
-                ],
-              ),
-            ] else ...[
-              TextField(
-                controller: weightCtrl,
-                autofocus: true,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                  labelText: 'Target Weight',
-                  suffixText: 'kg',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: repsCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Target Reps',
-                  suffixText: 'reps',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-            ],
           ],
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Create Challenge')),
-        ],
-      ),
+        );
+
+        return AppSheet(
+          title: 'Set a goal',
+          subtitle: '${exercise.name} · ${mode.shortLabel}',
+          primary: PrimaryButton(
+            label: 'Create challenge',
+            onPressed: () => Navigator.pop(ctx, true),
+          ),
+          child: switch (mode) {
+            ExerciseTrackingMode.timed => LabeledField(
+              label: 'Target time',
+              hint: 'seconds',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: AppSpace.sm,
+                children: [
+                  field(durCtrl, 's', autofocus: true),
+                  presets(durCtrl, const [60, 90, 120, 180], fmtChallengeSec),
+                ],
+              ),
+            ),
+            ExerciseTrackingMode.bodyweightReps => LabeledField(
+              label: 'Target reps',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: AppSpace.sm,
+                children: [
+                  field(repsCtrl, 'reps', autofocus: true),
+                  presets(repsCtrl, const [10, 15, 20, 30, 50], (r) => '$r'),
+                ],
+              ),
+            ),
+            ExerciseTrackingMode.weightedReps => Row(
+              spacing: AppSpace.md,
+              children: [
+                Expanded(
+                  child: LabeledField(
+                    label: 'Target weight',
+                    child: field(
+                      weightCtrl,
+                      'kg',
+                      autofocus: true,
+                      decimal: true,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: LabeledField(
+                    label: 'Target reps',
+                    child: field(repsCtrl, 'reps'),
+                  ),
+                ),
+              ],
+            ),
+          },
+        );
+      },
     ),
   );
 
   if (ok != true) return;
   final db = ref.read(databaseProvider);
-  await db.challengesDao.insertChallenge(ChallengesCompanion.insert(
-    exerciseId: exercise.id,
-    targetDurationSeconds: mode == ExerciseTrackingMode.timed
-        ? Value((int.tryParse(durCtrl.text.trim()) ?? 90).clamp(5, 7200))
-        : const Value.absent(),
-    targetReps: mode != ExerciseTrackingMode.timed
-        ? Value((int.tryParse(repsCtrl.text.trim()) ?? 10).clamp(1, 500))
-        : const Value.absent(),
-    targetWeightKg: mode == ExerciseTrackingMode.weightedReps
-        ? Value((double.tryParse(weightCtrl.text.replaceAll(',', '.')) ?? 60)
-            .clamp(0.5, 1000))
-        : const Value.absent(),
-  ));
+  await db.challengesDao.insertChallenge(
+    ChallengesCompanion.insert(
+      exerciseId: exercise.id,
+      targetDurationSeconds: mode == ExerciseTrackingMode.timed
+          ? Value((int.tryParse(durCtrl.text.trim()) ?? 90).clamp(5, 7200))
+          : const Value.absent(),
+      targetReps: mode != ExerciseTrackingMode.timed
+          ? Value((int.tryParse(repsCtrl.text.trim()) ?? 10).clamp(1, 500))
+          : const Value.absent(),
+      targetWeightKg: mode == ExerciseTrackingMode.weightedReps
+          ? Value(
+              (double.tryParse(weightCtrl.text.replaceAll(',', '.')) ?? 60)
+                  .clamp(0.5, 1000),
+            )
+          : const Value.absent(),
+    ),
+  );
   ref.invalidate(activeChallengesProvider);
 }
 
+/// Step 1: search the library or type a new name. Pops the chosen (or
+/// newly created) [Exercise].
 class _ChallengeExercisePickerSheet extends StatefulWidget {
   final List<Exercise> exercises;
   final Future<Exercise?> Function(
-      String name, List<ExerciseMuscleSeed> muscles, ExerciseTrackingMode mode) onCreateNew;
+    String name,
+    List<ExerciseMuscleSeed> muscles,
+    ExerciseTrackingMode mode,
+  )
+  onCreateNew;
 
   const _ChallengeExercisePickerSheet({
     required this.exercises,
@@ -204,134 +221,102 @@ class _ChallengeExercisePickerSheetState
         .where((e) => e.name.toLowerCase().startsWith(q))
         .toList();
     final contains = widget.exercises
-        .where((e) =>
-            !e.name.toLowerCase().startsWith(q) &&
-            matchesExerciseSearch(e.name, q))
+        .where(
+          (e) =>
+              !e.name.toLowerCase().startsWith(q) &&
+              matchesExerciseSearch(e.name, q),
+        )
         .toList();
     return [...starts, ...contains];
   }
 
+  /// Step 1b: a new exercise needs its muscles and tracking mode.
   Future<void> _promptCreateNew(BuildContext sheetCtx) async {
     List<ExerciseMuscleSeed> assignments = [];
     ExerciseTrackingMode trackingMode = ExerciseTrackingMode.bodyweightReps;
     final name = _query.trim();
 
-    final confirmed = await showDialog<bool>(
-      context: sheetCtx,
+    final confirmed = await showAppSheet<bool>(
+      sheetCtx,
       builder: (dlgCtx) => StatefulBuilder(
-        builder: (ctx, setDlgState) {
+        builder: (ctx, setSheet) {
+          final t = ctx.type;
           final primarySeed = assignments
               .where((a) => a.role == ExerciseMuscleRole.primary)
               .firstOrNull;
           final secondarySeeds = assignments
               .where((a) => a.role == ExerciseMuscleRole.secondary)
               .toList();
-          return AlertDialog(
-            title: Text('Add "$name"'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+          return AppSheet(
+            title: 'Add "$name"',
+            subtitle: 'A new exercise for your library',
+            primary: PrimaryButton(
+              label: 'Create and add',
+              onPressed: primarySeed == null
+                  ? null
+                  : () => Navigator.pop(ctx, true),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: AppSpace.lg,
               children: [
-                Text(
-                  'MUSCLES WORKED',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1,
-                    color: Colors.white.withValues(alpha: 0.45),
+                LabeledField(
+                  label: 'Muscles worked',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: AppSpace.sm,
+                    children: [
+                      Text(
+                        primarySeed == null
+                            ? 'Pick one primary muscle (required) and any '
+                                  'secondary ones.'
+                            : [
+                                '${primarySeed.muscle} (primary)',
+                                for (final s in secondarySeeds) s.muscle,
+                              ].join(' · '),
+                        style: primarySeed == null ? t.meta : t.body,
+                      ),
+                      SecondaryButton(
+                        label: assignments.isEmpty
+                            ? 'Assign muscles'
+                            : 'Edit muscles',
+                        icon: Icons.tune_rounded,
+                        onPressed: () async {
+                          final result = await showMuscleAssignmentSheet(
+                            ctx,
+                            initial: assignments,
+                          );
+                          if (result != null) {
+                            setSheet(() => assignments = result);
+                          }
+                        },
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 8),
-                if (primarySeed == null)
-                  Text(
-                    'Pick 1 primary muscle (required) and optional secondary muscles.',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Colors.white.withValues(alpha: 0.5),
-                    ),
-                  )
-                else
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
+                LabeledField(
+                  label: 'Tracking mode',
+                  child: Row(
+                    spacing: AppSpace.sm,
                     children: [
-                      Chip(
-                        label: Text('${primarySeed.muscle} · Primary',
-                            style: const TextStyle(
-                                fontSize: 11, fontWeight: FontWeight.w700)),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                      for (final s in secondarySeeds)
-                        Chip(
-                          label: Text(s.muscle,
-                              style: const TextStyle(fontSize: 11)),
-                          visualDensity: VisualDensity.compact,
+                      for (final m in const [
+                        ExerciseTrackingMode.weightedReps,
+                        ExerciseTrackingMode.bodyweightReps,
+                        ExerciseTrackingMode.timed,
+                      ])
+                        Expanded(
+                          child: Choice(
+                            label: m.shortLabel,
+                            fill: true,
+                            selected: trackingMode == m,
+                            onSelected: (_) => setSheet(() => trackingMode = m),
+                          ),
                         ),
                     ],
-                  ),
-                const SizedBox(height: 10),
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    final result = await showMuscleAssignmentSheet(
-                      ctx,
-                      initial: assignments,
-                    );
-                    if (result != null) {
-                      setDlgState(() => assignments = result);
-                    }
-                  },
-                  icon: const Icon(Icons.tune, size: 16),
-                  label: Text(
-                      assignments.isEmpty ? 'Assign muscles' : 'Edit muscles'),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'TRACKING MODE',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1,
-                    color: Colors.white.withValues(alpha: 0.45),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                SizedBox(
-                  width: double.infinity,
-                  child: SegmentedButton<ExerciseTrackingMode>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(
-                        value: ExerciseTrackingMode.weightedReps,
-                        label:
-                            Text('Weighted', style: TextStyle(fontSize: 11)),
-                      ),
-                      ButtonSegment(
-                        value: ExerciseTrackingMode.bodyweightReps,
-                        label:
-                            Text('Bodyweight', style: TextStyle(fontSize: 11)),
-                      ),
-                      ButtonSegment(
-                        value: ExerciseTrackingMode.timed,
-                        label: Text('Timed', style: TextStyle(fontSize: 11)),
-                      ),
-                    ],
-                    selected: {trackingMode},
-                    onSelectionChanged: (sel) =>
-                        setDlgState(() => trackingMode = sel.first),
                   ),
                 ),
               ],
             ),
-            actions: [
-              TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text('Cancel')),
-              FilledButton(
-                  onPressed: primarySeed == null
-                      ? null
-                      : () => Navigator.pop(ctx, true),
-                  child: const Text('Create & Add')),
-            ],
           );
         },
       ),
@@ -346,85 +331,55 @@ class _ChallengeExercisePickerSheetState
 
   @override
   Widget build(BuildContext context) {
+    final t = context.type;
     final list = _filtered;
-    final showCreate = _query.trim().isNotEmpty &&
-        !widget.exercises
-            .any((e) => e.name.toLowerCase() == _query.trim().toLowerCase());
+    final query = _query.trim();
+    final showCreate =
+        query.isNotEmpty &&
+        !widget.exercises.any(
+          (e) => e.name.toLowerCase() == query.toLowerCase(),
+        );
 
-    return DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.72,
-      maxChildSize: 0.92,
-      minChildSize: 0.48,
-      builder: (sheetCtx, scrollCtrl) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 38,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Colors.white24,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
+    return AppSheet(
+      title: 'New challenge',
+      subtitle: 'Choose an exercise',
+      scrollableChild: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            autofocus: true,
+            style: t.body,
+            onChanged: (v) => setState(() => _query = v),
+            decoration: const InputDecoration(
+              hintText: 'Search or type a new one (Dead hang, Pull-ups)',
+              prefixIcon: Icon(Icons.search_rounded, size: 20),
             ),
-            const SizedBox(height: 14),
-            const Text(
-              'Choose Challenge Exercise',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: AppSpace.sm),
+          if (showCreate)
+            ListRow(
+              icon: Icons.add_rounded,
+              iconActive: true,
+              title: 'Create "$query"',
+              subtitle: 'Set its muscles and tracking mode',
+              onTap: () => _promptCreateNew(context),
             ),
-            const SizedBox(height: 10),
-            TextField(
-              autofocus: true,
-              onChanged: (v) => setState(() => _query = v),
-              decoration: InputDecoration(
-                hintText: 'Search or type new (e.g. Dead Hang, Pull-ups)...',
-                prefixIcon: const Icon(Icons.search, size: 18),
-                isDense: true,
-                filled: true,
-                fillColor: Colors.white.withValues(alpha: 0.06),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
-                ),
-              ),
+          Expanded(
+            child: ListView.builder(
+              padding: const EdgeInsets.only(bottom: AppSpace.lg),
+              itemCount: list.length,
+              itemBuilder: (_, i) {
+                final ex = list[i];
+                return ListRow(
+                  title: ex.name,
+                  subtitle: ex.mode.shortLabel,
+                  onTap: () => Navigator.pop(context, ex),
+                );
+              },
             ),
-            const SizedBox(height: 8),
-            if (showCreate)
-              ListTile(
-                leading: const Icon(Icons.add_circle_rounded,
-                    color: Color(0xFF34D399)),
-                title: Text('Create "${_query.trim()}"',
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w800, color: Color(0xFF34D399))),
-                subtitle: const Text('Assign muscles & tracking mode',
-                    style: TextStyle(fontSize: 12)),
-                onTap: () => _promptCreateNew(sheetCtx),
-              ),
-            Expanded(
-              child: ListView.builder(
-                controller: scrollCtrl,
-                itemCount: list.length,
-                itemBuilder: (_, i) {
-                  final ex = list[i];
-                  return ListTile(
-                    title: Text(ex.name,
-                        style: const TextStyle(fontWeight: FontWeight.w700)),
-                    subtitle: Text(ex.mode.shortLabel,
-                        style: TextStyle(
-                            fontSize: 11.5,
-                            color: Colors.white.withValues(alpha: 0.55))),
-                    trailing: const Icon(Icons.chevron_right_rounded, size: 18),
-                    onTap: () => Navigator.pop(sheetCtx, ex),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

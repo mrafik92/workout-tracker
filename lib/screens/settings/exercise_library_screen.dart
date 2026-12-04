@@ -13,7 +13,8 @@ import '../../providers/muscle_volume_provider.dart';
 import '../../providers/next_workout_provider.dart';
 import '../../utils/constants.dart';
 import '../../utils/exercise_deduplicator.dart';
-import '../../widgets/glass_background.dart';
+import '../../widgets/ui/ui.dart';
+import 'widgets/exercise_library_row.dart';
 import 'widgets/muscle_assignment_sheet.dart';
 
 class ExerciseLibraryScreen extends ConsumerStatefulWidget {
@@ -24,8 +25,7 @@ class ExerciseLibraryScreen extends ConsumerStatefulWidget {
       _ExerciseLibraryScreenState();
 }
 
-class _ExerciseLibraryScreenState
-    extends ConsumerState<ExerciseLibraryScreen> {
+class _ExerciseLibraryScreenState extends ConsumerState<ExerciseLibraryScreen> {
   final _searchController = TextEditingController();
   String _query = '';
   bool _customOnly = false;
@@ -58,8 +58,8 @@ class _ExerciseLibraryScreenState
     final filtered = _query.isEmpty
         ? exercises
         : exercises
-            .where((e) => matchesExerciseSearch(e.name, _query))
-            .toList();
+              .where((e) => matchesExerciseSearch(e.name, _query))
+              .toList();
 
     final Map<String, List<Exercise>> grouped = {};
     for (final e in filtered) {
@@ -86,140 +86,154 @@ class _ExerciseLibraryScreenState
   }) async {
     final initialAssignments = existing != null
         ? (muscleMap[existing.id] ?? const <ExerciseMuscle>[])
-            .map((m) => ExerciseMuscleSeed(
+              .map(
+                (m) => ExerciseMuscleSeed(
                   m.muscle,
                   m.role == kMuscleRolePrimary
                       ? ExerciseMuscleRole.primary
                       : ExerciseMuscleRole.secondary,
-                ))
-            .toList()
+                ),
+              )
+              .toList()
         : <ExerciseMuscleSeed>[];
 
     final nameController = TextEditingController(text: existing?.name ?? '')
-      ..selection =
-          TextSelection.collapsed(offset: existing?.name.length ?? 0);
+      ..selection = TextSelection.collapsed(offset: existing?.name.length ?? 0);
     ExerciseTrackingMode trackingMode =
         existing?.mode ?? ExerciseTrackingMode.weightedReps;
     List<ExerciseMuscleSeed> assignments = List.from(initialAssignments);
 
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: const Color(0xFF141428),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
+    await showAppSheet<void>(
+      context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
+          final c = ctx.colors;
+          final t = ctx.type;
           final primarySeed = assignments
               .where((a) => a.role == ExerciseMuscleRole.primary)
               .firstOrNull;
           final secondarySeeds = assignments
               .where((a) => a.role == ExerciseMuscleRole.secondary)
               .toList();
+          final needsReview = existing != null && existing.muscleNeedsReview;
 
-          return Padding(
-            padding:
-                EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+          Future<void> save() async {
+            final primary = primarySeed!;
+            final name = nameController.text.trim();
+            final derivedCategory =
+                regionForMuscle(primary.muscle) ?? primary.muscle;
+            final dao = ref.read(databaseProvider).exercisesDao;
+            int exerciseId;
+            if (existing == null) {
+              exerciseId = await dao.insertExercise(
+                ExercisesCompanion(
+                  name: Value(name),
+                  category: Value(derivedCategory),
+                  isTimed: Value(trackingMode == ExerciseTrackingMode.timed),
+                  trackingMode: Value(trackingMode.dbValue),
+                ),
+              );
+            } else {
+              await dao.updateExercise(
+                ExercisesCompanion(
+                  id: Value(existing.id),
+                  name: Value(name),
+                  category: Value(derivedCategory),
+                  isTimed: Value(trackingMode == ExerciseTrackingMode.timed),
+                  trackingMode: Value(trackingMode.dbValue),
+                ),
+              );
+              exerciseId = existing.id;
+            }
+            await dao.setMusclesForExercise(exerciseId, assignments);
+            if (ctx.mounted) Navigator.pop(ctx);
+          }
+
+          return AppSheet(
+            title: existing == null ? 'New exercise' : 'Edit exercise',
+            primary: ValueListenableBuilder(
+              valueListenable: nameController,
+              builder: (_, value, child) => PrimaryButton(
+                label: primarySeed == null
+                    ? 'Assign a primary muscle to save'
+                    : 'Save',
+                onPressed:
+                    (nameController.text.trim().isEmpty || primarySeed == null)
+                    ? null
+                    : save,
+              ),
+            ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: AppSpace.lg,
               children: [
-                // Drag handle
-                Center(
-                  child: Container(
-                    margin: const EdgeInsets.only(top: 12, bottom: 8),
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(2),
+                LabeledField(
+                  label: 'Name',
+                  child: TextField(
+                    controller: nameController,
+                    autofocus: existing == null,
+                    style: t.body,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: const InputDecoration(
+                      hintText: 'Exercise name',
                     ),
+                    onChanged: (_) => setSheetState(() {}),
                   ),
                 ),
-
-                // Title
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
-                  child: Text(
-                    existing == null ? 'New Exercise' : 'Edit Exercise',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 22,
-                      letterSpacing: -0.4,
-                    ),
-                  ),
-                ),
-
-                // Scrollable content
-                SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+                LabeledField(
+                  label: 'Muscles worked',
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: AppSpace.sm,
                     children: [
-                      // Name field
-                      TextFormField(
-                        controller: nameController,
-                        autofocus: existing == null,
-                        decoration: const InputDecoration(labelText: 'Name'),
-                        textCapitalization: TextCapitalization.words,
-                        onChanged: (_) => setSheetState(() {}),
-                      ),
-                      const SizedBox(height: 24),
-
-                      // Muscles label
-                      Text(
-                        'MUSCLES WORKED',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 1,
-                          color: Colors.white.withValues(alpha: 0.3),
+                      if (needsReview)
+                        Text(
+                          'This exercise needs review. Confirm the muscles '
+                          'it works.',
+                          style: t.body.copyWith(color: c.textMuted),
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        existing != null && existing.muscleNeedsReview
-                            ? 'This exercise needs review — confirm the muscles it works.'
-                            : 'Pick 1 primary muscle and any secondary muscles.',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: existing != null && existing.muscleNeedsReview
-                              ? const Color(0xFFFBBF24)
-                              : Colors.white.withValues(alpha: 0.25),
+                      if (primarySeed == null)
+                        Text(
+                          needsReview
+                              ? 'No muscles assigned yet.'
+                              : 'Pick 1 primary muscle and any secondary '
+                                    'muscles.',
+                          style: t.body.copyWith(color: c.textMuted),
+                        )
+                      else
+                        Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(text: primarySeed.muscle),
+                              TextSpan(
+                                text: ' primary',
+                                style: TextStyle(color: c.textMuted),
+                              ),
+                              if (secondarySeeds.isNotEmpty) ...[
+                                TextSpan(
+                                  text: ' · ',
+                                  style: TextStyle(color: c.textMuted),
+                                ),
+                                TextSpan(
+                                  text: secondarySeeds
+                                      .map((s) => s.muscle)
+                                      .join(', '),
+                                ),
+                                TextSpan(
+                                  text: ' secondary',
+                                  style: TextStyle(color: c.textMuted),
+                                ),
+                              ],
+                            ],
+                          ),
+                          style: t.body,
                         ),
-                      ),
-                      const SizedBox(height: 12),
-
-                      // Selection summary + edit button
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          if (primarySeed == null)
-                            Text(
-                              'No muscles assigned yet',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: Colors.white.withValues(alpha: 0.4),
-                              ),
-                            )
-                          else ...[
-                            _AssignmentPill(
-                              label: primarySeed.muscle,
-                              isPrimary: true,
-                            ),
-                            for (final s in secondarySeeds)
-                              _AssignmentPill(
-                                label: s.muscle,
-                                isPrimary: false,
-                              ),
-                          ],
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      OutlinedButton.icon(
+                      SecondaryButton(
+                        label: assignments.isEmpty
+                            ? 'Assign muscles'
+                            : 'Edit muscles',
+                        icon: Icons.tune_rounded,
                         onPressed: () async {
                           final result = await showMuscleAssignmentSheet(
                             ctx,
@@ -229,102 +243,19 @@ class _ExerciseLibraryScreenState
                             setSheetState(() => assignments = result);
                           }
                         },
-                        icon: const Icon(Icons.tune, size: 16),
-                        label: Text(assignments.isEmpty
-                            ? 'Assign muscles'
-                            : 'Edit muscles'),
-                      ),
-
-                      const SizedBox(height: 16),
-                      const Text(
-                        'TRACKING MODE',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.0,
-                          color: Colors.white54,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      SizedBox(
-                        width: double.infinity,
-                        child: SegmentedButton<ExerciseTrackingMode>(
-                          showSelectedIcon: false,
-                          segments: const [
-                            ButtonSegment(
-                              value: ExerciseTrackingMode.weightedReps,
-                              label: Text('Weighted', style: TextStyle(fontSize: 12)),
-                            ),
-                            ButtonSegment(
-                              value: ExerciseTrackingMode.bodyweightReps,
-                              label: Text('Bodyweight', style: TextStyle(fontSize: 12)),
-                            ),
-                            ButtonSegment(
-                              value: ExerciseTrackingMode.timed,
-                              label: Text('Timed', style: TextStyle(fontSize: 12)),
-                            ),
-                          ],
-                          selected: {trackingMode},
-                          onSelectionChanged: (sel) => setSheetState(
-                              () => trackingMode = sel.first),
-                        ),
                       ),
                     ],
                   ),
                 ),
-
-                // Full-width Save button
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
-                  child: ValueListenableBuilder(
-                    valueListenable: nameController,
-                    builder: (_, value, child) => FilledButton(
-                      onPressed: (nameController.text.trim().isEmpty ||
-                              primarySeed == null)
-                          ? null
-                          : () async {
-                              final name = nameController.text.trim();
-                              final derivedCategory =
-                                  regionForMuscle(primarySeed.muscle) ??
-                                      primarySeed.muscle;
-                              final dao =
-                                  ref.read(databaseProvider).exercisesDao;
-                              int exerciseId;
-                              if (existing == null) {
-                                exerciseId =
-                                    await dao.insertExercise(ExercisesCompanion(
-                                  name: Value(name),
-                                  category: Value(derivedCategory),
-                                  isTimed: Value(
-                                      trackingMode == ExerciseTrackingMode.timed),
-                                  trackingMode: Value(trackingMode.dbValue),
-                                ));
-                              } else {
-                                await dao.updateExercise(ExercisesCompanion(
-                                  id: Value(existing.id),
-                                  name: Value(name),
-                                  category: Value(derivedCategory),
-                                  isTimed: Value(
-                                      trackingMode == ExerciseTrackingMode.timed),
-                                  trackingMode: Value(trackingMode.dbValue),
-                                ));
-                                exerciseId = existing.id;
-                              }
-                              await dao.setMusclesForExercise(
-                                  exerciseId, assignments);
-                              if (ctx.mounted) Navigator.pop(ctx);
-                            },
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(52),
-                        textStyle: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      child: Text(primarySeed == null
-                          ? 'Assign a Primary Muscle to Save'
-                          : 'Save'),
-                    ),
+                LabeledField(
+                  label: 'Tracking mode',
+                  child: Segmented<ExerciseTrackingMode>(
+                    options: [
+                      for (final m in ExerciseTrackingMode.values)
+                        SegmentOption(m, m.shortLabel),
+                    ],
+                    selected: trackingMode,
+                    onChanged: (m) => setSheetState(() => trackingMode = m),
                   ),
                 ),
               ],
@@ -336,29 +267,15 @@ class _ExerciseLibraryScreenState
   }
 
   Future<void> _confirmDelete(Exercise exercise) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete Exercise'),
-        content: Text(
+    final confirmed = await showAppConfirm(
+      context,
+      title: 'Delete exercise?',
+      message:
           'Remove "${exercise.name}" from the library? '
           'If it has logged workout history, it will be archived instead '
           'and your logs will be kept.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(ctx).colorScheme.error,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+      confirmLabel: 'Delete',
+      destructive: true,
     );
     if (confirmed != true) return;
     if (!mounted) return;
@@ -371,8 +288,8 @@ class _ExerciseLibraryScreenState
           .deleteOrArchiveExercise(exercise.id);
       final message = outcome == ExerciseDeleteOutcome.hardDeleted
           ? 'Deleted "${exercise.name}"'
-          : '"${exercise.name}" archived — it has workout history, so '
-              'your logs are kept.';
+          : '"${exercise.name}" archived. It has workout history, so '
+                'your logs are kept.';
       messenger.showSnackBar(SnackBar(content: Text(message)));
     } catch (e) {
       messenger.showSnackBar(
@@ -389,17 +306,10 @@ class _ExerciseLibraryScreenState
         .where((e) => e.id != source.id && !e.archived)
         .toList();
 
-    final target = await showModalBottomSheet<Exercise>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: const Color(0xFF141428),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      builder: (_) => _MergeTargetPickerSheet(
-        source: source,
-        candidates: candidates,
-      ),
+    final target = await showAppSheet<Exercise>(
+      context,
+      builder: (_) =>
+          _MergeTargetPickerSheet(source: source, candidates: candidates),
     );
     if (target == null || !mounted) return;
 
@@ -408,35 +318,25 @@ class _ExerciseLibraryScreenState
     if (!mounted) return;
 
     final details = <String>[
-      '• ${impact.setCount} logged workout set${impact.setCount == 1 ? '' : 's'}',
+      '${impact.setCount} logged workout set${impact.setCount == 1 ? '' : 's'}',
       if (impact.templateCount > 0)
-        '• ${impact.templateCount} program / flash WOD entr${impact.templateCount == 1 ? 'y' : 'ies'}',
+        '${impact.templateCount} program / flash WOD entr${impact.templateCount == 1 ? 'y' : 'ies'}',
       if (impact.challengeCount > 0)
-        '• ${impact.challengeCount} challenge${impact.challengeCount == 1 ? '' : 's'}',
+        '${impact.challengeCount} challenge${impact.challengeCount == 1 ? '' : 's'}',
       if (impact.noteCount > 0)
-        '• ${impact.noteCount} note${impact.noteCount == 1 ? '' : 's'}',
-    ].join('\n');
+        '${impact.noteCount} note${impact.noteCount == 1 ? '' : 's'}',
+    ];
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Merge Exercise'),
-        content: Text(
-          'Merge "${source.name}" into "${target.name}"?\n\n'
-          '$details\n\n'
-          'All history and references will move to "${target.name}", and "${source.name}" will be removed.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Merge'),
-          ),
-        ],
+    final confirmed = await showAppConfirm(
+      context,
+      title: 'Merge exercise?',
+      content: _MergeImpact(
+        source: source.name,
+        target: target.name,
+        details: details,
       ),
+      confirmLabel: 'Merge',
+      destructive: true,
     );
     if (confirmed != true || !mounted) return;
 
@@ -459,430 +359,248 @@ class _ExerciseLibraryScreenState
         ),
       );
     } catch (e) {
-      messenger.showSnackBar(
-        SnackBar(content: Text('Merge failed: $e')),
-      );
+      messenger.showSnackBar(SnackBar(content: Text('Merge failed: $e')));
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     final allExercisesAsync = ref.watch(allExercisesIncludingArchivedProvider);
     final muscleMapAsync = ref.watch(exerciseMuscleMapProvider);
+    final all = allExercisesAsync.valueOrNull;
+    final activeCount = all?.where((e) => !e.archived).length;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Exercise Library')),
-      body: Stack(
+      backgroundColor: c.background,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Positioned.fill(child: GlassBackground()),
-          Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                child: TextField(
-                  controller: _searchController,
-                  decoration: InputDecoration(
-                    hintText: 'Search exercises…',
-                    prefixIcon: const Icon(Icons.search, size: 20),
-                    suffixIcon: _query.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.clear, size: 20),
-                            onPressed: () => _searchController.clear(),
-                          )
-                        : null,
+          ScreenHeader.pushed(
+            title: 'Exercise library',
+            meta: activeCount == null
+                ? null
+                : '$activeCount exercise${activeCount == 1 ? '' : 's'}',
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.gutter),
+            child: TextField(
+              controller: _searchController,
+              style: context.type.body,
+              decoration: InputDecoration(
+                hintText: 'Search exercises',
+                prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                suffixIcon: _query.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.close_rounded, size: 20),
+                        tooltip: 'Clear search',
+                        onPressed: () => _searchController.clear(),
+                      )
+                    : null,
+              ),
+            ),
+          ),
+          if (all != null) _buildFilters(all),
+          const SizedBox(height: AppSpace.xs),
+          Expanded(
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              child: allExercisesAsync.when(
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (e, _) =>
+                    Center(child: Text('Error: $e', style: context.type.meta)),
+                data: (allExercises) =>
+                    _buildList(allExercises, muscleMapAsync.valueOrNull ?? {}),
+              ),
+            ),
+          ),
+          if (all != null)
+            ColoredBox(
+              color: c.background,
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpace.gutter,
+                    AppSpace.sm,
+                    AppSpace.gutter,
+                    AppSpace.lg,
+                  ),
+                  child: PrimaryButton(
+                    label: 'New exercise',
+                    icon: Icons.add_rounded,
+                    onPressed: () => _showExerciseDialog(
+                      all: all,
+                      muscleMap: muscleMapAsync.valueOrNull ?? {},
+                    ),
                   ),
                 ),
               ),
-              if (allExercisesAsync.valueOrNull != null)
-                Builder(
-                  builder: (context) {
-                    final all = allExercisesAsync.valueOrNull!;
-                    final customCount =
-                        all.where((e) => !e.archived && e.canonicalKey == null).length;
-                    final archivedCount = all.where((e) => e.archived).length;
-                    if (customCount == 0 && archivedCount == 0 && !_customOnly && !_showArchived) {
-                      return const SizedBox.shrink();
-                    }
-                    return Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                      child: Row(
-                        children: [
-                          FilterChip(
-                            label: Text(
-                              'Custom ($customCount)',
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                            selected: _customOnly,
-                            onSelected: (v) => setState(() => _customOnly = v),
-                            visualDensity: VisualDensity.compact,
-                          ),
-                          if (archivedCount > 0 || _showArchived) ...[
-                            const SizedBox(width: 8),
-                            FilterChip(
-                              label: Text(
-                                'Archived ($archivedCount)',
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                              selected: _showArchived,
-                              onSelected: (v) =>
-                                  setState(() => _showArchived = v),
-                              visualDensity: VisualDensity.compact,
-                            ),
-                          ],
-                        ],
-                      ),
-                    );
-                  },
-                ),
-              Expanded(
-                child: allExercisesAsync.when(
-                  loading: () =>
-                      const Center(child: CircularProgressIndicator()),
-                  error: (e, _) => Center(child: Text('Error: $e')),
-                  data: (allExercises) {
-                    final exercises = allExercises.where((e) {
-                      if (!_showArchived && e.archived) return false;
-                      if (_customOnly && e.canonicalKey != null) return false;
-                      return true;
-                    }).toList();
-                    final muscleMap = muscleMapAsync.valueOrNull ?? {};
-                    final grouped = _group(exercises, muscleMap);
-                    if (grouped.isEmpty) {
-                      return Center(
-                        child: Text(
-                          _query.isEmpty
-                              ? 'No matching exercises.'
-                              : 'No results for "$_query"',
-                          style:
-                              Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurface
-                                        .withValues(alpha: 0.5),
-                                  ),
-                        ),
-                      );
-                    }
-                    // Sort groups: Needs review first, then region/muscle
-                    // order (kMuscleGroups), then Cardio / Untracked last.
-                    final groupOrder = [
-                      _needsReviewGroup,
-                      ...kMuscleGroups,
-                      _untrackedGroup,
-                    ];
-                    final categories = grouped.keys.toList()
-                      ..sort((a, b) {
-                        final ai = groupOrder.indexOf(a);
-                        final bi = groupOrder.indexOf(b);
-                        final ai2 = ai < 0 ? groupOrder.length : ai;
-                        final bi2 = bi < 0 ? groupOrder.length : bi;
-                        return ai2.compareTo(bi2);
-                      });
+            ),
+        ],
+      ),
+    );
+  }
 
-                    return ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 88),
-                      itemCount: categories.fold<int>(
-                        0,
-                        (sum, cat) => sum + 1 + grouped[cat]!.length,
+  /// "Custom" and "Archived" filters as a row of [Choice]s. Hidden when the
+  /// library has neither custom nor archived exercises.
+  Widget _buildFilters(List<Exercise> all) {
+    final customCount = all
+        .where((e) => !e.archived && e.canonicalKey == null)
+        .length;
+    final archivedCount = all.where((e) => e.archived).length;
+    if (customCount == 0 &&
+        archivedCount == 0 &&
+        !_customOnly &&
+        !_showArchived) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.gutter,
+        AppSpace.sm,
+        AppSpace.gutter,
+        0,
+      ),
+      child: Wrap(
+        spacing: AppSpace.sm,
+        runSpacing: AppSpace.sm,
+        children: [
+          Choice(
+            label: 'Custom · $customCount',
+            selected: _customOnly,
+            onSelected: (v) => setState(() => _customOnly = v),
+          ),
+          if (archivedCount > 0 || _showArchived)
+            Choice(
+              label: 'Archived · $archivedCount',
+              selected: _showArchived,
+              onSelected: (v) => setState(() => _showArchived = v),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildList(
+    List<Exercise> allExercises,
+    Map<int, List<ExerciseMuscle>> muscleMap,
+  ) {
+    final exercises = allExercises.where((e) {
+      if (!_showArchived && e.archived) return false;
+      if (_customOnly && e.canonicalKey != null) return false;
+      return true;
+    }).toList();
+    final grouped = _group(exercises, muscleMap);
+    if (grouped.isEmpty) {
+      return ListView(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.gutter,
+          vertical: AppSpace.xl,
+        ),
+        children: [
+          EmptyState(
+            icon: Icons.search_rounded,
+            title: _query.isEmpty
+                ? 'No matching exercises.'
+                : 'No results for "$_query"',
+          ),
+        ],
+      );
+    }
+    // Sort groups: Needs review first, then region/muscle order
+    // (kMuscleGroups), then Cardio / Untracked last.
+    final groupOrder = [_needsReviewGroup, ...kMuscleGroups, _untrackedGroup];
+    final categories = grouped.keys.toList()
+      ..sort((a, b) {
+        final ai = groupOrder.indexOf(a);
+        final bi = groupOrder.indexOf(b);
+        final ai2 = ai < 0 ? groupOrder.length : ai;
+        final bi2 = bi < 0 ? groupOrder.length : bi;
+        return ai2.compareTo(bi2);
+      });
+
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.gutter,
+        0,
+        AppSpace.gutter,
+        AppSpace.lg,
+      ),
+      itemCount: categories.length,
+      itemBuilder: (_, i) {
+        final cat = categories[i];
+        final items = grouped[cat]!;
+        return Padding(
+          padding: const EdgeInsets.only(bottom: AppSpace.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              GroupLabel(
+                cat,
+                trailing: Text('${items.length}', style: context.type.meta),
+              ),
+              AppCard.rows(
+                children: [
+                  for (final exercise in items)
+                    ExerciseLibraryRow(
+                      exercise: exercise,
+                      muscles:
+                          muscleMap[exercise.id] ?? const <ExerciseMuscle>[],
+                      onTap: () => _showExerciseDialog(
+                        existing: exercise,
+                        all: allExercises,
+                        muscleMap: muscleMap,
                       ),
-                      itemBuilder: (_, index) {
-                        var remaining = index;
-                        for (final cat in categories) {
-                          if (remaining == 0) {
-                            return _MuscleGroupHeader(
-                              label: cat,
-                              count: grouped[cat]!.length,
-                              isNeedsReview: cat == _needsReviewGroup,
-                            );
-                          }
-                          remaining--;
-                          final items = grouped[cat]!;
-                          if (remaining < items.length) {
-                            final exercise = items[remaining];
-                            final muscles =
-                                muscleMap[exercise.id] ?? const <ExerciseMuscle>[];
-                            return _ExerciseRow(
-                              exercise: exercise,
-                              muscles: muscles,
-                              onTap: () => _showExerciseDialog(
-                                existing: exercise,
-                                all: allExercises,
-                                muscleMap: muscleMap,
-                              ),
-                              onMerge: () =>
-                                  _startMergeFlow(exercise, allExercises),
-                              onLongPress: () => _confirmDelete(exercise),
-                            );
-                          }
-                          remaining -= items.length;
-                        }
-                        return const SizedBox.shrink();
-                      },
-                    );
-                  },
-                ),
+                      onMerge: () => _startMergeFlow(exercise, allExercises),
+                      onLongPress: () => _confirmDelete(exercise),
+                    ),
+                ],
               ),
             ],
           ),
-        ],
-      ),
-      floatingActionButton: allExercisesAsync.whenOrNull(
-        data: (exercises) => FloatingActionButton(
-          onPressed: () => _showExerciseDialog(
-            all: exercises,
-            muscleMap: muscleMapAsync.valueOrNull ?? {},
-          ),
-          child: const Icon(Icons.add),
-        ),
-      ),
+        );
+      },
     );
   }
 }
 
-class _AssignmentPill extends StatelessWidget {
-  final String label;
-  final bool isPrimary;
-  const _AssignmentPill({required this.label, required this.isPrimary});
-
-  @override
-  Widget build(BuildContext context) {
-    final color =
-        isPrimary ? const Color(0xFF818CF8) : Colors.white.withValues(alpha: 0.6);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
-      ),
-      child: Text(
-        isPrimary ? '● $label' : label,
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: isPrimary ? FontWeight.w700 : FontWeight.w600,
-          color: color,
-        ),
-      ),
-    );
-  }
-}
-
-class _ExerciseRow extends StatelessWidget {
-  final Exercise exercise;
-  final List<ExerciseMuscle> muscles;
-  final VoidCallback onTap;
-  final VoidCallback onMerge;
-  final VoidCallback onLongPress;
-  const _ExerciseRow({
-    required this.exercise,
-    required this.muscles,
-    required this.onTap,
-    required this.onMerge,
-    required this.onLongPress,
+/// Body of the merge confirmation: what moves from [source] to [target].
+class _MergeImpact extends StatelessWidget {
+  const _MergeImpact({
+    required this.source,
+    required this.target,
+    required this.details,
   });
 
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          onLongPress: onLongPress,
-          borderRadius: BorderRadius.circular(16),
-          child: Container(
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.05),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: exercise.muscleNeedsReview
-                    ? const Color(0xFFFBBF24).withValues(alpha: 0.4)
-                    : Colors.white.withValues(alpha: 0.09),
-                width: 1.5,
-              ),
-            ),
-            padding: const EdgeInsets.fromLTRB(14, 13, 10, 11),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Name row
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        exercise.name,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.2,
-                          color: exercise.archived
-                              ? Colors.white.withValues(alpha: 0.55)
-                              : null,
-                        ),
-                      ),
-                    ),
-                    if (exercise.archived) ...[
-                      const SizedBox(width: 6),
-                      const _Badge(
-                        label: 'ARCHIVED',
-                        color: Color(0xFFF97316),
-                      ),
-                    ] else if (exercise.canonicalKey == null) ...[
-                      const SizedBox(width: 6),
-                      const _Badge(
-                        label: 'CUSTOM',
-                        color: Color(0xFF38BDF8),
-                      ),
-                    ],
-                    if (exercise.muscleNeedsReview) ...[
-                      const SizedBox(width: 6),
-                      const _Badge(
-                        label: 'NEEDS REVIEW',
-                        color: Color(0xFFFBBF24),
-                        icon: Icons.error_outline_rounded,
-                      ),
-                    ],
-                    if (exercise.isTimedMode) ...[
-                      const SizedBox(width: 6),
-                      const _Badge(
-                        label: 'TIMED',
-                        color: Color(0xFF6366F1),
-                      ),
-                    ] else if (exercise.isBodyweightReps) ...[
-                      const SizedBox(width: 6),
-                      const _Badge(
-                        label: 'BODYWEIGHT',
-                        color: Color(0xFF34D399),
-                      ),
-                    ],
-                    const SizedBox(width: 4),
-                    IconButton(
-                      onPressed: onMerge,
-                      icon: Icon(
-                        Icons.merge_type_rounded,
-                        size: 19,
-                        color: Colors.white.withValues(alpha: 0.45),
-                      ),
-                      tooltip: 'Merge into another exercise',
-                      visualDensity: VisualDensity.compact,
-                      constraints: const BoxConstraints(
-                        minWidth: 32,
-                        minHeight: 32,
-                      ),
-                      padding: EdgeInsets.zero,
-                    ),
-                  ],
-                ),
-                // Muscle chips
-                if (muscles.isNotEmpty) ...[
-                  const SizedBox(height: 7),
-                  Wrap(
-                    spacing: 5,
-                    runSpacing: 4,
-                    children: [
-                      for (final m in muscles)
-                        _AssignmentPill(
-                          label: m.muscle,
-                          isPrimary: m.role == kMuscleRolePrimary,
-                        ),
-                    ],
-                  ),
-                ] else if (!exercise.muscleNeedsReview) ...[
-                  const SizedBox(height: 7),
-                  Text(
-                    'Not tracked for muscle volume',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: Colors.white.withValues(alpha: 0.3),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Badge extends StatelessWidget {
-  final String label;
-  final Color color;
-  final IconData? icon;
-  const _Badge({required this.label, required this.color, this.icon});
+  final String source;
+  final String target;
+  final List<String> details;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: 10, color: color),
-            const SizedBox(width: 3),
+    final c = context.colors;
+    final t = context.type;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: AppSpace.md,
+      children: [
+        Text('Merge "$source" into "$target"?'),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: AppSpace.xs,
+          children: [
+            for (final d in details)
+              Text(d, style: t.body.copyWith(color: c.text)),
           ],
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              color: color,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MuscleGroupHeader extends StatelessWidget {
-  const _MuscleGroupHeader({
-    required this.label,
-    required this.count,
-    this.isNeedsReview = false,
-  });
-
-  final String label;
-  final int count;
-  final bool isNeedsReview;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = isNeedsReview
-        ? const Color(0xFFFBBF24)
-        : Theme.of(context).colorScheme.primary;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 16, 4, 6),
-      child: Row(
-        children: [
-          Text(
-            label.toUpperCase(),
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: color,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 1.2,
-                ),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            '$count',
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurface
-                      .withValues(alpha: 0.4),
-                ),
-          ),
-        ],
-      ),
+        ),
+        Text(
+          'All history and references will move to "$target", and '
+          '"$source" will be removed.',
+        ),
+      ],
     );
   }
 }
@@ -913,108 +631,65 @@ class _MergeTargetPickerSheetState extends State<_MergeTargetPickerSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
+    final t = context.type;
     final filtered = _query.isEmpty
         ? widget.candidates
         : widget.candidates
-            .where((e) => matchesExerciseSearch(e.name, _query))
-            .toList();
+              .where((e) => matchesExerciseSearch(e.name, _query))
+              .toList();
 
-    return DraggableScrollableSheet(
-      initialChildSize: 0.75,
-      minChildSize: 0.45,
-      maxChildSize: 0.92,
-      expand: false,
-      builder: (ctx, scrollCtrl) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return AppSheet(
+      title: 'Merge "${widget.source.name}" into…',
+      subtitle:
+          'Pick the exercise that should receive all logged sets, WOD '
+          'entries, challenges, and notes.',
+      scrollableChild: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Center(
-            child: Container(
-              margin: const EdgeInsets.only(top: 12, bottom: 10),
-              width: 36,
-              height: 4,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(2),
-              ),
+          TextField(
+            controller: _searchCtrl,
+            autofocus: true,
+            style: t.body,
+            onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
+            decoration: InputDecoration(
+              hintText: 'Search target exercise',
+              prefixIcon: const Icon(Icons.search_rounded, size: 20),
+              suffixIcon: _query.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(Icons.close_rounded, size: 20),
+                      tooltip: 'Clear search',
+                      onPressed: () {
+                        _searchCtrl.clear();
+                        setState(() => _query = '');
+                      },
+                    )
+                  : null,
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 2, 20, 4),
-            child: Text(
-              'Merge "${widget.source.name}" into…',
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.3,
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
-            child: Text(
-              'Pick the exercise that should receive all logged sets, WOD entries, challenges, and notes.',
-              style: TextStyle(
-                fontSize: 12,
-                color: Colors.white.withValues(alpha: 0.55),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: TextField(
-              controller: _searchCtrl,
-              autofocus: true,
-              onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
-              decoration: InputDecoration(
-                hintText: 'Search target exercise…',
-                prefixIcon: const Icon(Icons.search, size: 20),
-                suffixIcon: _query.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.clear, size: 18),
-                        onPressed: () {
-                          _searchCtrl.clear();
-                          setState(() => _query = '');
-                        },
-                      )
-                    : null,
-              ),
-            ),
-          ),
+          const SizedBox(height: AppSpace.sm),
           Expanded(
             child: filtered.isEmpty
                 ? Center(
                     child: Text(
                       'No matching target exercises',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.45),
-                      ),
+                      style: t.body.copyWith(color: c.textMuted),
                     ),
                   )
                 : ListView.builder(
-                    controller: scrollCtrl,
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
+                    padding: const EdgeInsets.only(bottom: AppSpace.lg),
                     itemCount: filtered.length,
                     itemBuilder: (_, i) {
                       final item = filtered[i];
-                      return ListTile(
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        title: Text(
-                          item.name,
-                          style: const TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        trailing: item.canonicalKey != null
-                            ? const Icon(
-                                Icons.verified_rounded,
-                                size: 16,
-                                color: Color(0xFF34D399),
-                              )
-                            : null,
-                        onTap: () => Navigator.pop(ctx, item),
+                      return ListRow(
+                        title: item.name,
+                        subtitle: [
+                          item.mode.shortLabel,
+                          if (item.canonicalKey == null) 'custom',
+                        ].join(' · '),
+                        chevron: false,
+                        onTap: () => Navigator.pop(context, item),
                       );
                     },
                   ),

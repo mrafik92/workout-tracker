@@ -19,19 +19,22 @@ lib/screens/log/
     session_sounds.dart          # WAV tone generators for beeps/ticks/done cues
     session_sound_player.dart    # SessionSoundPlayer service (players + haptics + play* cues)
   widgets/                        # Presentational widgets (no business logic)
-    session_common.dart          # Shared leaves: StatusBadge, ReadOnlyField, ActionTile,
-                                  #   TimedSetInput, SuggestionBadge
-    history_chip_row.dart        # "Last" / PR history chips + expandable last-session table
-    set_row.dart                 # SetRowItem (per-set row) + SetRow (active editable stepper)
-                                  #   + StepperField + StepBtn
-    check_circle_button.dart     # Animated "mark set done" check button
-    rpe_sheet.dart               # Optional RPE (rate of perceived exertion) picker sheet
+    session_common.dart          # Shared leaves: ActionTile, TimedSetInput,
+                                  #   SuggestionLine (+ suggestionText)
+    history_chip_row.dart        # Tappable "Last: … · PR …" line + expandable last-session table
+    set_row.dart                 # SetRowItem (per-set row: number, ValueFields, done toggle)
+                                  #   + SetRow (editable fields of the current set)
+    check_circle_button.dart     # 44 DoneToggle that marks the current set done
+    rir_sheet.dart               # Optional RIR (reps in reserve) picker sheet (showRirSheet)
+    numeric_keypad.dart          # In-app keypad sheet for weight / reps / duration
+    exercise_notes_sheet.dart    # Saved notes for an exercise
+    exercise_swap_sheet.dart     # Saved variations + "Other exercise…"
     exercise_card.dart           # ExerciseCard — a single standalone exercise
     circuit_card.dart            # CircuitCard + CircuitExerciseSection + RoundRowItem
-    config_stepper.dart          # ConfigStepper (+ _cfgBtn) used when adding an exercise
+    config_stepper.dart          # ConfigStepper used when adding an exercise
     exercise_library_sheet.dart  # ExerciseLibrarySheet — searchable exercise picker
-    rest_pill.dart               # Floating rest-timer pill
-    resume_prompt_overlay.dart   # ResumePromptOverlay (+ PromptAction) resume/restart/discard
+    rest_pill.dart               # Rest timer card (RingTimer + Skip) above the list
+    resume_prompt_overlay.dart   # ResumePromptOverlay: resume / restart / discard panel
     countdown_overlay.dart       # CountdownOverlay for circuit autopilot ("3…2…1")
 ```
 

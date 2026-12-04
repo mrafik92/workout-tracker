@@ -1,6 +1,6 @@
 # Workout Tracker — Project Reference
 
-A Flutter app for structured, progressive-overload training. Dark "Liquid Glass" aesthetic (deep midnight `#0F172A`, soft indigo `#818CF8`, electric sky `#38BDF8`). Built with Drift (SQLite), Riverpod, and Material 3.
+A Flutter app for structured, progressive-overload training. Flat, quiet interface in a dark charcoal theme (`#1C1C20` background, `#26262B` cards, white primary buttons, one ice-blue accent `#7FBCF0` for data) with a neutral light counterpart; green, red and gold appear only for meaning. Inter throughout. Built with Drift (SQLite), Riverpod, and Material 3.
 
 ---
 
@@ -181,11 +181,18 @@ Log and chart bodyweight over time.
 
 ## UI System
 
-- **GlassBackground** — animated blobs that BackdropFilter blurs
-- **LiquidGlassContainer** — frosted glass card (blur + tint + border)
-- **GlassRoute** — custom page route with glass transition
-- **VibrantText** — high-contrast text widget
-- **CelebrationOverlay** — shown after finishing a workout
+The design system is [`docs/specs/2026-12-03-ui-rework-design.md`](docs/specs/2026-12-03-ui-rework-design.md).
+
+- **Tokens** (`lib/theme/app_theme.dart`, the single theme file): `AppColors` (`context.colors`,
+  dark and light), `AppTypography` (`context.type`), `AppSpace`, `AppRadius`
+- **Component kit** (`lib/widgets/ui/`, import `ui.dart`): `AppCard`, `CardHeader`, `GroupLabel`,
+  `PrimaryButton`, `SecondaryButton`, `TextAction`, `IconAction`, `ValueField`, `CounterField`,
+  `LabeledField`, `DoneToggle`, `IconTile`, `StatusBadge`, `Delta`, `Segmented`, `Choice`,
+  `WheelPicker`, `ProgressBar`, `StatBlock`, `ListRow`, `ScreenHeader`, `AppTabBar`, `AppSheet` +
+  `showAppSheet`, `showAppConfirm`, `EmptyState`, `RingTimer` and the chart helpers. Every component
+  is previewed in the debug-only component gallery (Hub → Developer)
+- **GlassRoute** — custom page route transition
+- **CelebrationOverlay** — PR and workout-finished celebrations
 
 ---
 

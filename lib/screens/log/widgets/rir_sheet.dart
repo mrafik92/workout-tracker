@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../../utils/rir_conversion.dart';
+import '../../../widgets/ui/ui.dart';
 
 /// Which context the sheet is being shown in — controls title/subtitle
 /// copy only; the picker itself is identical.
@@ -17,7 +19,29 @@ class RirPick {
   const RirPick(this.rir);
 }
 
-/// Bottom sheet for picking an RIR (Reps In Reserve) value.
+/// Opens [RirSheet] as a kit bottom sheet.
+Future<RirPick?> showRirSheet(
+  BuildContext context, {
+  RirSheetMode mode = RirSheetMode.logged,
+  String? exerciseName,
+  int? setNumber,
+  double? initialRir,
+}) {
+  return showAppSheet<RirPick>(
+    context,
+    builder: (_) => RirSheet(
+      mode: mode,
+      exerciseName: exerciseName,
+      setNumber: setNumber,
+      initialRir: initialRir,
+    ),
+  );
+}
+
+/// Bottom sheet for picking an RIR (Reps In Reserve) value, shown after
+/// every logged set. Twelve large options in a 3 × 4 grid, hardest first;
+/// one tap picks and closes. "Skip" (or swiping down) leaves the set
+/// without an effort value.
 ///
 /// Replaces the old RPE sheet: RIR = 10 − RPE, and the scale is inverted —
 /// lower RIR means harder (0 = failure) rather than higher = harder.
@@ -43,12 +67,17 @@ class _RirSheetState extends State<RirSheet> {
   static const _hintPrefKey = 'rir_transition_hint_dismissed';
 
   double? _selected;
+
+  /// Whether [_selected] is a real choice. "None" is a value too (null), so
+  /// nothing is highlighted until the user taps or an initial value exists.
+  bool _hasPick = false;
   bool _showHint = false;
 
   @override
   void initState() {
     super.initState();
     _selected = widget.initialRir;
+    _hasPick = widget.initialRir != null;
     _maybeShowTransitionHint();
   }
 
@@ -65,7 +94,10 @@ class _RirSheetState extends State<RirSheet> {
   }
 
   void _select(double? rir) {
-    setState(() => _selected = rir);
+    setState(() {
+      _selected = rir;
+      _hasPick = true;
+    });
     Future.delayed(const Duration(milliseconds: 300), () {
       if (mounted) Navigator.of(context).pop(RirPick(rir));
     });
@@ -74,77 +106,34 @@ class _RirSheetState extends State<RirSheet> {
   @override
   Widget build(BuildContext context) {
     final isTarget = widget.mode == RirSheetMode.target;
-    final title = isTarget ? 'Target RIR' : 'How many reps were left?';
+    final subtitle = isTarget
+        ? 'Most working sets use 1–3 · lower is harder'
+        : [
+            if (widget.setNumber != null) 'Set ${widget.setNumber}',
+            ?widget.exerciseName,
+            'lower is harder',
+          ].join(' · ');
 
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFF1E2030), Color(0xFF0F172A)],
-        ),
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 12,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 24,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 36,
-            height: 4,
-            margin: const EdgeInsets.only(bottom: 14),
-            decoration: BoxDecoration(
-              color: Colors.white24,
-              borderRadius: BorderRadius.circular(2),
+    return AppSheet(
+      title: isTarget ? 'Target RIR' : 'How many reps were left?',
+      subtitle: subtitle,
+      trailing: isTarget
+          ? null
+          : TextAction(
+              label: 'Skip',
+              onPressed: () => Navigator.of(context).pop(),
             ),
-          ),
-          Text(title,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w800, color: Colors.white)),
-          const SizedBox(height: 4),
-          Text(
-            isTarget
-                ? 'How hard this should be. Most working sets use 1–3 RIR.'
-                : 'Set ${widget.setNumber} · ${widget.exerciseName} · optional',
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 10, color: Colors.white38),
-          ),
-          const SizedBox(height: 14),
-          const Divider(color: Colors.white12, height: 1),
-          const SizedBox(height: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           if (_showHint) ...[
             _TransitionHint(onDismiss: _dismissHint),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpace.md),
           ],
-          const Text(
-            'Lower RIR = harder · 0 = failure',
-            style: TextStyle(
-                fontSize: 9,
-                fontWeight: FontWeight.w600,
-                color: Colors.white38,
-                letterSpacing: 0.3),
-          ),
-          const SizedBox(height: 10),
-          RirChipRow(
-            selected: _selected,
+          RirGrid(
+            selected: _hasPick ? _selected : null,
+            hasSelection: _hasPick,
             onSelected: _select,
-            emphasizeQuickPicks: isTarget,
-          ),
-          const SizedBox(height: 12),
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 200),
-            child: _selected == null
-                ? const Text(
-                    'Tap to log · swipe down to skip',
-                    key: ValueKey('hint'),
-                    style: TextStyle(fontSize: 9, color: Colors.white24),
-                  )
-                : _SelectedSummary(key: ValueKey(_selected), rir: _selected!),
           ),
         ],
       ),
@@ -152,116 +141,134 @@ class _RirSheetState extends State<RirSheet> {
   }
 }
 
-/// Horizontally scrollable RIR chip row, hardest (None, then 0) on the left
-/// to easiest (5+) on the right.
-class RirChipRow extends StatelessWidget {
+/// The RIR options as a 3-column grid of large tiles, hardest (0) first and
+/// "None" last. Each tile shows the value, a small effort dot and its
+/// microcopy. The selected tile is a `cta` fill, like a [Choice].
+class RirGrid extends StatelessWidget {
   final double? selected;
-  final ValueChanged<double?> onSelected;
-  final bool emphasizeQuickPicks;
 
-  const RirChipRow({
+  /// Whether [selected] (which may be null for "None") is a real choice.
+  final bool hasSelection;
+  final ValueChanged<double?> onSelected;
+
+  const RirGrid({
     super.key,
     required this.selected,
+    required this.hasSelection,
     required this.onSelected,
-    this.emphasizeQuickPicks = false,
   });
 
-  // Not `const`: double elements can't use primitive equality in constant
-  // collections.
-  static final _quickPicks = {1.0, 2.0, 3.0};
+  /// Hardest → easiest, then "None" (not recorded) in the last slot.
+  static final List<double?> _order = [
+    ...rirPickerValues.whereType<double>(),
+    null,
+  ];
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 52,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: rirPickerValues.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 6),
-        itemBuilder: (context, i) {
-          final value = rirPickerValues[i];
-          return _RirChip(
-            value: value,
-            isSelected: value == selected,
-            emphasize: emphasizeQuickPicks &&
-                value != null &&
-                _quickPicks.contains(value),
-            onTap: () => onSelected(value),
-          );
-        },
-      ),
+    final rows = <List<double?>>[
+      for (var i = 0; i < _order.length; i += 3)
+        _order.sublist(i, (i + 3).clamp(0, _order.length)),
+    ];
+    return Column(
+      spacing: AppSpace.sm,
+      children: [
+        for (final row in rows)
+          Row(
+            spacing: AppSpace.sm,
+            children: [
+              for (final value in row)
+                Expanded(
+                  child: _RirTile(
+                    value: value,
+                    isSelected: hasSelection && value == selected,
+                    onTap: () => onSelected(value),
+                  ),
+                ),
+            ],
+          ),
+      ],
     );
   }
 }
 
-class _RirChip extends StatelessWidget {
+class _RirTile extends StatelessWidget {
   final double? value; // null = "None"
   final bool isSelected;
-  final bool emphasize;
   final VoidCallback onTap;
 
-  const _RirChip({
+  const _RirTile({
     required this.value,
     required this.isSelected,
-    required this.emphasize,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final color = value == null ? Colors.white54 : rirColor(value!);
-    final label = value == null ? 'None' : fmtRir(value!);
-    final semanticsLabel = value == null
+    final c = context.colors;
+    final t = context.type;
+    final v = value;
+    final label = v == null ? 'None' : fmtRir(v);
+    final micro = v == null ? 'not recorded' : (rirMicrocopy[v] ?? '');
+    final semanticsLabel = v == null
         ? 'Clear RIR, effort not recorded'
-        : rirSemanticsLabel(value!);
+        : rirSemanticsLabel(v);
+    final fg = isSelected ? c.onCta : c.text;
 
     return Semantics(
       button: true,
       selected: isSelected,
       label: semanticsLabel,
-      child: GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-          padding: EdgeInsets.symmetric(horizontal: emphasize ? 14 : 10),
-          decoration: BoxDecoration(
-            color: isSelected
-                ? color.withValues(alpha: 0.22)
-                : Colors.white.withValues(alpha: 0.07),
-            border: Border.all(
-              color: isSelected
-                  ? color.withValues(alpha: 0.9)
-                  : Colors.white.withValues(alpha: 0.10),
-              width: isSelected ? 1.5 : 1,
-            ),
-            borderRadius: BorderRadius.circular(11),
-          ),
-          child: Center(
-            child: value == null
-                ? Icon(Icons.remove_circle_outline,
-                    size: 18, color: isSelected ? color : Colors.white38)
-                : Row(
-                    mainAxisSize: MainAxisSize.min,
+      excludeSemantics: true,
+      child: Material(
+        color: isSelected ? c.cta : c.surfaceHigh,
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          highlightColor: c.pressedOverlay,
+          splashColor: c.pressedOverlay,
+          child: SizedBox(
+            height: 64,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
                     children: [
-                      if (isSelected) ...[
-                        Icon(Icons.check, size: 12, color: color),
-                        const SizedBox(width: 3),
+                      if (v != null) ...[
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: rirColor(v, c),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: AppSpace.sm),
                       ],
                       Text(
                         label,
-                        style: TextStyle(
-                          fontSize: emphasize ? 13 : 12,
-                          fontWeight: isSelected || emphasize
-                              ? FontWeight.w800
-                              : FontWeight.w600,
-                          color: isSelected
-                              ? color
-                              : Colors.white.withValues(alpha: 0.7),
+                        style: (v == null ? t.body : t.statSmall).copyWith(
+                          color: fg,
+                          fontWeight: v == null ? FontWeight.w600 : null,
                         ),
                       ),
                     ],
                   ),
+                  Text(
+                    micro,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: t.meta.copyWith(
+                      color: isSelected ? c.onCta : c.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -269,72 +276,39 @@ class _RirChip extends StatelessWidget {
   }
 }
 
+/// One-time note about the switch from RPE: an inset row with a dismiss.
 class _TransitionHint extends StatelessWidget {
   final VoidCallback onDismiss;
   const _TransitionHint({required this.onDismiss});
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.md,
+        AppSpace.xs,
+        0,
+        AppSpace.xs,
+      ),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.06),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
-        borderRadius: BorderRadius.circular(12),
+        color: c.surfaceHigh,
+        borderRadius: BorderRadius.circular(AppRadius.control),
       ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.swap_vert_rounded, size: 16, color: Colors.white54),
-          const SizedBox(width: 8),
+          Icon(Icons.swap_vert_rounded, size: 18, color: c.textMuted),
+          const SizedBox(width: AppSpace.sm),
           Expanded(
             child: Text(
-              'Switched from RPE: RIR is inverted — lower RIR means harder. '
-              'RIR = 10 − RPE.',
-              style: TextStyle(
-                  fontSize: 10,
-                  color: Colors.white.withValues(alpha: 0.6),
-                  height: 1.3),
+              'Switched from RPE: lower RIR means harder. RIR = 10 − RPE.',
+              style: context.type.meta,
             ),
           ),
-          GestureDetector(
-            onTap: onDismiss,
-            child: const Padding(
-              padding: EdgeInsets.only(left: 6),
-              child: Icon(Icons.close, size: 14, color: Colors.white38),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SelectedSummary extends StatelessWidget {
-  final double rir;
-  const _SelectedSummary({super.key, required this.rir});
-
-  @override
-  Widget build(BuildContext context) {
-    final color = rirColor(rir);
-    final micro = rirMicrocopy[rir] ?? '';
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(micro, style: const TextStyle(fontSize: 10, color: Colors.white54)),
-          Text(
-            '${fmtRir(rir)} RIR',
-            style: TextStyle(
-                fontSize: 14, fontWeight: FontWeight.w800, color: color),
+          IconAction.bare(
+            icon: Icons.close_rounded,
+            tooltip: 'Dismiss',
+            onPressed: onDismiss,
           ),
         ],
       ),

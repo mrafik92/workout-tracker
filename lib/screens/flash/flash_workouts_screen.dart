@@ -8,81 +8,105 @@ import '../../database/app_database.dart';
 import '../../providers/database_provider.dart';
 import '../../providers/flash_workouts_providers.dart';
 import '../../services/notification_service.dart';
-import '../../widgets/glass_background.dart';
 import '../../widgets/glass_route.dart';
-import '../../widgets/liquid_glass_container.dart';
 import '../../widgets/reminder_schedule_picker.dart';
+import '../../widgets/ui/ui.dart';
 import '../log/active_session_screen.dart';
 import '../settings/wod_exercise_setup_screen.dart';
+import 'widgets/flash_workout_card.dart';
 
+/// Hub → Flash workouts: short routines outside the program (mobility,
+/// abs). One card per workout and "New flash workout" pinned at the bottom.
 class FlashWorkoutsScreen extends ConsumerWidget {
   const FlashWorkoutsScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.colors;
     final flashAsync = ref.watch(flashWorkoutsProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Flash Workouts')),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => showFlashWorkoutDialog(context, ref, null),
-        icon: const Icon(Icons.add),
-        label: const Text('Add Flash Workout'),
-      ),
-      body: Stack(
+      backgroundColor: c.background,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Positioned.fill(child: GlassBackground()),
-          flashAsync.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (e, _) => Center(child: Text('Error: $e')),
-            data: (workouts) {
-              if (workouts.isEmpty) {
-                return Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.bolt_rounded,
-                          size: 64, color: Colors.white.withValues(alpha: 0.3)),
-                      const SizedBox(height: 16),
-                      Text(
-                        'No flash workouts yet',
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              color: Colors.white.withValues(alpha: 0.4),
-                            ),
+          const ScreenHeader.pushed(title: 'Flash workouts'),
+          Expanded(
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              child: flashAsync.when(
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (e, _) =>
+                    Center(child: Text('Error: $e', style: context.type.meta)),
+                data: (workouts) {
+                  if (workouts.isEmpty) {
+                    return const Center(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: AppSpace.gutter,
+                        ),
+                        child: EmptyState(
+                          icon: Icons.bolt_rounded,
+                          title: 'No flash workouts yet',
+                          message:
+                              'Quick routines like mobility or abs, outside '
+                              'your program',
+                        ),
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Create quick routines like mobility or abs outside your main program.',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: Colors.white.withValues(alpha: 0.25),
+                    );
+                  }
+                  return ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpace.gutter,
+                      AppSpace.xs,
+                      AppSpace.gutter,
+                      AppSpace.xl,
+                    ),
+                    itemCount: workouts.length,
+                    separatorBuilder: (_, _) =>
+                        const SizedBox(height: AppSpace.cardGap),
+                    itemBuilder: (_, i) {
+                      final wod = workouts[i];
+                      return _FlashWorkoutTile(
+                        key: ValueKey(wod.id),
+                        wod: wod,
+                        onEditExercises: () async {
+                          await Navigator.of(context).push(
+                            glassRoute(
+                              WodExerciseSetupScreen(wodTemplateId: wod.id),
                             ),
-                      ),
-                    ],
-                  ),
-                );
-              }
-
-              return ListView.builder(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-                itemCount: workouts.length,
-                itemBuilder: (_, i) {
-                  final wod = workouts[i];
-                  return _FlashWorkoutTile(
-                    wod: wod,
-                    onEditExercises: () async {
-                      await Navigator.of(context).push(
-                        glassRoute(WodExerciseSetupScreen(wodTemplateId: wod.id)),
+                          );
+                          ref.invalidate(flashWorkoutResultProvider(wod.id));
+                        },
+                        onEditSettings: () =>
+                            showFlashWorkoutDialog(context, ref, wod),
+                        onDelete: () => _confirmDelete(context, ref, wod),
                       );
-                      ref.invalidate(flashWorkoutResultProvider(wod.id));
                     },
-                    onEditSettings: () =>
-                        showFlashWorkoutDialog(context, ref, wod),
-                    onDelete: () => _confirmDelete(context, ref, wod),
                   );
                 },
-              );
-            },
+              ),
+            ),
+          ),
+          ColoredBox(
+            color: c.background,
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpace.gutter,
+                  AppSpace.sm,
+                  AppSpace.gutter,
+                  AppSpace.lg,
+                ),
+                child: PrimaryButton(
+                  label: 'New flash workout',
+                  icon: Icons.add_rounded,
+                  onPressed: () => showFlashWorkoutDialog(context, ref, null),
+                ),
+              ),
+            ),
           ),
         ],
       ),
@@ -90,33 +114,25 @@ class FlashWorkoutsScreen extends ConsumerWidget {
   }
 
   Future<void> _confirmDelete(
-      BuildContext context, WidgetRef ref, WodTemplate wod) async {
+    BuildContext context,
+    WidgetRef ref,
+    WodTemplate wod,
+  ) async {
     final db = ref.read(databaseProvider);
     final sessions = await db.sessionsDao.getSessionsForWodTemplate(wod.id);
     if (!context.mounted) return;
 
     final hasHistory = sessions.isNotEmpty;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete Flash Workout'),
-        content: Text(
-          hasHistory
-              ? 'Archive "${wod.name}"? Your ${sessions.length} logged session${sessions.length == 1 ? '' : 's'} will be preserved in History.'
-              : 'Delete "${wod.name}"?',
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
-          FilledButton(
-            style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(ctx).colorScheme.error),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(hasHistory ? 'Archive' : 'Delete'),
-          ),
-        ],
-      ),
+    final confirmed = await showAppConfirm(
+      context,
+      title: hasHistory ? 'Archive flash workout?' : 'Delete flash workout?',
+      message: hasHistory
+          ? 'Archive "${wod.name}"? Your ${sessions.length} logged '
+                'session${sessions.length == 1 ? '' : 's'} will be preserved '
+                'in History.'
+          : 'Delete "${wod.name}"?',
+      confirmLabel: hasHistory ? 'Archive' : 'Delete',
+      destructive: true,
     );
     if (confirmed == true) {
       if (hasHistory) {
@@ -142,9 +158,9 @@ Future<void> showFlashWorkoutDialog(
   bool openExercisesOnCreate = true,
 }) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
-  final form = await showDialog<_FlashWorkoutFormData>(
-    context: context,
-    builder: (_) => _FlashWorkoutDialog(existing: existing),
+  final form = await showAppSheet<_FlashWorkoutFormData>(
+    context,
+    builder: (_) => _FlashWorkoutSheet(existing: existing),
   );
   if (form == null) return;
 
@@ -158,15 +174,17 @@ Future<void> showFlashWorkoutDialog(
   }
 
   if (existing == null) {
-    final id = await dao.insertWodTemplate(WodTemplatesCompanion.insert(
-      phaseId: const Value(null),
-      wodNumber: 0,
-      name: form.name,
-      restSeconds: Value(form.restSeconds),
-      reminderDays: Value(form.reminderDays),
-      reminderHour: Value(form.reminderHour),
-      reminderMinute: Value(form.reminderMinute),
-    ));
+    final id = await dao.insertWodTemplate(
+      WodTemplatesCompanion.insert(
+        phaseId: const Value(null),
+        wodNumber: 0,
+        name: form.name,
+        restSeconds: Value(form.restSeconds),
+        reminderDays: Value(form.reminderDays),
+        reminderHour: Value(form.reminderHour),
+        reminderMinute: Value(form.reminderMinute),
+      ),
+    );
     createdId = id;
     ref.invalidate(flashWorkoutsProvider);
     if (form.reminderHour != null && form.reminderMinute != null) {
@@ -179,14 +197,16 @@ Future<void> showFlashWorkoutDialog(
       );
     }
   } else {
-    await dao.updateFlashWorkoutFields(WodTemplatesCompanion(
-      id: Value(existing.id),
-      name: Value(form.name),
-      restSeconds: Value(form.restSeconds),
-      reminderDays: Value(form.reminderDays),
-      reminderHour: Value(form.reminderHour),
-      reminderMinute: Value(form.reminderMinute),
-    ));
+    await dao.updateFlashWorkoutFields(
+      WodTemplatesCompanion(
+        id: Value(existing.id),
+        name: Value(form.name),
+        restSeconds: Value(form.restSeconds),
+        reminderDays: Value(form.reminderDays),
+        reminderHour: Value(form.reminderHour),
+        reminderMinute: Value(form.reminderMinute),
+      ),
+    );
     ref.invalidate(flashWorkoutsProvider);
     ref.invalidate(flashWorkoutResultProvider(existing.id));
     await NotificationService.cancelFlashWorkoutReminder(existing.id);
@@ -216,9 +236,9 @@ Future<void> showFlashWorkoutDialog(
   }
 
   if (createdId != null && openExercisesOnCreate && context.mounted) {
-    await Navigator.of(context).push(
-      glassRoute(WodExerciseSetupScreen(wodTemplateId: createdId)),
-    );
+    await Navigator.of(
+      context,
+    ).push(glassRoute(WodExerciseSetupScreen(wodTemplateId: createdId)));
     ref.invalidate(flashWorkoutResultProvider(createdId));
   }
 }
@@ -239,16 +259,17 @@ class _FlashWorkoutFormData {
   });
 }
 
-class _FlashWorkoutDialog extends ConsumerStatefulWidget {
+/// "New flash workout" / "Edit flash workout": name, default rest and the
+/// reminder. Pops a [_FlashWorkoutFormData] on save.
+class _FlashWorkoutSheet extends StatefulWidget {
   final WodTemplate? existing;
-  const _FlashWorkoutDialog({required this.existing});
+  const _FlashWorkoutSheet({required this.existing});
 
   @override
-  ConsumerState<_FlashWorkoutDialog> createState() =>
-      _FlashWorkoutDialogState();
+  State<_FlashWorkoutSheet> createState() => _FlashWorkoutSheetState();
 }
 
-class _FlashWorkoutDialogState extends ConsumerState<_FlashWorkoutDialog> {
+class _FlashWorkoutSheetState extends State<_FlashWorkoutSheet> {
   late final TextEditingController _nameCtrl;
   bool _reminderEnabled = false;
   int _reminderHour = 8;
@@ -296,88 +317,72 @@ class _FlashWorkoutDialogState extends ConsumerState<_FlashWorkoutDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return AlertDialog(
-      title: Text(_isEditing ? 'Edit Flash Workout' : 'Add Flash Workout'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TextField(
-              controller: _nameCtrl,
-              autofocus: true,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(
-                labelText: 'Workout name',
-                hintText: 'e.g. Daily Mobility, 8-min Abs',
-              ),
-            ),
-            const SizedBox(height: 18),
-            // ── Rest timer stepper ──────────────────────────────────────
-            Row(
-              children: [
-                Icon(Icons.timer_outlined,
-                    size: 18, color: scheme.onSurface.withValues(alpha: 0.6)),
-                const SizedBox(width: 8),
-                Text('Default rest',
-                    style: Theme.of(context).textTheme.bodyMedium),
-                const Spacer(),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  onPressed: _restSeconds > 15
-                      ? () => setState(() => _restSeconds -= 15)
-                      : null,
-                  icon: const Icon(Icons.remove_circle_outline, size: 20),
-                ),
-                Text('${_restSeconds}s',
-                    style: const TextStyle(fontWeight: FontWeight.w700)),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  onPressed: _restSeconds < 300
-                      ? () => setState(() => _restSeconds += 15)
-                      : null,
-                  icon: const Icon(Icons.add_circle_outline, size: 20),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            ReminderSchedulePicker(
-              enabled: _reminderEnabled,
-              onEnabledChanged: (v) => setState(() => _reminderEnabled = v),
-              hour: _reminderHour,
-              minute: _reminderMinute,
-              onTimeChanged: (h, m) => setState(() {
-                _reminderHour = h;
-                _reminderMinute = m;
-              }),
-              daysMask: _reminderDays,
-              onDaysChanged: (mask) => setState(() => _reminderDays = mask),
-            ),
-          ],
-        ),
+    final canSave = _nameCtrl.text.trim().isNotEmpty;
+    return AppSheet(
+      title: _isEditing ? 'Edit flash workout' : 'New flash workout',
+      primary: PrimaryButton(
+        label: _isEditing ? 'Save' : 'Create and add exercises',
+        onPressed: canSave ? _save : null,
       ),
-      actions: [
-        TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel')),
-        FilledButton(
-          onPressed: _save,
-          child: Text(_isEditing ? 'Save' : 'Create & Add Exercises'),
-        ),
-      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpace.lg,
+        children: [
+          LabeledField(
+            label: 'Name',
+            child: TextField(
+              controller: _nameCtrl,
+              autofocus: !_isEditing,
+              textCapitalization: TextCapitalization.sentences,
+              style: context.type.body,
+              decoration: const InputDecoration(
+                hintText: 'e.g. Daily mobility, 8-min abs',
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+          ),
+          LabeledField(
+            label: 'Default rest',
+            child: ValueField(
+              value: '$_restSeconds',
+              unit: 's',
+              semanticLabel: 'Default rest',
+              onDecrement: _restSeconds > 15
+                  ? () => setState(() => _restSeconds -= 15)
+                  : null,
+              onIncrement: _restSeconds < 300
+                  ? () => setState(() => _restSeconds += 15)
+                  : null,
+            ),
+          ),
+          ReminderSchedulePicker(
+            enabled: _reminderEnabled,
+            onEnabledChanged: (v) => setState(() => _reminderEnabled = v),
+            hour: _reminderHour,
+            minute: _reminderMinute,
+            onTimeChanged: (h, m) => setState(() {
+              _reminderHour = h;
+              _reminderMinute = m;
+            }),
+            daysMask: _reminderDays,
+            onDaysChanged: (mask) => setState(() => _reminderDays = mask),
+          ),
+        ],
+      ),
     );
   }
 }
 
-class _FlashWorkoutTile extends ConsumerWidget {
+/// Reads one flash workout's facts and in-progress state and shows them as
+/// a [FlashWorkoutCard].
+class _FlashWorkoutTile extends ConsumerStatefulWidget {
   final WodTemplate wod;
   final VoidCallback onEditExercises;
   final VoidCallback onEditSettings;
   final VoidCallback onDelete;
 
   const _FlashWorkoutTile({
+    super.key,
     required this.wod,
     required this.onEditExercises,
     required this.onEditSettings,
@@ -385,129 +390,78 @@ class _FlashWorkoutTile extends ConsumerWidget {
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
+  ConsumerState<_FlashWorkoutTile> createState() => _FlashWorkoutTileState();
+}
+
+class _FlashWorkoutTileState extends ConsumerState<_FlashWorkoutTile> {
+  bool _inProgress = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkProgress();
+  }
+
+  /// A saved, unfinished session lives under `workout_progress_<id>`.
+  Future<void> _checkProgress() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final has = prefs.containsKey('workout_progress_${widget.wod.id}');
+      if (mounted && has != _inProgress) setState(() => _inProgress = has);
+    } catch (_) {}
+  }
+
+  Future<void> _start() async {
+    final wod = widget.wod;
+    final result = ref.read(flashWorkoutResultProvider(wod.id)).valueOrNull;
+    if (result == null || result.items.isEmpty) {
+      widget.onEditExercises();
+      return;
+    }
+    HapticFeedback.mediumImpact();
+    await Navigator.of(
+      context,
+    ).push(glassRoute(ActiveSessionScreen(result: result)));
+    ref.invalidate(flashWorkoutResultProvider(wod.id));
+    await _checkProgress();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final wod = widget.wod;
     final result = ref.watch(flashWorkoutResultProvider(wod.id)).valueOrNull;
-    final consistency =
-        ref.watch(flashWorkoutConsistencyProvider(wod.id)).valueOrNull;
+    final consistency = ref
+        .watch(flashWorkoutConsistencyProvider(wod.id))
+        .valueOrNull;
     final days =
         ref.watch(flashWorkoutLast7DaysProvider(wod.id)).valueOrNull ??
-            List.filled(7, false);
-    final doneToday = days.isNotEmpty && days.last;
+        List.filled(7, false);
 
-    final accentColor = doneToday ? Colors.green : const Color(0xFF38BDF8);
-    final exerciseCount = result?.allExercises.length ?? 0;
-
-    final parts = <String>[
-      '$exerciseCount exercise${exerciseCount == 1 ? '' : 's'}',
-    ];
-    if (wod.reminderHour != null && wod.reminderMinute != null) {
-      parts.add(NotificationService.formatReminderSchedule(
-        wod.reminderDays,
-        wod.reminderHour!,
-        wod.reminderMinute!,
-      ));
-    }
-    if (consistency != null) {
-      final (done, outOf) = consistency;
-      parts.add('$done/$outOf days');
-    }
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: LiquidGlassContainer(
-        borderRadius: 20,
-        blurSigma: 10,
-        padding: EdgeInsets.zero,
-        child: Container(
-          decoration: BoxDecoration(
-            border: Border(
-              left: BorderSide(color: accentColor, width: 4),
-            ),
-          ),
-          child: ListTile(
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-            leading: GestureDetector(
-              onTap: () async {
-                if (result == null || result.items.isEmpty) {
-                  onEditExercises();
-                  return;
-                }
-                HapticFeedback.mediumImpact();
-                await Navigator.of(context).push(
-                  glassRoute(ActiveSessionScreen(result: result)),
-                );
-                ref.invalidate(flashWorkoutResultProvider(wod.id));
-              },
-              child: Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: accentColor.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  doneToday ? Icons.check_rounded : Icons.play_arrow_rounded,
-                  size: 22,
-                  color: accentColor,
-                ),
-              ),
-            ),
-            title: Text(wod.name,
-                style: const TextStyle(fontWeight: FontWeight.w600)),
-            subtitle: Text(
-              parts.join('  ·  '),
-              style: theme.textTheme.bodySmall
-                  ?.copyWith(color: cs.onSurface.withValues(alpha: 0.5)),
-            ),
-            onTap: onEditExercises,
-            trailing: PopupMenuButton<_FlashAction>(
-              icon: const Icon(Icons.more_vert),
-              onSelected: (action) {
-                switch (action) {
-                  case _FlashAction.exercises:
-                    onEditExercises();
-                  case _FlashAction.settings:
-                    onEditSettings();
-                  case _FlashAction.delete:
-                    onDelete();
-                }
-              },
-              itemBuilder: (_) => [
-                const PopupMenuItem(
-                  value: _FlashAction.exercises,
-                  child: ListTile(
-                    leading: Icon(Icons.fitness_center_outlined),
-                    title: Text('Edit exercises'),
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                ),
-                const PopupMenuItem(
-                  value: _FlashAction.settings,
-                  child: ListTile(
-                    leading: Icon(Icons.tune_outlined),
-                    title: Text('Name & reminder'),
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                ),
-                PopupMenuItem(
-                  value: _FlashAction.delete,
-                  child: ListTile(
-                    leading: Icon(Icons.delete_outline, color: cs.error),
-                    title:
-                        Text('Delete', style: TextStyle(color: cs.error)),
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    return FlashWorkoutCard(
+      name: wod.name,
+      exerciseCount: result?.allExercises.length ?? 0,
+      reminder: wod.reminderHour != null && wod.reminderMinute != null
+          ? NotificationService.formatReminderSchedule(
+              wod.reminderDays,
+              wod.reminderHour!,
+              wod.reminderMinute!,
+            )
+          : null,
+      consistency: consistency,
+      inProgress: _inProgress,
+      doneToday: days.isNotEmpty && days.last,
+      onTap: widget.onEditExercises,
+      onStart: _start,
+      onAction: (action) {
+        switch (action) {
+          case FlashWorkoutAction.exercises:
+            widget.onEditExercises();
+          case FlashWorkoutAction.settings:
+            widget.onEditSettings();
+          case FlashWorkoutAction.delete:
+            widget.onDelete();
+        }
+      },
     );
   }
 }
-
-enum _FlashAction { exercises, settings, delete }

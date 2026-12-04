@@ -4,9 +4,9 @@ import '../../database/app_database.dart';
 import '../../providers/program_providers.dart';
 import '../../providers/daily_tasks_providers.dart';
 import '../../providers/flash_workouts_providers.dart';
-import '../../widgets/glass_background.dart';
-import '../../widgets/glass_card.dart';
 import '../../widgets/glass_route.dart';
+import '../../widgets/ui/ui.dart';
+import '../settings/profile_screen.dart';
 import '../settings/program_list_screen.dart';
 import 'widgets/challenges_home_section.dart';
 import 'widgets/supplements_home_card.dart';
@@ -25,189 +25,165 @@ class HomeScreen extends ConsumerWidget {
     final tasksAsync = ref.watch(dailyTasksProvider);
     final flashWorkoutsAsync = ref.watch(flashWorkoutsProvider);
 
-    return Stack(
+    return Column(
       children: [
-        const Positioned.fill(child: GlassBackground()),
-        CustomScrollView(
-          slivers: [
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                MediaQuery.of(context).padding.top + 12,
-                16,
-                MediaQuery.of(context).padding.bottom + 50,
-              ),
-              sliver: activeProgramAsync.when(
-                loading: () => const SliverFillRemaining(
-                  child: Center(child: CircularProgressIndicator()),
+        ScreenHeader(
+          meta: _todayLabel(DateTime.now()),
+          title: 'Today',
+          trailing: IconAction(
+            icon: Icons.person_rounded,
+            tooltip: 'Profile',
+            onPressed: () =>
+                Navigator.of(context).push(glassRoute(const ProfileScreen())),
+          ),
+        ),
+        Expanded(
+          child: MediaQuery.removePadding(
+            context: context,
+            removeTop: true,
+            child: CustomScrollView(
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    AppSpace.gutter,
+                    AppSpace.xs,
+                    AppSpace.gutter,
+                    MediaQuery.of(context).padding.bottom + 96,
+                  ),
+                  sliver: activeProgramAsync.when(
+                    loading: () => const SliverFillRemaining(
+                      child: Center(child: CircularProgressIndicator()),
+                    ),
+                    error: (e, _) => SliverFillRemaining(
+                      child: Center(child: Text('Error: $e')),
+                    ),
+                    data: (program) {
+                      final enabledTasks =
+                          (tasksAsync.valueOrNull ?? const <DailyTask>[])
+                              .where((t) => t.isEnabled)
+                              .toList();
+                      final flashWorkouts =
+                          flashWorkoutsAsync.valueOrNull ??
+                          const <WodTemplate>[];
+                      final cards = program == null
+                          ? _noProgramCards(
+                              context,
+                              ref,
+                              enabledTasks,
+                              flashWorkouts,
+                            )
+                          : _dashboardCards(enabledTasks, flashWorkouts);
+                      return SliverList.list(children: _spaced(cards));
+                    },
+                  ),
                 ),
-                error: (e, _) => SliverFillRemaining(
-                  child: Center(child: Text('Error: $e')),
-                ),
-                data: (program) {
-                  final enabledTasks = (tasksAsync.valueOrNull ?? const <DailyTask>[])
-                      .where((t) => t.isEnabled)
-                      .toList();
-                  final flashWorkouts =
-                      flashWorkoutsAsync.valueOrNull ?? const <WodTemplate>[];
-                  if (program == null) {
-                    return _buildNoProgramState(context, ref, enabledTasks, flashWorkouts);
-                  }
-                  return _buildDashboard(context, ref, enabledTasks, flashWorkouts);
-                },
-              ),
+              ],
             ),
-          ],
+          ),
         ),
       ],
     );
   }
 
-  List<Widget> _buildFlashWorkoutsSection(List<WodTemplate> flashWorkouts) {
-    if (flashWorkouts.isEmpty) return const [];
-    return [
-      const _SectionLabel(emoji: '⚡', label: 'FLASH WORKOUTS'),
-      const SizedBox(height: 12),
-      ...flashWorkouts.expand((w) => [
-            FlashWorkoutHomeCard(wod: w),
-            const SizedBox(height: 8),
-          ]),
-    ];
-  }
+  /// Cards separated by the 12 card gap. Cards that render nothing (no PRs
+  /// this week, still loading) collapse to zero height, so the gap after
+  /// them is the only cost.
+  static List<Widget> _spaced(List<Widget> cards) => [
+    for (var i = 0; i < cards.length; i++) ...[
+      if (i > 0) const SizedBox(height: AppSpace.cardGap),
+      cards[i],
+    ],
+  ];
 
-  Widget _buildNoProgramState(BuildContext context, WidgetRef ref,
-      List<DailyTask> enabledTasks, List<WodTemplate> flashWorkouts) {
+  List<Widget> _noProgramCards(
+    BuildContext context,
+    WidgetRef ref,
+    List<DailyTask> enabledTasks,
+    List<WodTemplate> flashWorkouts,
+  ) {
     final allPrograms =
         ref.watch(allProgramsProvider).valueOrNull ?? const <Program>[];
     final hasLibraryPrograms = allPrograms.isNotEmpty;
+    final t = context.type;
 
-    return SliverList(
-      delegate: SliverChildListDelegate([
-        GlassCard(
-          borderRadius: 32,
-          child: Column(
-            children: [
-              Icon(
-                Icons.fitness_center,
-                size: 64,
-                color: Theme.of(context).colorScheme.primary,
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'No Active Program',
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                hasLibraryPrograms
-                    ? 'You have ${allPrograms.length} saved program${allPrograms.length == 1 ? '' : 's'}. Activate one or create a new program to start training.'
-                    : 'Set up a workout program to get started with guided training.',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-              const SizedBox(height: 24),
-              FilledButton.icon(
-                onPressed: () => Navigator.of(context).push(
-                  glassRoute(
-                    ProgramListScreen(autoPromptCreate: !hasLibraryPrograms),
-                  ),
-                ),
-                icon: Icon(hasLibraryPrograms
-                    ? Icons.playlist_play_rounded
-                    : Icons.add),
-                label: Text(hasLibraryPrograms
-                    ? 'Choose or Create Program'
-                    : 'Create Program'),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 24),
-        const ChallengesHomeSection(),
-        if (flashWorkouts.isNotEmpty) ...[
-          const SizedBox(height: 26),
-          ..._buildFlashWorkoutsSection(flashWorkouts),
-        ],
-        if (enabledTasks.isNotEmpty) ...[
-          const SizedBox(height: 26),
-          SupplementsHomeCard(tasks: enabledTasks),
-        ],
-        const SizedBox(height: 16),
-      ]),
-    );
-  }
-
-  Widget _buildDashboard(BuildContext context, WidgetRef ref,
-      List<DailyTask> enabledTasks, List<WodTemplate> flashWorkouts) {
-    return SliverList(
-      delegate: SliverChildListDelegate([
-        // ── Hero card ────────────────────────────────────────────────────
-        const _SectionLabel(emoji: '🔥', label: 'TRAIN'),
-        const SizedBox(height: 12),
-        const NextWorkoutCard(),
-        const SizedBox(height: 24),
-        const ProgressiveOverloadCard(),
-        const SizedBox(height: 24),
-        const WeightGoalCard(),
-        const SizedBox(height: 12),
-        const WeeklyPRCard(),
-        const SizedBox(height: 28),
-
-        // ── Challenges ───────────────────────────────────────────────────
-        const ChallengesHomeSection(),
-
-        // ── Flash workouts ───────────────────────────────────────────────
-        if (flashWorkouts.isNotEmpty) ...[
-          const SizedBox(height: 28),
-          ..._buildFlashWorkoutsSection(flashWorkouts),
-        ],
-
-        // ── Supplements ──────────────────────────────────────────────────
-        if (enabledTasks.isNotEmpty) ...[
-          const SizedBox(height: 28),
-          SupplementsHomeCard(tasks: enabledTasks),
-        ],
-        const SizedBox(height: 24),
-      ]),
-    );
-  }
-}
-
-// ─── Section label ────────────────────────────────────────────────────────────
-
-class _SectionLabel extends StatelessWidget {
-  final String? emoji;
-  final String label;
-  const _SectionLabel({this.emoji, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(
-            color: Colors.white.withValues(alpha: 0.08),
-          ),
-        ),
-      ),
-      child: Row(
-        children: [
-          if (emoji != null) ...[
-            Text(emoji!, style: const TextStyle(fontSize: 15)),
-            const SizedBox(width: 7),
-          ],
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 0.9,
-              color: Colors.white,
+    return [
+      AppCard.hero(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const CardHeader(label: 'Program', eyebrow: true),
+            Text('No active program', style: t.title),
+            const SizedBox(height: 2),
+            Text(
+              hasLibraryPrograms
+                  ? 'You have ${allPrograms.length} saved program${allPrograms.length == 1 ? '' : 's'}. Activate one or create a new one to start training.'
+                  : 'Set up a program to get guided training.',
+              style: t.meta,
             ),
-          ),
-        ],
+            const SizedBox(height: AppSpace.lg),
+            PrimaryButton(
+              label: hasLibraryPrograms
+                  ? 'Choose or create program'
+                  : 'Create program',
+              onPressed: () => Navigator.of(context).push(
+                glassRoute(
+                  ProgramListScreen(autoPromptCreate: !hasLibraryPrograms),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
-    );
+      if (enabledTasks.isNotEmpty) SupplementsHomeCard(tasks: enabledTasks),
+      if (flashWorkouts.isNotEmpty)
+        FlashWorkoutsHomeCard(workouts: flashWorkouts),
+      const ChallengesHomeSection(),
+    ];
+  }
+
+  List<Widget> _dashboardCards(
+    List<DailyTask> enabledTasks,
+    List<WodTemplate> flashWorkouts,
+  ) {
+    return [
+      const NextWorkoutCard(),
+      const ProgressiveOverloadCard(),
+      const WeightGoalCard(),
+      const WeeklyPRCard(),
+      if (enabledTasks.isNotEmpty) SupplementsHomeCard(tasks: enabledTasks),
+      if (flashWorkouts.isNotEmpty)
+        FlashWorkoutsHomeCard(workouts: flashWorkouts),
+      const ChallengesHomeSection(),
+    ];
   }
 }
+
+// ─── Screen header: date, title and a shortcut to the profile ────────────────
+
+const _days = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+];
+const _months = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+/// "Thursday, 3 December".
+String _todayLabel(DateTime now) =>
+    '${_days[now.weekday - 1]}, ${now.day} ${_months[now.month - 1]}';
