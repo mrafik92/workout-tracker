@@ -149,9 +149,37 @@ Build these once in `lib/widgets/ui/` and use them everywhere. Each takes data i
 
 ## 6. Light theme
 
-Same structure and components. The palette becomes the neutral counterpart: background `#F4F4F6`,
-white cards, `#E9E9EE` insets, near-black text and primary button, the same blue darkened for contrast.
-The legacy rainbow light palette goes away in the last ticket.
+Same structure and components; the palette is the neutral counterpart of dark. The primary button,
+the selected segment, choice and tab are near-black with white text (the mirror of dark's white
+button). The four hues are the dark ones darkened until they pass WCAG AA (4.5:1) as text on both
+`surface` and `background`; `test/theme_contrast_test.dart` enforces this for both themes.
+
+| Token | Value | Contrast on surface / background | Use |
+|---|---|---|---|
+| `background` | `#F4F4F6` | | Screen. Flat. |
+| `surface` | `#FFFFFF` | | Cards. |
+| `surfaceHigh` | `#E9E9EE` | | Insets, tracks, secondary buttons. |
+| `sheet` | `#FFFFFF` | | Sheets and dialogs, raised over the scrim. |
+| `text` | `#1C1C20` | 17.0 / 15.5 | Titles, values, body. |
+| `textMuted` | `#66676E` | 5.6 / 5.1 | Labels, metadata, inactive tabs. |
+| `textFaint` | `#8E8F96` | 3.2 / 2.9 | Placeholders, disabled, axis labels only. |
+| `divider` | `#000000` at 8% | | Hairlines. |
+| `cta` / `onCta` | `#1C1C20` / `#FFFFFF` | | Primary button, selected segment and choice. |
+| `accent` | `#2A69A8` | 5.7 / 5.2 | Data, links. |
+| `success` | `#177A45` | 5.4 / 4.9 | Done, up. |
+| `danger` | `#C8373B` | 5.2 / 4.7 | Down, destructive. |
+| `gold` | `#8A6700` | 5.2 / 4.8 | PRs; also caution. |
+| `onSolid` | `#FFFFFF` | | Icons on a solid success / accent / gold fill. |
+| `tabBar` | `#FFFFFF` | | Floating tab bar pill. |
+| `tabSelected` / `onTabSelected` | `#1C1C20` / `#FFFFFF` | | Selected tab. |
+| `tabBarShadow` | `#000000` at 12% | | The tab bar's one shadow (dark: 35%). |
+| `heroGlow` | accent at 14% | | Hero card corner glow (dark: 24%). |
+| `scrim` | `#000000` at 40% | | Behind sheets and dialogs (dark: 60%). |
+
+Dark gains the matching `tabBar` (`#333339`), `tabSelected` (`text` at 12%), `onTabSelected` (`text`),
+`tabBarShadow`, `heroGlow` and `scrim` tokens with its existing values. The legacy multi-hue light
+palette, `AppPalette` and the unused tokens are gone; "warning" and the volume colours are `gold` and
+`danger`.
 
 ## 7. How each ticket is verified
 

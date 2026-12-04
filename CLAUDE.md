@@ -23,9 +23,8 @@ flutter test --plain-name 'substring of test name'         # single test
 flutter run                                                 # device/emulator
 ```
 
-- Baseline (2026-12-03): all 142 tests pass. `flutter analyze` reports 3 known issues: the drift
-  `TableMigration` experimental warning in the v22 migration, plus two style infos in
-  `active_session_screen.dart` and `profile_screen.dart`.
+- Baseline (2026-12-04): all 288 tests pass. `flutter analyze` reports exactly one known issue: the
+  drift `TableMigration` experimental warning in the v22 migration (`lib/database/app_database.dart`).
 - Generated `*.g.dart` files **are committed**. Regenerate and commit them with any schema/DAO change.
   Never hand-edit them.
 - CI (`build-apk.yml`) runs only on push to `main`: pub get → build_runner → signed `flutter build apk --release`
@@ -46,8 +45,11 @@ lib/
   providers/           Riverpod (hand-written, NOT riverpod_generator): StreamProvider/FutureProvider/.family
   services/            NotificationService (static), personal_record_detection
   screens/<feature>/   screens + screens/<feature>/widgets/
-  widgets/             shared UI (LiquidGlassContainer, GlassBackground, GlassRoute, CelebrationOverlay, …)
-  theme/app_theme.dart AppPalette / AppThemeData (light + dark); ThemeNotifier in providers/theme_provider.dart
+  widgets/ui/          the component kit (import ui.dart): AppCard, buttons, fields, selection, ListRow,
+                       ScreenHeader, AppTabBar, AppSheet, dialogs, EmptyState, charts
+  widgets/             other shared UI (GlassRoute transition, CelebrationOverlay, body map, reminder picker)
+  theme/app_theme.dart the single theme file: AppColors (dark + light), AppTypography, AppSpace, AppRadius,
+                       AppThemeData; ThemeNotifier (brightness only) in providers/theme_provider.dart
   utils/constants.dart muscle taxonomy (kMusclesByRegion), volume landmarks, prefs-key prefixes; re-exports catalog + sync_ids
 ```
 
@@ -114,15 +116,23 @@ lib/
 ## UI conventions
 
 - **The design system is [`docs/specs/2026-12-03-ui-rework-design.md`](docs/specs/2026-12-03-ui-rework-design.md).
-  Read it before any UI work.** It replaces the older "Liquid Glass" language: flat charcoal background,
-  flat borderless cards, insets as the only fill inside a card, plain-text metadata instead of pills,
-  one white primary button per screen, blue for data, green/red/gold only for meaning. The
-  `LiquidGlassContainer` / `GlassCard` / `GlassBackground` widgets are legacy and are being replaced by
-  the kit in `lib/widgets/ui/`; `GlassRoute` transitions stay.
-- Take colors from `context.colors` (the `AppColors` tokens in `theme/app_theme.dart`) or
-  `Theme.of(context).colorScheme`. `theme/app_theme.dart` is the single theme file: colour, type, spacing
-  and radius tokens all live there. Never hard-code hex, `Colors.white54` or an ad-hoc alpha text colour
-  in a screen; add a token instead. Both themes must work.
+  Read it before any UI work.** Flat background with nothing painted on it, flat borderless cards,
+  insets as the only fill inside a card, plain-text metadata instead of pills, one primary button per
+  screen (white in dark, near-black in light), one blue accent for data and links, green/red/gold only
+  for meaning, Inter, no emoji, no glows or gradients (except the hero card's corner glow and the tab
+  bar's shadow and fade). Sentence case everywhere.
+- Build every screen and sheet from the kit in `lib/widgets/ui/` (import `widgets/ui/ui.dart`): `AppCard`,
+  `CardHeader`, `ListRow`, `PrimaryButton` / `SecondaryButton` / `TextAction` / `IconAction`, `ValueField`,
+  `LabeledField`, `Segmented`, `Choice`, `ScreenHeader`, `AppSheet` + `showAppSheet`, `showAppConfirm`,
+  `EmptyState`, … If a component is missing, add it to the kit and to the debug gallery
+  (`lib/screens/debug/ui_gallery_screen.dart`, Hub → Developer in debug builds) instead of a one-off.
+  The old glass widgets are gone; only the `GlassRoute` transition remains.
+- Take colours from `context.colors` (`AppColors`) and text styles from `context.type` (`AppTypography`);
+  spacing and radii from `AppSpace` / `AppRadius`. `theme/app_theme.dart` is the single theme file. Never
+  hard-code hex, `Colors.*`, an ad-hoc alpha colour, a `fontSize` or an off-scale padding in a screen; add
+  a token instead. Both themes must work: `test/theme_contrast_test.dart` holds text and meaning colours
+  at WCAG AA (4.5:1) on `surface` and `background` in dark and light.
+- Destructive actions ask first with `showAppConfirm(..., destructive: true)`.
 - New screen widgets go in `screens/<feature>/widgets/` as public classes. Keep them presentational, with
   data in and callbacks out.
 
