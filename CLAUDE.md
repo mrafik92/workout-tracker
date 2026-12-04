@@ -69,11 +69,15 @@ lib/
   `ref.refreshOn(const [DataScope.sessions, …])` (`providers/data_changes_provider.dart`) for the tables
   it reads, so it refreshes after any write. Screens don't `ref.invalidate` DB-backed providers after
   writing; only providers backed by SharedPreferences still need that.
-- **Active session** (`lib/screens/log/`) is the most complex area. `ActiveSessionController` holds the
-  session's rules (cursors, completion, advance, skip/reorder/remove, save/resume, finish rows) as plain,
-  unit-tested Dart; `active_session_screen.dart` keeps timers, audio, notifications, sheets and DB work; the
-  widgets are logic-free. **Read [`lib/screens/log/ARCHITECTURE.md`](lib/screens/log/ARCHITECTURE.md) before
-  touching it.** That file covers index-based completion, reorder clamping, and the resume rules.
+- **Active session** (`lib/screens/log/`) is the most complex area. It shows one stage at a time (Lift,
+  Rest, Hold, Set up, Finish) on the always-dark session theme, inside a `StateFlood`, with the whole
+  workout in a pull-up plan sheet. `ActiveSessionController` (~830 lines) holds the session's rules
+  (cursors, stage, completion, advance, skip/reorder/remove, save/resume, finish rows) as plain,
+  unit-tested Dart; the ~3.2k-line `active_session_screen.dart` state class keeps timers, audio, the
+  workout-status notification, sheets and DB work; the stage views in `screens/log/widgets/` are
+  logic-free. **Read [`lib/screens/log/ARCHITECTURE.md`](lib/screens/log/ARCHITECTURE.md) before touching
+  it.** That file covers the stages and the flood, index-based completion, reorder clamping, and the
+  resume rules.
 
 ## Domain rules that bite
 

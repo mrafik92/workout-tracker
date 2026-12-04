@@ -18,25 +18,6 @@ void showTaskDoneFlash(BuildContext context) {
   overlay.insert(entry);
 }
 
-/// Full-screen celebration overlay — for finishing a workout.
-/// Returns when the overlay has dismissed itself (caller can then pop the route).
-Future<void> showWorkoutCompleteOverlay(BuildContext context, String wodName) {
-  final completer = Completer<void>();
-  final overlay = Overlay.of(context);
-  late OverlayEntry entry;
-  entry = OverlayEntry(
-    builder: (_) => _WorkoutCompleteOverlay(
-      wodName: wodName,
-      onDone: () {
-        if (entry.mounted) entry.remove();
-        if (!completer.isCompleted) completer.complete();
-      },
-    ),
-  );
-  overlay.insert(entry);
-  return completer.future;
-}
-
 // ─── Task done flash ───────────────────────────────────────────────────────────
 
 class _TaskDoneFlash extends StatefulWidget {
@@ -447,92 +428,4 @@ class _ConfettiPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ConfettiPainter old) => old.t != t;
-}
-
-// ─── Workout complete overlay ──────────────────────────────────────────────────
-
-class _WorkoutCompleteOverlay extends StatefulWidget {
-  final String wodName;
-  final VoidCallback onDone;
-  const _WorkoutCompleteOverlay({required this.wodName, required this.onDone});
-
-  @override
-  State<_WorkoutCompleteOverlay> createState() =>
-      _WorkoutCompleteOverlayState();
-}
-
-class _WorkoutCompleteOverlayState extends State<_WorkoutCompleteOverlay>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl;
-  late final Animation<double> _scale;
-  late final Animation<double> _fade;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 550),
-    );
-
-    _scale = CurvedAnimation(parent: _ctrl, curve: Curves.elasticOut);
-    _fade = CurvedAnimation(parent: _ctrl, curve: Curves.easeOut);
-
-    _ctrl.forward().whenComplete(() {
-      Future.delayed(const Duration(milliseconds: 1800), () {
-        if (mounted) widget.onDone();
-      });
-    });
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    final t = context.type;
-    return IgnorePointer(
-      child: Material(
-        type: MaterialType.transparency,
-        child: AnimatedBuilder(
-          animation: _fade,
-          builder: (_, child) => ColoredBox(
-            color: c.scrimAt(_fade.value),
-            child: child,
-          ),
-          child: Center(
-            child: ScaleTransition(
-              scale: _scale,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 96,
-                    height: 96,
-                    decoration: BoxDecoration(
-                      color: c.success,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.check_rounded,
-                      color: c.onSolid,
-                      size: 56,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpace.xl),
-                  Text('Workout complete', style: t.title),
-                  const SizedBox(height: AppSpace.xs),
-                  Text(widget.wodName, style: t.meta),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

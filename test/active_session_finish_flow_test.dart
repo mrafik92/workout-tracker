@@ -3,10 +3,13 @@ import 'dart:convert';
 import 'package:drift/drift.dart' show Value, Variable;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_local_notifications_platform_interface/flutter_local_notifications_platform_interface.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_local_notifications_platform_interface/flutter_local_notifications_platform_interface.dart'
+    show FlutterLocalNotificationsPlatform;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:timezone/timezone.dart' as tz;
 import 'package:workout_tracker/database/app_database.dart';
 import 'package:workout_tracker/models/next_wod_result.dart';
 import 'package:workout_tracker/models/weight_suggestion.dart';
@@ -25,19 +28,142 @@ import 'package:workout_tracker/screens/log/widgets/rir_row.dart';
 import 'package:workout_tracker/screens/log/widgets/session_common.dart';
 import 'package:workout_tracker/screens/log/widgets/session_top_bar.dart';
 import 'package:workout_tracker/screens/log/widgets/set_up_view.dart';
+import 'package:workout_tracker/services/notification_service.dart';
 import 'package:workout_tracker/services/screen_wake_lock.dart';
 import 'package:workout_tracker/widgets/ui/ui.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUpAll(() {
-    FlutterLocalNotificationsPlatform.instance =
-        _FakeFlutterLocalNotificationsPlatform();
+  setUpAll(() async {
+    FlutterLocalNotificationsPlatform.instance = _notifications;
+    await NotificationService.init();
   });
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    _notifications.reset();
+  });
+
+  // ── The workout-status notification (session spec §4) ─────────────────────
+
+  group('workout-status notification', () {
+    testWidgets('Lift shows the exercise and the set, with no timer', (
+      tester,
+    ) async {
+      await _pumpActiveSession(
+        tester,
+        configure: (builder) async {
+          await builder.addStandalone('Back Squat', sets: 2);
+          return null;
+        },
+      );
+      final status = _notifications.workoutStatus!;
+      expect(status.title, 'Back Squat');
+      expect(status.body, 'Set 1 of 2 · 0 kg × 8');
+      expect(status.details?.usesChronometer, isFalse);
+      expect(status.details?.actions, isNull);
+    });
+
+    testWidgets(
+      'Rest is titled with the exercise, counts down and names the next set',
+      (tester) async {
+        await _pumpActiveSession(
+          tester,
+          restSeconds: 90,
+          configure: (builder) async {
+            final bench = await builder.addStandalone(
+              'Bench Press',
+              sets: 3,
+              restSeconds: null,
+            );
+            await builder.addHistory({
+              bench.exercise.id: [(82.5, 8, 0), (82.5, 8, 0), (82.5, 8, 0)],
+            });
+            return null;
+          },
+        );
+        final before = DateTime.now().millisecondsSinceEpoch;
+        await _tapDone(tester);
+        expect(find.byType(RestView), findsWidgets);
+
+        final status = _notifications.workoutStatus!;
+        expect(status.title, 'Rest · Bench Press');
+        expect(status.body, 'Next · set 2 of 3 · 82.5 kg × 8');
+        expect(status.details?.usesChronometer, isTrue);
+        expect(status.details?.chronometerCountDown, isTrue);
+        expect(status.details?.when, greaterThanOrEqualTo(before + 89000));
+        expect(status.details?.actions, isNull);
+        // The rest alert (id 2002) is still scheduled for the rest's end.
+        expect(_notifications.scheduledIds, [
+          NotificationService.restAlertNotifId,
+        ]);
+      },
+    );
+
+    testWidgets(
+      'Set up is titled with the next exercise and counts down, with no rest alert',
+      (tester) async {
+        await _pumpActiveSession(
+          tester,
+          setupSeconds: 45,
+          configure: (builder) async {
+            await builder.addStandalone('Back Squat');
+            await builder.addStandalone('Deadlift', mode: 'bodyweight_reps');
+            return null;
+          },
+        );
+        final before = DateTime.now().millisecondsSinceEpoch;
+        await _tapDone(tester);
+        expect(find.byType(SetUpView), findsWidgets);
+
+        final status = _notifications.workoutStatus!;
+        expect(status.title, 'Set up · Deadlift');
+        expect(status.body, 'Next · set 1 of 1 · 8 reps');
+        expect(status.details?.usesChronometer, isTrue);
+        expect(status.details?.chronometerCountDown, isTrue);
+        expect(status.details?.when, greaterThanOrEqualTo(before + 44000));
+        expect(_notifications.scheduledIds, isEmpty);
+
+        await _pastDoneGuard(tester);
+        await tester.tap(find.text("I'm ready").first, warnIfMissed: false);
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(_notifications.workoutStatus!.title, 'Deadlift');
+        expect(_notifications.workoutStatus!.details?.usesChronometer, isFalse);
+      },
+    );
+
+    testWidgets('a circuit names the round', (tester) async {
+      await _pumpActiveSession(
+        tester,
+        configure: (builder) async {
+          await builder.addCircuit('Core', ['Plank', 'Crunch'], rounds: 2);
+          return null;
+        },
+      );
+      expect(_notifications.workoutStatus!.body, 'Round 1 of 2 · 0 kg × 8');
+      await _tapDone(tester);
+      // No rest between stations: the 15 s station set-up.
+      final status = _notifications.workoutStatus!;
+      expect(status.title, 'Set up · Crunch');
+      expect(status.body, 'Next · round 1 of 2 · 0 kg × 8');
+    });
+
+    testWidgets('Finish shows the workout as done', (tester) async {
+      await _pumpActiveSession(
+        tester,
+        configure: (builder) async {
+          await builder.addStandalone('Back Squat');
+          return null;
+        },
+      );
+      await _tapDone(tester);
+      expect(find.byType(FinishView), findsWidgets);
+      final status = _notifications.workoutStatus!;
+      expect(status.title, 'Finish · QA Workout');
+      expect(status.body, 'All sets done');
+      expect(status.details?.usesChronometer, isFalse);
+    });
   });
 
   // ── The stage loop (session spec §3) ──────────────────────────────────────
@@ -2876,8 +3002,76 @@ class _WorkoutBuilder {
   }
 }
 
-class _FakeFlutterLocalNotificationsPlatform
-    extends FlutterLocalNotificationsPlatform {
+final _notifications = _RecordingNotifications();
+
+/// A notification shown through the fake platform.
+typedef _Shown = ({
+  int id,
+  String? title,
+  String? body,
+  AndroidNotificationDetails? details,
+});
+
+/// Stands in for the Android plugin: records what is shown and scheduled,
+/// and talks to no platform channel.
+class _RecordingNotifications extends AndroidFlutterLocalNotificationsPlugin {
+  final List<_Shown> shown = [];
+  final List<int> scheduledIds = [];
+
+  void reset() {
+    shown.clear();
+    scheduledIds.clear();
+  }
+
+  /// The latest workout-status notification (id 2001).
+  _Shown? get workoutStatus => shown.where((n) => n.id == 2001).lastOrNull;
+
   @override
-  Future<void> cancel(int id) async {}
+  Future<bool> initialize(
+    AndroidInitializationSettings initializationSettings, {
+    DidReceiveNotificationResponseCallback? onDidReceiveNotificationResponse,
+    DidReceiveBackgroundNotificationResponseCallback?
+    onDidReceiveBackgroundNotificationResponse,
+  }) async => true;
+
+  @override
+  Future<void> createNotificationChannel(
+    AndroidNotificationChannel notificationChannel,
+  ) async {}
+
+  @override
+  Future<bool?> requestNotificationsPermission() async => true;
+
+  @override
+  Future<bool?> canScheduleExactNotifications() async => true;
+
+  @override
+  Future<void> show(
+    int id,
+    String? title,
+    String? body, {
+    AndroidNotificationDetails? notificationDetails,
+    String? payload,
+  }) async {
+    shown.add((id: id, title: title, body: body, details: notificationDetails));
+  }
+
+  @override
+  Future<void> zonedSchedule(
+    int id,
+    String? title,
+    String? body,
+    tz.TZDateTime scheduledDate,
+    AndroidNotificationDetails? notificationDetails, {
+    required AndroidScheduleMode scheduleMode,
+    String? payload,
+    DateTimeComponents? matchDateTimeComponents,
+  }) async {
+    scheduledIds.add(id);
+  }
+
+  @override
+  Future<void> cancel(int id, {String? tag}) async {
+    scheduledIds.remove(id);
+  }
 }

@@ -103,29 +103,30 @@ Cards shown when a program is active:
 
 When no program is set: prompt to create one + bodyweight card + daily tasks.
 
-### Active Session (`active_session_screen.dart`)
-Step-by-step workout flow:
-- One **current exercise card** at the top (with left accent border)
-- **Completed exercises** section below (green tiles)
-- **Up Next** section (dimmed tiles)
-- Progress bar in AppBar showing exercise N of M
+### Active Session (`lib/screens/log/`)
+One stage at a time, readable with the phone on the floor (spec
+`docs/specs/2026-12-04-active-session-phone-stays-down.md`; code map in
+`lib/screens/log/ARCHITECTURE.md`). The session always uses the dark "Iron and chalk" palette, and a
+colour flood fills or drains the screen to show the time left.
 
-**Per-set input:**
-- Weighted: weight stepper (±2.5 kg) + reps stepper (±1), tap value to type
-- Timed: Start Timer → running stopwatch → Stop → auto-advances after 600 ms
-
-**Rest timer overlay** (full-screen, dark):
-- Circular countdown arc
-- Duration from `wod_template.restSeconds` (default 90 s)
-- Skip button; beep + triple haptic when timer reaches 0
-- Audio: WAV generated in-memory (880 Hz, 350 ms, with fade envelope) via `audioplayers`
-
-**Session persistence:**
-- Progress auto-saved to `SharedPreferences` after every set (`workout_progress_<wodId>`)
-- On re-open: Resume / Restart / Discard overlay
-- Home card also detects saved progress before navigating in
-
-**Finish:** logs all filled sets to DB, skips unfilled sets, shows celebration overlay, pops back.
+- **Top bar**: progress segments, workout name, elapsed time, and the plan button.
+- **Lift**: the current set in large numerals with ± steppers (2.5 kg, 1 rep, 5 s; tap a numeral for
+  the keypad), the suggestion and last time, and one Done. Circuits add a Now / Then strip.
+- **Rest**: what was just logged (or "New best"), the countdown with ±15 s, an optional RIR row
+  (0–5+), and the next set. Beeps at zero and moves on by itself.
+- **Hold**: a timed set counting up to its target; tap anywhere to stop.
+- **Set up**: before a different exercise, a countdown (`wod_templates.setupSeconds`, default 60 s;
+  15 s between circuit stations; 0 turns it off) with the next exercise, its load and its newest note.
+- **Plan sheet**: the whole workout; reorder, jump to, swap, add, skip, remove, edit logged sets,
+  notes, and "Finish workout".
+- **Finish**: time, sets, volume against last time, per-exercise changes and new bests, then Save
+  workout (stores every logged set in one transaction and pops).
+- **Notification**: an ongoing status notification shows the stage ("Rest · Bench Press" with
+  "Next · set 3 of 3 · 82.5 kg × 8" and a countdown, "Set up · <next exercise>", …). State only, no
+  actions. A separate alert fires when a rest ends.
+- **Persistence**: progress, including the stage and its end time, is auto-saved to
+  `SharedPreferences` (`workout_progress_<wodId>`). On re-open: Resume / Restart / Discard; a rest or
+  set-up with time left resumes where it was. The screen stays awake during a session.
 
 ### Program Setup (`program_setup_screen.dart`)
 Multi-step wizard: program name → phases (name + week count) → review.
@@ -192,7 +193,7 @@ The design system is [`docs/specs/2026-12-03-ui-rework-design.md`](docs/specs/20
   `showAppSheet`, `showAppConfirm`, `EmptyState`, `RingTimer` and the chart helpers. Every component
   is previewed in the debug-only component gallery (Hub → Developer)
 - **GlassRoute** — custom page route transition
-- **CelebrationOverlay** — PR and workout-finished celebrations
+- **CelebrationOverlay** — task-done flash and PR celebration (History, challenges)
 
 ---
 
