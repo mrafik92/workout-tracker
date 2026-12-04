@@ -4,6 +4,11 @@ This folder implements the **live workout logging screen** (`ActiveSessionScreen
 the screen the user drives while performing a workout: logging sets, resting,
 reordering exercises, swapping/adding exercises, and finishing the session.
 
+Since the session loop (spec `docs/specs/2026-12-04-active-session-phone-stays-down.md`,
+plan ticket S9) the screen shows **one stage at a time** instead of a card list:
+a top bar, then the view for the current stage inside a `StateFlood`. See
+"Stages and the flood" below.
+
 It was refactored from a single 3,000-line file into a feature-first structure so
 the UI (widgets) is cleanly separated from the screen's logic. The session's rules
 live in a plain-Dart controller (#44) that is unit-tested without a widget tree.
@@ -23,6 +28,17 @@ lib/screens/log/
     session_sounds.dart          # WAV tone generators for beeps/ticks/done cues
     session_sound_player.dart    # SessionSoundPlayer service (players + haptics + play* cues)
   widgets/                        # Presentational widgets (no business logic)
+    session_top_bar.dart         # SessionTopBar: progress segments, name, elapsed, plan button
+    lift_view.dart               # LiftView (+ LiftSetChip): one set, numerals, steppers, Done
+    circuit_strip.dart           # CircuitStrip: Now / Then / Then in a circuit round
+    rest_view.dart               # RestView: logged line, countdown, RIR row, next set, ±15
+    rir_row.dart                 # RirRow: 0–5+ in one row (Rest, the save view, later Set up/Finish)
+    hold_view.dart               # HoldView: a running timed set; the whole surface stops it
+    set_up_view.dart             # SetUpView (not wired yet: S10)
+    plan_sheet.dart              # PlanSheet (not wired yet: S11)
+    finish_view.dart             # FinishView (not wired yet: S11)
+    # The files below drove the old card list. Nothing on screen uses them
+    # any more except the action sheets; S12 deletes what nothing imports.
     session_common.dart          # Shared leaves: ActionTile, TimedSetInput,
                                   #   SuggestionLine (+ suggestionText)
     history_chip_row.dart        # Tappable "Last: … · PR …" line + expandable last-session table
@@ -72,15 +88,23 @@ by `// ──` banner comments:
   rest/exercise timers, audio, circuit autopilot, and resume-prompt state.
 - **Lifecycle / Load**: init, app-lifecycle handling, loading history and PRs,
   building the initial set values, and resume restore (`_s.applyProgress`).
-- **Done set / PR / RIR**: `_onDoneSet` calls `_s.advanceAfterDoneSet`, then
-  detects PRs, opens the RIR sheet, and starts rest or the countdown.
+- **Done set / PR / RIR**: `_onDoneSet` calls `_s.advanceAfterDoneSet`, checks
+  the set against the PR maps (`_detectNewBest`, no overlay), remembers it as
+  `_lastLogged` and enters the next stage. RIR is picked on the Rest view's
+  `RirRow` (`_setLoggedRir` writes `rir` to that set; `rpe` is derived when the
+  session is stored).
+- **Stages**: `_enterLift`, `_startRest` / `_adjustRest` / `_skipRest` /
+  `_onRestComplete`, `_startExerciseTimer` / `_stopExerciseTimer` (Hold), and
+  `_restoreStage` after a resume.
 - **Rest / Exercise timers + Audio + Notification**: countdowns and sound cues.
 - **Save / restore / Finish**: autosave through `WorkoutProgressStore`, resume,
   and saving the finished session in one transaction (#38).
 - **Mutations**: thin wrappers that call the controller, then save progress; swap
   and add, which load history from the DB, stay here.
 - **Action sheets**: bottom sheets that call into the mutations.
-- **build()**: pure composition — wires the widgets in `widgets/` to state + callbacks.
+- **build()**: pure composition — wraps itself in `AppThemeData.session()`, then
+  the top bar and the current stage's view inside `StateFlood`; wires the
+  widgets in `widgets/` to state + callbacks.
 
 Widgets never touch the state class directly; they communicate **only via
 constructor parameters and callbacks** (e.g. `onDoneSet`, `onReorder`,
@@ -92,6 +116,52 @@ constructor parameters and callbacks** (e.g. `onDoneSet`, `onReorder`,
   `isAdHoc`, `skippedSets`). `id` is a stable unique key used for
   `ReorderableListView` and is preserved across swaps.
 - `CardState` — `active | completed | upcoming`, derived by `ActiveSessionController.cardStateFor(i)`.
+
+## Stages and the flood
+
+The controller owns the stage (`_s.stage`, `_s.stageEndsAtMs`, `enterStage`);
+the screen moves it and runs the timers. What each stage shows:
+
+| Stage | View | Flood | Entered | Leaves |
+|---|---|---|---|---|
+| Lift | `LiftView` (weighted, bodyweight, timed; circuits add `CircuitStrip`) | none | start, end of a rest | Done (or Start for a timed set) |
+| Rest | `RestView` | `rest`, or `best` when the set was a new best | a set with `restStageSeconds > 0` | zero, or the primary button |
+| Hold | `HoldView` | `hold`, rising to the target | Start (or the circuit autopilot) | Stop / a tap anywhere / the target |
+| Set up | — (S10) | | shown as Lift until S10 | |
+| Finish | — (S11) | | shown as Lift until S11 | |
+
+- **The flood** is `StateFlood(flood:, level: _level, child:)`. It builds its
+  child twice (ground ink and flood ink, clipped to the level), so **nothing
+  inside may hold a `GlobalKey`**, and views take every colour from
+  `SessionInk.of(context)`. The flood copy is out of semantics; tests that look
+  for text under a flood find two widgets and tap `.first` with
+  `warnIfMissed: false`.
+- **One animation drives the level**: `_level` (an `AnimationController`).
+  Rest drains it from `left / total` to 0 over `left` seconds (`_drainLevel`,
+  again after ±15); Hold fills it from 0 to 1 over the target. The countdown
+  text is ticked once a second by `_restTimer` / `_exerciseTicker`; only the
+  clip moves between ticks.
+- **Rest** counts down by ticks and re-reads `_restEndsAt` when the app comes
+  back (`didChangeAppLifecycleState`). At zero it beeps and moves on by itself.
+  ±15 changes the end time; when the rest outgrows its total, the total grows.
+- **Hold** stops itself at the target (the set's time, or `repRangeMin`), and
+  logs the elapsed time 700 ms later. In a circuit, a timed station starts by
+  itself after the 3-2-1 `CountdownOverlay` (the autopilot); standalone timed
+  sets start from the Start button.
+- **New best**: detection is unchanged (`personal_record_detection.dart` and
+  the PR maps). The rest's flood is `best`, the chime plays, nothing waits for
+  a tap. Editing a logged set still uses the old PR overlay (S11/S12).
+- **After the last set** Lift shows a temporary "All sets logged" view with the
+  last set's RIR row and "Save workout" (the old review sheet path). The top
+  bar's temporary "Finish" action does the same at any time. S11 replaces
+  both with the Finish stage and moves Finish into the plan sheet. Until then
+  the plan button opens the current item's action sheet.
+- **Resume**: the stage and its end time are saved with the progress. A rest
+  with time left resumes into Rest ("Back to your rest"); anything else is
+  Lift.
+- **Wake lock**: held through `screenWakeLockProvider` from `initState`,
+  released on pause and dispose, taken again on resume. Tests override the
+  provider with `FakeScreenWakeLock`.
 
 ## State management
 
@@ -109,8 +179,9 @@ the session lives exactly as long as the screen. Moving the swap/add flows
   `items[i].skipped` **or** `i < currentItemIdx`; `active` if
   `i == currentItemIdx`; else `upcoming`.
 - **Reorder is drag-and-drop only** (there is no Move Up/Down). Completed/skipped
-  cards render **without a drag handle** (`dragIndex: null`), so a done exercise
-  cannot be dragged. `ActiveSessionController.reorder` keeps `currentItemIdx` fixed
+  items are offered **no drag handle**, so a done exercise cannot be dragged
+  (the plan sheet keeps this rule once S11 wires it; `_onReorder` is kept for
+  it). `ActiveSessionController.reorder` keeps `currentItemIdx` fixed
   and clamps drops so the completed region (indices `< currentItemIdx`) never
   changes — this prevents an exercise from being falsely marked done during a
   reorder.
