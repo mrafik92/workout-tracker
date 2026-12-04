@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../database/app_database.dart';
 import '../../database/daos/sessions_dao.dart';
+import '../../models/exercise_tracking_mode.dart';
 import '../../models/personal_record_entry.dart';
 import '../../providers/database_provider.dart';
 import '../../providers/exercise_providers.dart';
@@ -628,7 +629,7 @@ class _PersonalRecordsScreenState extends ConsumerState<PersonalRecordsScreen> {
         byId[id] = pr;
       } else {
         final ex = exerciseById[id];
-        if (ex != null && !ex.isTimed && !ex.archived) {
+        if (ex != null && !ex.isTimedMode && !ex.archived) {
           byId[id] = PersonalRecordEntry(
             exerciseId: ex.id,
             exerciseName: ex.name,

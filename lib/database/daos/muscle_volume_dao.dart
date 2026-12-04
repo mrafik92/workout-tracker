@@ -4,6 +4,7 @@ import '../tables/sets_table.dart';
 import '../tables/sessions_table.dart';
 import '../tables/exercises_table.dart';
 import '../tables/exercise_muscles_table.dart';
+import '../../models/exercise_tracking_mode.dart';
 import '../../utils/constants.dart';
 
 part 'muscle_volume_dao.g.dart';
@@ -63,14 +64,15 @@ class MuscleVolumeDao extends DatabaseAccessor<AppDatabase>
       '  COUNT(*) AS contributing_sets '
       'FROM workout_sets ws '
       'JOIN workout_sessions s ON s.id = ws.session_id '
-      'JOIN exercises e ON e.id = ws.exercise_id '
+      'JOIN (SELECT x.id, ${ExerciseTrackingMode.sqlOf('x')} AS mode '
+      '      FROM exercises x) e ON e.id = ws.exercise_id '
       'JOIN exercise_muscles em ON em.exercise_id = ws.exercise_id '
       'WHERE s.date >= ? AND s.date < ? '
       '  AND em.is_active = 1 '
       '  AND em.muscle IN ($placeholders) '
       '  AND ('
-      '    (e.is_timed = 1 AND COALESCE(ws.duration_seconds, 0) > 0) '
-      '    OR (e.is_timed = 0 AND ws.reps > 0)'
+      "    (e.mode = 'timed' AND COALESCE(ws.duration_seconds, 0) > 0) "
+      "    OR (e.mode != 'timed' AND ws.reps > 0)"
       '  ) '
       'GROUP BY em.muscle',
       variables: [
