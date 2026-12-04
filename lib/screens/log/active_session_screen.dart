@@ -23,7 +23,6 @@ import 'models/session_models.dart';
 import 'audio/session_sound_player.dart';
 import 'session_formatters.dart';
 import 'widgets/session_common.dart';
-import 'widgets/exercise_card.dart';
 import 'widgets/config_stepper.dart';
 import 'widgets/exercise_library_sheet.dart';
 import 'widgets/exercise_notes_sheet.dart';
@@ -40,6 +39,7 @@ import 'widgets/session_top_bar.dart';
 import 'widgets/set_up_view.dart';
 import 'widgets/resume_prompt_overlay.dart';
 import 'widgets/countdown_overlay.dart';
+import 'widgets/coaching_note_popover.dart';
 
 enum _ProgramChangeScope { temporary, permanent }
 
@@ -82,12 +82,6 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   final Map<int, double?> _prData = {};
   final Map<int, int> _prBestReps = {};
   final Map<int, int?> _prDurationData = {};
-  /// Per standalone session item (by SessionItem.id): up to 2 variation/swap
-  /// histories for the "Last" panel.
-  final Map<int, List<ExerciseHistory>> _swapHistory = {};
-  /// Per circuit exercise (by exerciseId): up to 2 variation/swap histories
-  /// for the circuit exercise's "Last" panel.
-  final Map<int, List<ExerciseHistory>> _circuitVariationHistory = {};
 
   bool _loading = true;
   bool _saving = false;
@@ -315,21 +309,6 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
 
     // Build mutable session items from the original result
     _s.addPlannedItems(widget.result);
-
-    // Preload variation-aware "Last" histories for every standalone & circuit
-    // exercise so "Last" shows the 2 most relevant variations without needing
-    // to swap first.
-    for (final si in _s.items) {
-      switch (si.wodItem) {
-        case StandaloneWodExercise(:final entry):
-          _swapHistory[si.id] = await _buildFamilyHistories(entry.exercise);
-        case WodCircuit(:final exercises):
-          for (final ex in exercises) {
-            _circuitVariationHistory[ex.exercise.id] =
-                await _buildFamilyHistories(ex.exercise);
-          }
-      }
-    }
 
     final saved =
         await WorkoutProgressStore.load(widget.result.wodTemplate.id);
@@ -889,38 +868,66 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
 
   // ── Notification ──────────────────────────────────────────────────────────────
 
+  /// Shows the stage on the workout-status notification (session spec §4
+  /// "Notification"): state only, no actions. Rest and Set up count down to
+  /// the stage's end; a hold counts up.
   void _updateNotification() {
     if (_loading || _s.items.isEmpty) return;
-    final current = _s.currentEntry;
-    final circuit = _s.currentCircuit;
-    final contextLabel = circuit != null
-        ? 'Round ${_s.currentSetIdx + 1}/${circuit.rounds}'
-        : 'Set ${_s.currentSetIdx + 1}/${current.templateExercise.targetSets}';
+    final next = _s.upcomingSet;
     String title;
     String body;
     int? chronoMs;
-    bool countDown = false;
+    var countDown = false;
 
-    if (_countingDown) {
-      title = current.exercise.name;
-      body = '$contextLabel · Get ready...';
+    if (_s.stage == SessionStage.finish || _s.allExercisesDone) {
+      title = 'Finish · ${widget.result.wodTemplate.name}';
+      body = 'All sets done';
+    } else if (next == null) {
+      // The cursor is on a skipped item for a moment: name the workout only.
+      title = widget.result.wodTemplate.name;
+      body = '';
     } else if (_resting) {
-      title = 'Rest';
-      body = _getCurrentRestLabel();
+      title = 'Rest · ${next.entry.exercise.name}';
+      body = 'Next · ${_notificationSetLine(next)}';
       chronoMs = _stageEndsAt?.millisecondsSinceEpoch;
-      countDown = true;
+      countDown = chronoMs != null;
+    } else if (_settingUp) {
+      title = 'Set up · ${next.entry.exercise.name}';
+      body = 'Next · ${_notificationSetLine(next)}';
+      chronoMs = _stageEndsAt?.millisecondsSinceEpoch;
+      countDown = chronoMs != null;
+    } else if (_countingDown) {
+      title = next.entry.exercise.name;
+      body = 'Get ready · ${_unitOf(next)} ${next.setNumber} of ${next.totalSets}';
     } else if (_timedRunning) {
-      title = current.exercise.name;
-      body = contextLabel;
+      title = next.entry.exercise.name;
+      body = '${_capitalised(_unitOf(next))} ${next.setNumber} of ${next.totalSets} · hold';
       chronoMs = _exerciseStartTime?.millisecondsSinceEpoch;
     } else {
-      title = current.exercise.name;
-      body = contextLabel;
+      title = next.entry.exercise.name;
+      body = _capitalised(_notificationSetLine(next));
     }
 
     NotificationService.showWorkoutStatus(
       title: title, body: body, chronoMs: chronoMs, chronoCountDown: countDown,
     );
+  }
+
+  static String _unitOf(UpcomingSet next) =>
+      next.circuitExerciseIdx != null ? 'round' : 'set';
+
+  static String _capitalised(String s) =>
+      s.isEmpty ? s : '${s[0].toUpperCase()}${s.substring(1)}';
+
+  /// "set 3 of 3 · 82.5 kg × 8" (the values left out when the set has none).
+  static String _notificationSetLine(UpcomingSet next) {
+    final values = next.values;
+    final load =
+        values == null ? '' : _fmtValues(next.entry.exercise.mode, values);
+    return [
+      '${_unitOf(next)} ${next.setNumber} of ${next.totalSets}',
+      if (load.isNotEmpty) load,
+    ].join(' · ');
   }
 
   /// What the user is about to do after the current rest (shown as primary in the pill).
@@ -1035,6 +1042,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       _s.enterStage(SessionStage.finish);
     });
     unawaited(_saveProgress());
+    _updateNotification();
     unawaited(_loadPriorVolume());
   }
 
@@ -1257,6 +1265,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     });
     if (!result.moved) return;
     _saveProgress();
+    if (result.activeItemChanged) _updateNotification();
     final next = _s.upcomingSet;
     if (result.activeItemChanged && _settingUp && next != null) {
       unawaited(_loadSetUpNote(next.exerciseId));
@@ -1585,12 +1594,6 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     // back to the original clears it.
     final oldItem = _s.items[itemIdx];
     final baseId = oldItem.originalExerciseId ?? origEntry.templateExercise.exerciseId;
-    final originalExercise = baseId == origEntry.templateExercise.exerciseId
-        ? origEntry.exercise
-        : widget.result.allExercises
-            .map((e) => e.exercise)
-            .where((e) => e.id == baseId)
-            .firstOrNull;
     final trackOriginal = baseId != exercise.id;
     setState(() {
       _s.items[itemIdx] = SessionItem(
@@ -1599,126 +1602,13 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
         isAdHoc: true,
         originalExerciseId: trackOriginal ? baseId : null,
       );
-      _swapHistory.remove(oldItem.id);
       _s.setData[newEntry.templateExercise.id] = List.generate(origEntry.templateExercise.targetSets, (_) => SetData(weightKg: 0, reps: 0));
       _lastSets[exercise.id] = [];
       _prData[exercise.id] = null;
       if (itemIdx == _s.currentItemIdx) { _s.currentSetIdx = 0; _s.circuitExerciseIdx = 0; }
     });
     _loadExerciseHistory(exercise.id);
-    _loadSwapHistory(oldItem.id, exercise, trackOriginal ? (baseId, originalExercise) : null);
     _saveProgress();
-  }
-
-  /// Builds up to 2 most relevant [ExerciseHistory] tabs across [current],
-  /// its linked variations, and any swapped-from [original] exercise:
-  /// - Always puts the single most recently performed exercise in the family
-  ///   first (marked [ExerciseHistory.isLastDone] = true).
-  /// - When another family member also has history, includes [current] if
-  ///   [current] itself was logged, otherwise the 2nd most recent variation.
-  Future<List<ExerciseHistory>> _buildFamilyHistories(
-    Exercise current, [
-    (int, Exercise?)? original,
-  ]) async {
-    final db = ref.read(databaseProvider);
-    final candidatesById = <int, ({String name, ExerciseTrackingMode mode})>{
-      current.id: (name: current.name, mode: current.mode),
-    };
-
-    final curVars = await db.exerciseVariationsDao.getVariations(current.id);
-    for (final v in curVars) {
-      candidatesById.putIfAbsent(v.id, () => (name: v.name, mode: v.mode));
-    }
-
-    if (original != null) {
-      final origEx = original.$2;
-      candidatesById.putIfAbsent(
-        original.$1,
-        () => (
-          name: origEx?.name ?? 'Original',
-          mode: origEx?.mode ?? current.mode,
-        ),
-      );
-      final origVars =
-          await db.exerciseVariationsDao.getVariations(original.$1);
-      for (final v in origVars) {
-        candidatesById.putIfAbsent(v.id, () => (name: v.name, mode: v.mode));
-      }
-    }
-
-    final logged = <({
-      int exerciseId,
-      String name,
-      ExerciseTrackingMode mode,
-      int sessionId,
-      DateTime date,
-      List<WorkoutSet> sets,
-    })>[];
-
-    for (final entry in candidatesById.entries) {
-      final last = await db.setsDao.getLastSessionSetsForExercise(entry.key);
-      if (last != null && last.sets.isNotEmpty) {
-        logged.add((
-          exerciseId: entry.key,
-          name: entry.value.name,
-          mode: entry.value.mode,
-          sessionId: last.sessionId,
-          date: last.date,
-          sets: last.sets,
-        ));
-      }
-    }
-
-    if (logged.isEmpty) return const [];
-
-    logged.sort((a, b) {
-      final cmp = b.date.compareTo(a.date);
-      return cmp != 0 ? cmp : b.sessionId.compareTo(a.sessionId);
-    });
-
-    final mostRecent = logged.first;
-    final selected = [mostRecent];
-
-    if (logged.length >= 2) {
-      final currentMatch = logged
-          .where((e) =>
-              e.exerciseId == current.id &&
-              e.exerciseId != mostRecent.exerciseId)
-          .firstOrNull;
-      selected.add(currentMatch ?? logged[1]);
-    }
-
-    return [
-      for (int i = 0; i < selected.length; i++)
-        ExerciseHistory(
-          name: selected[i].name,
-          date: selected[i].date,
-          sets: selected[i].sets,
-          trackingMode: selected[i].mode,
-          isLastDone: i == 0,
-          isVariation: selected[i].exerciseId != current.id,
-        ),
-    ];
-  }
-
-  /// Loads the variation/swap family history for a standalone slot's "Last" panel.
-  Future<void> _loadSwapHistory(int itemId, Exercise current, (int, Exercise?)? original) async {
-    final histories = await _buildFamilyHistories(current, original);
-    if (!mounted) return;
-    // Ignore if the slot was swapped again while loading.
-    final stillCurrent = _s.items.any((si) =>
-        si.id == itemId &&
-        si.wodItem is StandaloneWodExercise &&
-        (si.wodItem as StandaloneWodExercise).entry.templateExercise.exerciseId == current.id);
-    if (!stillCurrent) return;
-    setState(() => _swapHistory[itemId] = histories);
-  }
-
-  Future<void> _loadCircuitVariationHistory(
-      Exercise current, [(int, Exercise?)? original]) async {
-    final histories = await _buildFamilyHistories(current, original);
-    if (!mounted) return;
-    setState(() => _circuitVariationHistory[current.id] = histories);
   }
 
   void _showSwapCircuitExerciseSheet(int itemIdx, int exIdx) {
@@ -1785,12 +1675,6 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       if (itemIdx == _s.currentItemIdx && exIdx == _s.circuitExerciseIdx) _s.currentSetIdx = 0;
     });
     _loadExerciseHistory(newExercise.id);
-    _loadCircuitVariationHistory(
-      newExercise,
-      original.exercise.id != newExercise.id
-          ? (original.exercise.id, original.exercise)
-          : null,
-    );
     _saveProgress();
   }
 
@@ -2234,7 +2118,6 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       // current item stays active (user will reach it naturally).
     });
     _loadExerciseHistory(exercise.id);
-    _loadSwapHistory(si.id, exercise, null);
     _saveProgress();
     // Finish after the last set: the added exercise is the one to lift.
     if (reopened && _s.stage == SessionStage.finish) _enterLift();
@@ -2263,7 +2146,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     _coachingNotesShownKey = key;
     final notes = entry.templateExercise.notes;
     if (notes == null || notes.trim().isEmpty) return;
-    ExerciseCard.showCoachingNotes(context, entry, entry.templateExercise);
+    showCoachingNote(context, notes);
   }
 
   /// Side margin of the stage views (the designs' 20 px; [HoldView] applies

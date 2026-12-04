@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:workout_tracker/screens/log/models/session_models.dart';
 import 'package:workout_tracker/screens/log/widgets/numeric_keypad.dart';
-import 'package:workout_tracker/screens/log/widgets/set_row.dart';
 
 void main() {
   group('NumericKeypadBuffer', () {
@@ -320,94 +318,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(result, isNull);
-    });
-  });
-
-  group('SetRow integration', () {
-    testWidgets('tapping the weight value opens the keypad and commits via onChanged', (tester) async {
-      SetData? committed;
-      await tester.pumpWidget(MaterialApp(
-        home: Scaffold(
-          body: SetRow(
-            setNumber: 1,
-            isTimed: false,
-            data: SetData(weightKg: 60, reps: 8),
-            onChanged: (d) => committed = d,
-          ),
-        ),
-      ));
-
-      await tester.tap(find.text('60 kg'));
-      await tester.pumpAndSettle();
-
-      // No system keyboard field should be present.
-      expect(find.byType(TextField), findsNothing);
-
-      await tester.tap(find.text('+2.5'));
-      await tester.pump();
-      // Weight always chains to reps next, so the primary action reads
-      // "Next ›" rather than "Done".
-      expect(find.text('Done'), findsNothing);
-      await tester.tap(find.text('Next ›'));
-      await tester.pumpAndSettle(const Duration(milliseconds: 300));
-
-      expect(committed, isNotNull);
-      expect(committed!.weightKg, 62.5);
-      expect(committed!.reps, 8);
-    });
-
-    testWidgets('weight "Next" opens the reps keypad and both commits apply', (tester) async {
-      final commits = <SetData>[];
-      await tester.pumpWidget(MaterialApp(
-        home: Scaffold(
-          body: SetRow(
-            setNumber: 1,
-            isTimed: false,
-            data: SetData(weightKg: 60, reps: 8),
-            onChanged: (d) => commits.add(d),
-          ),
-        ),
-      ));
-
-      await tester.tap(find.text('60 kg'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Next ›'));
-      await tester.pumpAndSettle(const Duration(milliseconds: 300));
-
-      // The reps keypad should now be open — confirm it without changes.
-      expect(find.text('Reps'), findsOneWidget);
-      await tester.tap(find.text('Done'));
-      await tester.pumpAndSettle();
-
-      expect(commits.length, 2);
-      expect(commits.first.weightKg, 60);
-      expect(commits.last.reps, 8);
-    });
-
-    testWidgets('duration field rounds and clamps within [5, 3600] seconds', (tester) async {
-      SetData? committed;
-      await tester.pumpWidget(MaterialApp(
-        home: Scaffold(
-          body: SetRow(
-            setNumber: 1,
-            isTimed: true,
-            data: SetData(weightKg: 0, reps: 0, durationSeconds: 30),
-            onChanged: (d) => committed = d,
-          ),
-        ),
-      ));
-
-      await tester.tap(find.text('0:30'));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('+15'));
-      await tester.tap(find.text('+15'));
-      await tester.pump();
-      await tester.tap(find.text('Done'));
-      await tester.pumpAndSettle();
-
-      expect(committed!.durationSeconds, 60);
-      expect(committed!.reps, 0);
     });
   });
 }

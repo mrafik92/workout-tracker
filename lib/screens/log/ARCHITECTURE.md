@@ -5,13 +5,16 @@ the screen the user drives while performing a workout: logging sets, resting,
 reordering exercises, swapping/adding exercises, and finishing the session.
 
 Since the session loop (spec `docs/specs/2026-12-04-active-session-phone-stays-down.md`,
-plan ticket S9) the screen shows **one stage at a time** instead of a card list:
-a top bar, then the view for the current stage inside a `StateFlood`. See
-"Stages and the flood" below.
+plan tickets S9 to S12) the screen shows **one stage at a time** (Lift, Rest, Hold,
+Set up, Finish): a top bar, then the view for the current stage inside a
+`StateFlood`. The whole workout lives in a pull-up plan sheet. The old card list
+(exercise and circuit cards, set rows, the rest pill, the RIR sheet flow, the PR
+and workout-complete overlays) is gone. See "Stages and the flood" below.
 
-It was refactored from a single 3,000-line file into a feature-first structure so
-the UI (widgets) is cleanly separated from the screen's logic. The session's rules
-live in a plain-Dart controller (#44) that is unit-tested without a widget tree.
+The session's rules live in a plain-Dart controller (#44) that is unit-tested
+without a widget tree. The screen state class (about 3,200 lines) keeps the
+effects: timers, audio, notifications, sheets and DB work. The widgets are
+presentational.
 
 ## Layout
 
@@ -21,9 +24,9 @@ lib/screens/log/
                                   #   and every rule that moves them (no Flutter, no Riverpod)
   active_session_screen.dart     # ConsumerStatefulWidget: timers, audio, notifications, sheets,
                                   #   DB loads/saves, build() composition
-  session_formatters.dart        # fmtW / fmtSec / fmtRpe — pure display formatters
+  session_formatters.dart        # fmtW / fmtSec / fmtShortDate — pure display formatters
   models/
-    session_models.dart          # SetData, SessionItem, CardState (in-memory session state)
+    session_models.dart          # SetData, SessionItem, CardState, SessionStage (in-memory session state)
   audio/
     session_sounds.dart          # WAV tone generators for beeps/ticks/done cues
     session_sound_player.dart    # SessionSoundPlayer service (players + haptics + play* cues)
@@ -32,30 +35,22 @@ lib/screens/log/
     lift_view.dart               # LiftView (+ LiftSetChip): one set, numerals, steppers, Done
     circuit_strip.dart           # CircuitStrip: Now / Then / Then in a circuit round
     rest_view.dart               # RestView: logged line, countdown, RIR row, next set, ±15
-    rir_row.dart                 # RirRow: 0–5+ in one row (Rest, the save view, later Set up/Finish)
+    rir_row.dart                 # RirRow: 0–5+ in one row (Rest, Set up after a set, Finish)
     hold_view.dart               # HoldView: a running timed set; the whole surface stops it
     set_up_view.dart             # SetUpView: next exercise, set-up countdown, load, note, ±15, I'm ready
     plan_sheet.dart              # PlanSheet: the whole workout as a pull-up sheet (plan button)
     finish_view.dart             # FinishView: time, sets, volume, changes, new bests, Save workout
-    # The files below drove the old card list. Nothing on screen uses them
-    # any more except the action sheets; S12 deletes what nothing imports.
-    session_common.dart          # Shared leaves: ActionTile, TimedSetInput,
-                                  #   SuggestionLine (+ suggestionText)
-    history_chip_row.dart        # Tappable "Last: … · PR …" line + expandable last-session table
-    set_row.dart                 # SetRowItem (per-set row: number, ValueFields, done toggle)
-                                  #   + SetRow (editable fields of the current set)
-    check_circle_button.dart     # 44 DoneToggle that marks the current set done
-    rir_sheet.dart               # Optional RIR (reps in reserve) picker sheet (showRirSheet)
+    countdown_overlay.dart       # CountdownOverlay: 3-2-1 before a timed station that no Set up precedes
+    resume_prompt_overlay.dart   # ResumePromptOverlay: resume / restart / discard panel
+    coaching_note_popover.dart   # showCoachingNote: the coaching note, popped when an exercise starts
+    session_common.dart          # ActionTile (action-sheet row) + suggestionText
     numeric_keypad.dart          # In-app keypad sheet for weight / reps / duration
-    exercise_notes_sheet.dart    # Saved notes for an exercise
-    exercise_swap_sheet.dart     # Saved variations + "Other exercise…"
-    exercise_card.dart           # ExerciseCard — a single standalone exercise
-    circuit_card.dart            # CircuitCard + CircuitExerciseSection + RoundRowItem
     config_stepper.dart          # ConfigStepper used when adding an exercise
     exercise_library_sheet.dart  # ExerciseLibrarySheet — searchable exercise picker
-    rest_pill.dart               # Rest timer card (RingTimer + Skip) above the list
-    resume_prompt_overlay.dart   # ResumePromptOverlay: resume / restart / discard panel
-    countdown_overlay.dart       # CountdownOverlay before a timed circuit station that no Set up precedes
+    exercise_notes_sheet.dart    # Saved notes for an exercise
+    exercise_swap_sheet.dart     # Saved variations + "Other exercise…"
+    rir_sheet.dart               # showRirSheet: not used by the session any more;
+                                  #   session_detail_screen still edits RIR with it
 ```
 
 ## Responsibilities
@@ -85,8 +80,8 @@ rule that changes it. It has no Flutter or Riverpod dependency, so
 `setState`. It keeps everything with side effects or UI. Its methods are grouped
 by `// ──` banner comments:
 
-- **State fields**: history/PR maps (`_lastSets`, `_prData`, `_historyExpanded`, …),
-  rest/exercise timers, audio, circuit autopilot, and resume-prompt state.
+- **State fields**: history/PR maps (`_lastSets`, `_prData`, `_prBestReps`,
+  `_prDurationData`), the stage timers, audio, and resume-prompt state.
 - **Lifecycle / Load**: init, app-lifecycle handling, loading history and PRs,
   building the initial set values, and resume restore (`_s.applyProgress`).
 - **Done set / PR / RIR**: `_onDoneSet` calls `_s.advanceAfterDoneSet`, checks
@@ -100,7 +95,8 @@ by `// ──` banner comments:
   `_restoreStage` after a resume. Rest and Set up share one countdown
   (`_stageTimer`, `_stageSecondsLeft`, `_stageTotalSeconds`, `_stageEndsAt`,
   ticked by `_startStageTicker`); `_adjustRest` is ±15 for both.
-- **Rest / Exercise timers + Audio + Notification**: countdowns and sound cues.
+- **Exercise timers + Audio**: the hold ticker, the 3-2-1 countdown, sound cues.
+- **Notification**: `_updateNotification` (see "The notification" below).
 - **Save / restore / Finish**: autosave through `WorkoutProgressStore`, resume,
   the Finish stage (`_enterFinish`, `_finishFromPlan`, `_backToWorkout`) and
   saving the finished session in one transaction (`_finish`, #38).
@@ -115,15 +111,17 @@ by `// ──` banner comments:
   widgets in `widgets/` to state + callbacks.
 
 Widgets never touch the state class directly; they communicate **only via
-constructor parameters and callbacks** (e.g. `onDoneSet`, `onReorder`,
-`onSetDataChanged`). This is what makes them independently testable and movable.
+constructor parameters and callbacks** (e.g. `LiftView.onDone`, `RestView.onAdjust`,
+`PlanSheet.onReorder`). This is what makes them independently testable and movable.
 
 ### `models/session_models.dart`
 - `SetData` — the editable value for one set (weight, reps, duration, optional rpe).
 - `SessionItem` — wraps a `WodItem` with per-session metadata (`id`, `skipped`,
   `isAdHoc`, `skippedSets`). `id` is a stable unique key used for
   `ReorderableListView` and is preserved across swaps.
-- `CardState` — `active | completed | upcoming`, derived by `ActiveSessionController.cardStateFor(i)`.
+- `CardState` — `active | completed | upcoming`, derived by `ActiveSessionController.cardStateFor(i)`
+  (the plan sheet's rows use it).
+- `SessionStage` — `lift | rest | hold | setUp | finish`, held by the controller.
 
 ## Stages and the flood
 
@@ -147,9 +145,9 @@ the screen moves it and runs the timers. What each stage shows:
 - **One animation drives the level**: `_level` (an `AnimationController`).
   Rest drains it from `left / total` to 0 over `left` seconds (`_drainLevel`,
   again after ±15); Hold fills it from 0 to 1 over the target. The countdown
-  text is ticked once a second by `_restTimer` / `_exerciseTicker`; only the
+  text is ticked once a second by `_stageTimer` / `_exerciseTicker`; only the
   clip moves between ticks.
-- **Rest** counts down by ticks and re-reads `_restEndsAt` when the app comes
+- **Rest** counts down by ticks and re-reads `_stageEndsAt` when the app comes
   back (`didChangeAppLifecycleState`). At zero it beeps and moves on by itself.
   ±15 changes the end time; when the rest outgrows its total, the total grows.
 - **Set up** runs when the next set is a different exercise (spec §3):
@@ -220,6 +218,26 @@ the screen moves it and runs the timers. What each stage shows:
   released on pause and dispose, taken again on resume. Tests override the
   provider with `FakeScreenWakeLock`.
 
+## The notification
+
+`_updateNotification` keeps the ongoing workout-status notification
+(`NotificationService.showWorkoutStatus`, id `2001`) in step with the stage.
+It is called whenever the stage, its end time or the active item changes. It
+shows state only, with no action buttons (spec §9, decision 5):
+
+| Stage | Title | Body | Timer |
+|---|---|---|---|
+| Lift | exercise | "Set 2 of 3 · 82.5 kg × 8" ("Round" in a circuit) | none |
+| Rest | "Rest · <exercise of the next set>" | "Next · set 3 of 3 · 82.5 kg × 8" | counts down to the rest's end |
+| Set up | "Set up · <next exercise>" | "Next · set 1 of 3 · 60 kg × 10" | counts down to the set-up's end |
+| Hold | exercise | "Set 1 of 3 · hold" | counts up from the start |
+| 3-2-1 | exercise | "Get ready · set 1 of 3" | none |
+| Finish | "Finish · <workout>" | "All sets done" | none |
+
+The values are left out when the set has none. The rest alert (id `2002`,
+`scheduleRestTimerAlert` / `showRestCompleteAlert`) is scheduled for a rest
+only, never for Set up. Leaving the screen cancels both.
+
 ## State management
 
 - **Riverpod** (`ConsumerStatefulWidget`, `ref.read/watch`) for data/DI: database
@@ -250,7 +268,8 @@ the session lives exactly as long as the screen. Moving the swap/add flows
 
 - Add new presentational pieces as their own file under `widgets/`, with a **public**
   class (matches `screens/home/widgets/`). Keep single-use sub-widgets private in the
-  same file.
+  same file. A stage view sits inside `StateFlood`: no `GlobalKey`, colours from
+  `SessionInk`.
 - Widgets stay logic-free: pass data in, emit events via callbacks.
 - New session rules go into `ActiveSessionController`, with a unit test. Side
   effects (timers, sound, notifications, sheets, DB) go into
