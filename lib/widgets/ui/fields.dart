@@ -249,3 +249,61 @@ class IconTile extends StatelessWidget {
     );
   }
 }
+
+/// A date in the [IconTile] shape at the start of a dated row (a logged
+/// session): 36 square, radius 10, `surfaceHigh`, the day number in `body`
+/// weight 700 over the short weekday in `textMuted`. [active] tints it
+/// like an active [IconTile] (`wash(accent)`, `accent` text) for the
+/// latest or current item.
+class DateTile extends StatelessWidget {
+  const DateTile({super.key, required this.date, this.active = false});
+
+  final DateTime date;
+  final bool active;
+
+  static const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final t = context.type;
+    final weekday = _weekdays[date.weekday - 1];
+    return Semantics(
+      label: '$weekday ${date.day}',
+      excludeSemantics: true,
+      child: Container(
+        width: 36,
+        height: 36,
+        decoration: BoxDecoration(
+          color: active ? c.wash(c.accent) : c.surfaceHigh,
+          borderRadius: BorderRadius.circular(AppRadius.tile),
+        ),
+        padding: const EdgeInsets.all(2),
+        // Scales down rather than overflowing under a large text scale.
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '${date.day}',
+                style: t.body.copyWith(
+                  fontWeight: FontWeight.w700,
+                  height: 1.1,
+                  color: active ? c.accent : c.text,
+                ),
+              ),
+              Text(
+                weekday,
+                style: t.axis.copyWith(
+                  height: 1.1,
+                  color: active ? c.accent : c.textMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -286,6 +286,32 @@ void main() {
         expect(tester.getSize(find.byType(DoneToggle)), const Size(36, 36));
       });
 
+      testWidgets('DateTile shows day over weekday in the IconTile shape', (
+        tester,
+      ) async {
+        final theme = _theme(name);
+        await tester.pumpWidget(
+          _host(
+            theme,
+            Column(
+              children: [
+                DateTile(date: DateTime(2026, 12, 1), active: true),
+                DateTile(date: DateTime(2026, 11, 29)),
+              ],
+            ),
+          ),
+        );
+        expect(find.text('1'), findsOneWidget);
+        expect(find.text('Tue'), findsOneWidget);
+        expect(find.text('29'), findsOneWidget);
+        expect(find.text('Sun'), findsOneWidget);
+        expect(tester.getSize(find.byType(DateTile).first), const Size(36, 36));
+        final c = theme.extension<AppColors>()!;
+        expect(tester.widget<Text>(find.text('1')).style!.color, c.accent);
+        expect(tester.widget<Text>(find.text('Sun')).style!.color, c.textMuted);
+        expect(tester.takeException(), isNull);
+      });
+
       testWidgets('ValueField stepper and dim, large DoneToggle, bare '
           'IconAction', (tester) async {
         final theme = _theme(name);

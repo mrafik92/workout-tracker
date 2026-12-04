@@ -802,6 +802,19 @@ class _GalleryBodyState extends State<_GalleryBody> {
                   const DoneToggle(value: true, onChanged: null),
                 ],
               ),
+              Row(
+                spacing: AppSpace.md,
+                children: [
+                  DateTile(date: DateTime(2026, 12, 1), active: true),
+                  DateTile(date: DateTime(2026, 11, 29)),
+                  Expanded(
+                    child: Text(
+                      'DateTile, for a dated row',
+                      style: context.type.meta,
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
