@@ -1115,6 +1115,58 @@ void main() {
         expect(tester.getSize(find.byType(RingTimer)).width, 144);
       });
 
+      testWidgets('CounterField steps, edits and disables a null step', (
+        tester,
+      ) async {
+        final theme = _theme(name);
+        final ctrl = TextEditingController(text: '1');
+        addTearDown(ctrl.dispose);
+        var plus = 0;
+        String? typed;
+        await tester.pumpWidget(
+          _host(
+            theme,
+            CounterField(
+              controller: ctrl,
+              unit: 'reps',
+              onIncrement: () => plus++,
+              onChanged: (v) => typed = v,
+            ),
+          ),
+        );
+        // The number is the stat style, in a 64-high inset.
+        final field = tester.widget<TextField>(find.byType(TextField));
+        expect(field.style!.fontSize, 28);
+        expect(tester.getSize(find.byType(TextField)).height, 64);
+        // Both steps show; the null minus is disabled.
+        await tester.tap(find.byIcon(Icons.remove_rounded));
+        await tester.tap(find.byIcon(Icons.add_rounded));
+        expect(plus, 1);
+        final minus = tester.widget<Icon>(find.byIcon(Icons.remove_rounded));
+        final colors = theme.extension<AppColors>()!;
+        expect(minus.color, colors.textFaint);
+        await tester.enterText(find.byType(TextField), '14');
+        expect(typed, '14');
+        expect(ctrl.text, '14');
+        expect(find.text('reps'), findsOneWidget);
+      });
+
+      testWidgets('CounterField without steps is just the field', (
+        tester,
+      ) async {
+        final theme = _theme(name);
+        final ctrl = TextEditingController(text: '80');
+        addTearDown(ctrl.dispose);
+        await tester.pumpWidget(
+          _host(
+            theme,
+            CounterField(controller: ctrl, unit: 'kg', decimal: true),
+          ),
+        );
+        expect(find.byIcon(Icons.add_rounded), findsNothing);
+        expect(find.text('80'), findsOneWidget);
+      });
+
       testWidgets('EmptyState.inline lays out on one row', (tester) async {
         final theme = _theme(name);
         var tapped = false;

@@ -131,6 +131,135 @@ class ValueField extends StatelessWidget {
   }
 }
 
+/// The one number a sheet is about, typed or stepped mid-effort: the reps
+/// of a challenge attempt, its weight. A `surfaceHigh` inset (radius 12,
+/// 64 high) holding an editable number in `stat` with its [unit] in `meta`,
+/// and, when [onDecrement] or [onIncrement] is given, a 64 square minus and
+/// plus at either side (a null one shows disabled). Big enough to hit
+/// between sets or holding a plank.
+///
+/// It edits [controller] directly (the keyboard opens on tap); read the
+/// value from the controller or [onChanged]. Inside a set row use
+/// [ValueField] instead.
+class CounterField extends StatelessWidget {
+  const CounterField({
+    super.key,
+    required this.controller,
+    this.unit,
+    this.onDecrement,
+    this.onIncrement,
+    this.onChanged,
+    this.decimal = false,
+    this.autofocus = false,
+    this.semanticLabel,
+  });
+
+  final TextEditingController controller;
+
+  /// Unit after the number ("reps", "kg").
+  final String? unit;
+
+  /// Minus button. Null disables it when [onIncrement] is given.
+  final VoidCallback? onDecrement;
+
+  /// Plus button. Null disables it when [onDecrement] is given.
+  final VoidCallback? onIncrement;
+  final ValueChanged<String>? onChanged;
+
+  /// Allow a decimal point (weights).
+  final bool decimal;
+  final bool autofocus;
+
+  /// What the number is, for screen readers ("Reps").
+  final String? semanticLabel;
+
+  static const double _height = 64;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final t = context.type;
+    final steppers = onDecrement != null || onIncrement != null;
+    final field = Semantics(
+      label: semanticLabel,
+      textField: true,
+      child: SizedBox(
+        height: _height,
+        child: TextField(
+          controller: controller,
+          autofocus: autofocus,
+          onChanged: onChanged,
+          expands: true,
+          maxLines: null,
+          minLines: null,
+          textAlign: TextAlign.center,
+          textAlignVertical: TextAlignVertical.center,
+          keyboardType: TextInputType.numberWithOptions(decimal: decimal),
+          style: t.stat.copyWith(color: c.text),
+          decoration: InputDecoration(
+            contentPadding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
+            suffixText: unit,
+            suffixStyle: t.meta,
+          ),
+        ),
+      ),
+    );
+    if (!steppers) return field;
+    return Row(
+      spacing: AppSpace.sm,
+      children: [
+        _CounterStep(
+          icon: Icons.remove_rounded,
+          tooltip: 'Decrease',
+          onTap: onDecrement,
+        ),
+        Expanded(child: field),
+        _CounterStep(
+          icon: Icons.add_rounded,
+          tooltip: 'Increase',
+          onTap: onIncrement,
+        ),
+      ],
+    );
+  }
+}
+
+class _CounterStep extends StatelessWidget {
+  const _CounterStep({required this.icon, required this.tooltip, this.onTap});
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Semantics(
+      button: true,
+      enabled: onTap != null,
+      label: tooltip,
+      child: Material(
+        color: c.surfaceHigh,
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          highlightColor: c.pressedOverlay,
+          splashColor: c.pressedOverlay,
+          child: SizedBox.square(
+            dimension: CounterField._height,
+            child: Icon(
+              icon,
+              size: 24,
+              color: onTap == null ? c.textFaint : c.text,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A `meta` label over one control in a form: "Sets" over a [ValueField],
 /// "Tracking mode" over a [Segmented], "Coaching note" over a `TextField`.
 /// [hint] adds a short `textFaint` note after the label ("optional").

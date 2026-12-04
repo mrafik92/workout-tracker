@@ -88,6 +88,18 @@ class _GalleryBodyState extends State<_GalleryBody> {
   int _tab = 0;
   double _rest = 0.62;
   int _targetSets = 3;
+  final _counter = TextEditingController(text: '12');
+
+  @override
+  void dispose() {
+    _counter.dispose();
+    super.dispose();
+  }
+
+  void _stepCounter(int by) {
+    final n = (int.tryParse(_counter.text) ?? 0) + by;
+    setState(() => _counter.text = '${n < 1 ? 1 : n}');
+  }
 
   static const _muscleNames = [
     'Chest',
@@ -1017,6 +1029,21 @@ class _GalleryBodyState extends State<_GalleryBody> {
                 ],
               ),
             ],
+          ),
+        ),
+
+        // CounterField: the reps of a challenge attempt, typed or stepped.
+        const GroupLabel('Counter field'),
+        AppCard(
+          child: CounterField(
+            controller: _counter,
+            unit: 'reps',
+            semanticLabel: 'Reps',
+            onDecrement: (int.tryParse(_counter.text) ?? 0) > 1
+                ? () => _stepCounter(-1)
+                : null,
+            onIncrement: () => _stepCounter(1),
+            onChanged: (_) => setState(() {}),
           ),
         ),
 
