@@ -18,6 +18,7 @@ class LiftRecordRow extends StatelessWidget {
     required this.onTap,
     required this.onLongPress,
     required this.onSetGoal,
+    this.trend = const [],
   });
 
   final PersonalRecordEntry record;
@@ -26,6 +27,10 @@ class LiftRecordRow extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onLongPress;
   final VoidCallback onSetGoal;
+
+  /// Recent top weights, oldest first, drawn as a small sparkline before
+  /// the record. Fewer than two points draw nothing.
+  final List<double> trend;
 
   /// The record as shown on the right: "62.5 kg", "12 reps" or "1:30".
   static String recordLabel(PersonalRecordEntry r) => r.isTimed
@@ -59,7 +64,17 @@ class LiftRecordRow extends StatelessWidget {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(recordLabel(record), style: t.body),
+          if (trend.length >= 2) ...[
+            SizedBox(width: 52, child: Sparkline(values: trend, height: 24)),
+            const SizedBox(width: AppSpace.sm),
+          ],
+          Text(
+            recordLabel(record),
+            style: t.body.copyWith(
+              color: context.colors.gold,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
           const SizedBox(width: AppSpace.xs),
           // Non-weighted lifts have no goal; keep the values aligned.
           if (record.isWeightedReps)

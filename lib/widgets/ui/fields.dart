@@ -403,24 +403,31 @@ class IconTile extends StatelessWidget {
     required this.icon,
     this.active = false,
     this.circle = false,
+    this.color,
   });
 
   final IconData icon;
+
+  /// The highlighted tile (the latest or current item): a solid fill.
   final bool active;
   final bool circle;
+
+  /// The tile's hue; `accent` by default, `danger` for a destructive row.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final hue = color ?? c.accent;
     return Container(
       width: 36,
       height: 36,
       decoration: BoxDecoration(
-        color: active ? c.wash(c.accent) : c.surfaceHigh,
+        color: active ? hue : c.wash(hue, 0.14),
         borderRadius: circle ? null : BorderRadius.circular(AppRadius.tile),
         shape: circle ? BoxShape.circle : BoxShape.rectangle,
       ),
-      child: Icon(icon, size: 18, color: active ? c.accent : c.textMuted),
+      child: Icon(icon, size: 18, color: active ? c.onSolid : hue),
     );
   }
 }

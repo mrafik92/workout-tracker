@@ -4,6 +4,8 @@ import '../../database/app_database.dart';
 import '../../providers/program_providers.dart';
 import '../../providers/daily_tasks_providers.dart';
 import '../../providers/flash_workouts_providers.dart';
+import '../../providers/theme_provider.dart';
+import '../../theme/app_theme.dart';
 import '../../widgets/glass_route.dart';
 import '../../widgets/ui/ui.dart';
 import '../settings/profile_screen.dart';
@@ -25,9 +27,15 @@ class HomeScreen extends ConsumerWidget {
     final tasksAsync = ref.watch(dailyTasksProvider);
     final flashWorkoutsAsync = ref.watch(flashWorkoutsProvider);
 
-    return Column(
+    final themeState = ref.watch(themeProvider);
+    final backdrop =
+        Theme.of(context).brightness == Brightness.dark &&
+        themeState.background == BackgroundStyle.black;
+
+    final screen = Column(
       children: [
         ScreenHeader(
+          overBackdrop: backdrop,
           meta: _todayLabel(DateTime.now()),
           title: 'Today',
           trailing: IconAction(
@@ -81,6 +89,20 @@ class HomeScreen extends ConsumerWidget {
             ),
           ),
         ),
+      ],
+    );
+    if (!backdrop) return screen;
+    return Stack(
+      children: [
+        const Positioned.fill(child: AccentGroundTint()),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: MediaQuery.sizeOf(context).height * 0.32,
+          child: const AccentBackdrop(),
+        ),
+        screen,
       ],
     );
   }

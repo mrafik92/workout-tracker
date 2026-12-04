@@ -1,6 +1,8 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../providers/theme_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/ui/ui.dart';
 
@@ -8,14 +10,14 @@ import '../../widgets/ui/ui.dart';
 /// in every state, with realistic content, so it can be judged on a device.
 /// Reached from Hub → Developer in debug builds. The "Light" / "Dark"
 /// action previews the other theme without changing the app setting.
-class UiGalleryScreen extends StatefulWidget {
+class UiGalleryScreen extends ConsumerStatefulWidget {
   const UiGalleryScreen({super.key});
 
   @override
-  State<UiGalleryScreen> createState() => _UiGalleryScreenState();
+  ConsumerState<UiGalleryScreen> createState() => _UiGalleryScreenState();
 }
 
-class _UiGalleryScreenState extends State<UiGalleryScreen> {
+class _UiGalleryScreenState extends ConsumerState<UiGalleryScreen> {
   /// Null follows the app theme; otherwise previews this brightness.
   Brightness? _preview;
 
@@ -26,8 +28,11 @@ class _UiGalleryScreenState extends State<UiGalleryScreen> {
     final theme = brightness == appBrightness
         ? Theme.of(context)
         : (brightness == Brightness.dark
-              ? AppThemeData.dark()
-              : AppThemeData.light());
+              ? AppThemeData.dark(
+                  ref.watch(themeProvider).accent,
+                  ref.watch(themeProvider).background,
+                )
+              : AppThemeData.light(ref.watch(themeProvider).accent));
     return Theme(
       data: theme,
       child: Builder(
@@ -1076,16 +1081,49 @@ class _GalleryBodyState extends State<_GalleryBody> {
           ),
         ),
         const GroupLabel('Tab bar'),
-        Center(
-          child: AppTabBar(
-            fade: false,
-            items: const [
-              AppTabItem('Today'),
-              AppTabItem('Progress'),
-              AppTabItem('Hub'),
-            ],
-            selectedIndex: _tab,
-            onSelected: (i) => setState(() => _tab = i),
+        AppTabBar(
+          fade: false,
+          showLabels: false,
+          items: const [
+            AppTabItem(
+              'Today',
+              icon: Icons.today_outlined,
+              selectedIcon: Icons.today_rounded,
+            ),
+            AppTabItem(
+              'Progress',
+              icon: Icons.insights_outlined,
+              selectedIcon: Icons.insights_rounded,
+            ),
+            AppTabItem(
+              'Hub',
+              icon: Icons.grid_view_outlined,
+              selectedIcon: Icons.grid_view_rounded,
+            ),
+          ],
+          selectedIndex: _tab,
+          onSelected: (i) => setState(() => _tab = i),
+        ),
+        const SizedBox(height: AppSpace.sm),
+        AppTabBar(
+          fade: false,
+          items: const [
+            AppTabItem('Today'),
+            AppTabItem('Progress'),
+            AppTabItem('Hub'),
+          ],
+          selectedIndex: _tab,
+          onSelected: (i) => setState(() => _tab = i),
+        ),
+        const GroupLabel('Backdrop (black background)'),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          child: SizedBox(
+            height: 160,
+            child: ColoredBox(
+              color: context.colors.background,
+              child: const AccentBackdrop(),
+            ),
           ),
         ),
         const GroupLabel('Empty state'),

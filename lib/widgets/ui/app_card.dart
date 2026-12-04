@@ -4,8 +4,8 @@ import '../../theme/app_theme.dart';
 import 'buttons.dart';
 import 'list_row.dart';
 
-/// The one card of the app: a flat `surface` block, radius 20, padding 16,
-/// no border and no shadow. Cards sit on the screen background; inside a card
+/// The one card of the app: a `surface` block, radius 20, padding 16, no
+/// border, lifted off the background by one soft `cardShadow`. Cards sit on the screen background; inside a card
 /// the only other fill is an inset (field, tile, secondary button). Never
 /// put a card inside a card.
 ///
@@ -93,7 +93,20 @@ class AppCard extends StatelessWidget {
       );
     }
 
-    return Material(
+    // On the black background cards fade from neutral to a faint accent
+    // tint towards the right, picking up the light behind them.
+    if (c.cardTint.a > 0) {
+      content = DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [c.cardTint.withValues(alpha: 0), c.cardTint],
+          ),
+        ),
+        child: content,
+      );
+    }
+
+    final card = Material(
       color: c.surface,
       borderRadius: radius,
       clipBehavior: Clip.antiAlias,
@@ -110,6 +123,19 @@ class AppCard extends StatelessWidget {
               child: content,
             )
           : content,
+    );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: [
+          BoxShadow(
+            color: c.cardShadow,
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: card,
     );
   }
 }
@@ -154,7 +180,9 @@ class CardHeader extends StatelessWidget {
         Expanded(
           child: Text(
             eyebrow ? label.toUpperCase() : label,
-            style: eyebrow ? t.eyebrow : t.meta,
+            style: eyebrow
+                ? t.eyebrow.copyWith(color: context.colors.accent)
+                : t.meta,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
