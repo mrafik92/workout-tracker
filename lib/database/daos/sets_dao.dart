@@ -35,6 +35,12 @@ class SessionSetStats {
 class SetsDao extends DatabaseAccessor<AppDatabase> with _$SetsDaoMixin {
   SetsDao(super.db);
 
+  /// The exercises table with each row's tracking mode as `mode`, decided by
+  /// [ExerciseTrackingMode.sqlOf]. Queries join this instead of reading the
+  /// legacy `is_timed` flag (#25).
+  static final _exercisesWithModeSql =
+      'SELECT x.*, ${ExerciseTrackingMode.sqlOf('x')} AS mode FROM exercises x';
+
   Future<int> insertSet(WorkoutSetsCompanion entry) =>
       into(workoutSets).insert(entry);
 
@@ -233,35 +239,31 @@ class SetsDao extends DatabaseAccessor<AppDatabase> with _$SetsDaoMixin {
   /// Grouped by category then name. Used for the Records screen.
   Future<List<PersonalRecordEntry>> getAllPersonalRecords() async {
     final results = await customSelect(
-      'SELECT e.id, e.name, e.category, e.is_timed, e.tracking_mode, '
-      'CASE WHEN e.is_timed = 0 THEN MAX(ws.weight_kg) ELSE 0.0 END AS max_weight, '
-      'CASE WHEN e.is_timed = 0 THEN MAX(ws.weight_kg * (1.0 + CAST(ws.reps AS REAL) / 30.0)) ELSE 0.0 END AS max_1rm, '
+      'SELECT e.id, e.name, e.category, e.mode, '
+      "CASE WHEN e.mode = 'weighted_reps' THEN MAX(ws.weight_kg) ELSE 0.0 END AS max_weight, "
+      "CASE WHEN e.mode = 'weighted_reps' THEN MAX(ws.weight_kg * (1.0 + CAST(ws.reps AS REAL) / 30.0)) ELSE 0.0 END AS max_1rm, "
       'MAX(ws.reps) AS max_reps, '
-      'CASE WHEN e.is_timed = 1 THEN MAX(ws.duration_seconds) ELSE NULL END AS max_duration '
+      "CASE WHEN e.mode = 'timed' THEN MAX(ws.duration_seconds) ELSE NULL END AS max_duration "
       'FROM workout_sets ws '
-      'JOIN exercises e ON ws.exercise_id = e.id '
+      'JOIN ($_exercisesWithModeSql) e ON ws.exercise_id = e.id '
       'WHERE e.archived = 0 AND ('
-      "  (e.tracking_mode = 'bodyweight_reps' AND ws.reps > 0) "
-      '  OR (e.is_timed = 0 AND ws.reps > 0 AND ws.weight_kg > 0) '
-      '  OR (e.is_timed = 1 AND ws.duration_seconds IS NOT NULL AND ws.duration_seconds > 0)'
+      "  (e.mode = 'bodyweight_reps' AND ws.reps > 0) "
+      "  OR (e.mode = 'weighted_reps' AND ws.reps > 0 AND ws.weight_kg > 0) "
+      "  OR (e.mode = 'timed' AND ws.duration_seconds IS NOT NULL AND ws.duration_seconds > 0)"
       ') '
       'GROUP BY ws.exercise_id '
       'ORDER BY e.category ASC, e.name ASC',
-      readsFrom: {workoutSets},
+      readsFrom: {workoutSets, attachedDatabase.exercises},
     ).get();
 
     return results
         .map((r) {
-          final isTimed = r.read<int>('is_timed') == 1;
-          final mode = ExerciseTrackingMode.fromDb(
-            r.read<String?>('tracking_mode'),
-            isTimedFallback: isTimed,
-          );
+          final mode = ExerciseTrackingMode.fromDb(r.read<String>('mode'));
           return PersonalRecordEntry(
             exerciseId: r.read<int>('id'),
             exerciseName: r.read<String>('name'),
             exerciseCategory: r.read<String>('category'),
-            isTimed: isTimed,
+            isTimed: mode == ExerciseTrackingMode.timed,
             trackingMode: mode,
             maxWeightKg: r.read<double>('max_weight'),
             estimatedOneRm: r.read<double>('max_1rm'),
@@ -406,9 +408,9 @@ class SetsDao extends DatabaseAccessor<AppDatabase> with _$SetsDaoMixin {
       '   LIMIT 1) AS reps '
       'FROM workout_sets ws '
       'JOIN workout_sessions s ON ws.session_id = s.id '
-      'JOIN exercises e ON ws.exercise_id = e.id '
+      'JOIN ($_exercisesWithModeSql) e ON ws.exercise_id = e.id '
       'WHERE s.date >= ? AND s.date < ? '
-      '  AND ws.weight_kg > 0 AND e.is_timed = 0 AND e.archived = 0 '
+      "  AND ws.weight_kg > 0 AND e.mode != 'timed' AND e.archived = 0 "
       'GROUP BY ws.exercise_id '
       'HAVING this_week_max > COALESCE(('
       '  SELECT MAX(ws2.weight_kg) '
@@ -423,7 +425,7 @@ class SetsDao extends DatabaseAccessor<AppDatabase> with _$SetsDaoMixin {
         Variable.withInt(to.millisecondsSinceEpoch ~/ 1000),
         Variable.withInt(from.millisecondsSinceEpoch ~/ 1000),
       ],
-      readsFrom: {workoutSets, workoutSessions},
+      readsFrom: {workoutSets, workoutSessions, attachedDatabase.exercises},
     ).get();
 
     return results

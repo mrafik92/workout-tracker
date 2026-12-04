@@ -583,7 +583,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     final capturedSetIdx = _currentSetIdx;
     final capturedSetNumber = capturedSetIdx + 1;
     final capturedName = entry.exercise.name;
-    final isTimed = entry.exercise.isTimed;
+    final isTimed = entry.exercise.isTimedMode;
     final loggedData = _setData[exerciseId]?[capturedSetIdx];
 
     // ── Existing advance logic ────────────────────────────────────────────────
@@ -820,7 +820,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   void _maybeAutoStartCountdown() {
     if (!_isCircuit) return;
     if (_resting || _countingDown || _timedRunning || _timedStopped) return;
-    if (!_currentEntry.exercise.isTimed) return;
+    if (!_currentEntry.exercise.isTimedMode) return;
     _startCountdown();
   }
 
@@ -988,7 +988,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
           total++;
           final exerciseId = entry.templateExercise.exerciseId;
           final targetSets = entry.templateExercise.targetSets;
-          final isTimed = entry.exercise.isTimed;
+          final isTimed = entry.exercise.isTimedMode;
           final sets = _setData[exerciseId] ?? const <SetData>[];
           if (itemSkipped) {
             skipped++;
@@ -1017,7 +1017,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
             total++;
             final entry = exercises[exIdx];
             final exerciseId = entry.templateExercise.exerciseId;
-            final isTimed = entry.exercise.isTimed;
+            final isTimed = entry.exercise.isTimedMode;
             final sets = _setData[exerciseId] ?? const <SetData>[];
             if (itemSkipped) {
               skipped++;
@@ -1314,7 +1314,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     String unitLabel = 'Set',
   }) async {
     final exerciseId = entry.templateExercise.exerciseId;
-    final isTimed = entry.exercise.isTimed;
+    final isTimed = entry.exercise.isTimedMode;
     final sets = _setData[exerciseId] ?? [];
     final current = setIdx < sets.length ? sets[setIdx] : SetData(weightKg: 0, reps: 0);
 
@@ -2261,7 +2261,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
 
   void _showAddExerciseConfig(int insertAt, Exercise exercise) {
     int sets = 3, repMax = 12, durationSecs = 30;
-    final isTimed = exercise.isTimed;
+    final isTimed = exercise.isTimedMode;
     showAppSheet<void>(
       context,
       builder: (ctx) => StatefulBuilder(
