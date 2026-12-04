@@ -2,24 +2,25 @@ import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 
-import '../theme/app_theme.dart';
+import 'ui/ui.dart';
 
 /// Brief green checkmark that pops and fades — for task completion.
 void showTaskDoneFlash(BuildContext context) {
   final overlay = Overlay.of(context);
   late OverlayEntry entry;
   entry = OverlayEntry(
-    builder: (_) => _TaskDoneFlash(onRemove: () {
-      if (entry.mounted) entry.remove();
-    }),
+    builder: (_) => _TaskDoneFlash(
+      onRemove: () {
+        if (entry.mounted) entry.remove();
+      },
+    ),
   );
   overlay.insert(entry);
 }
 
 /// Full-screen celebration overlay — for finishing a workout.
 /// Returns when the overlay has dismissed itself (caller can then pop the route).
-Future<void> showWorkoutCompleteOverlay(
-    BuildContext context, String wodName) {
+Future<void> showWorkoutCompleteOverlay(BuildContext context, String wodName) {
   final completer = Completer<void>();
   final overlay = Overlay.of(context);
   late OverlayEntry entry;
@@ -63,13 +64,17 @@ class _TaskDoneFlashState extends State<_TaskDoneFlash>
     // Scale: pop up with slight overshoot, then settle
     _scale = TweenSequence<double>([
       TweenSequenceItem(
-        tween: Tween(begin: 0.0, end: 1.25)
-            .chain(CurveTween(curve: Curves.easeOut)),
+        tween: Tween(
+          begin: 0.0,
+          end: 1.25,
+        ).chain(CurveTween(curve: Curves.easeOut)),
         weight: 30,
       ),
       TweenSequenceItem(
-        tween: Tween(begin: 1.25, end: 1.0)
-            .chain(CurveTween(curve: Curves.easeIn)),
+        tween: Tween(
+          begin: 1.25,
+          end: 1.0,
+        ).chain(CurveTween(curve: Curves.easeIn)),
         weight: 15,
       ),
       TweenSequenceItem(tween: ConstantTween(1.0), weight: 35),
@@ -80,9 +85,12 @@ class _TaskDoneFlashState extends State<_TaskDoneFlash>
     _opacity = TweenSequence<double>([
       TweenSequenceItem(tween: ConstantTween(1.0), weight: 80),
       TweenSequenceItem(
-          tween: Tween(begin: 1.0, end: 0.0)
-              .chain(CurveTween(curve: Curves.easeIn)),
-          weight: 20),
+        tween: Tween(
+          begin: 1.0,
+          end: 0.0,
+        ).chain(CurveTween(curve: Curves.easeIn)),
+        weight: 20,
+      ),
     ]).animate(_ctrl);
 
     _ctrl.forward().whenComplete(widget.onRemove);
@@ -96,6 +104,7 @@ class _TaskDoneFlashState extends State<_TaskDoneFlash>
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     return IgnorePointer(
       child: Center(
         child: AnimatedBuilder(
@@ -108,17 +117,10 @@ class _TaskDoneFlashState extends State<_TaskDoneFlash>
                 width: 88,
                 height: 88,
                 decoration: BoxDecoration(
-                  color: context.colors.success.withValues(alpha: 0.92),
+                  color: c.success,
                   shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: context.colors.success.withValues(alpha: 0.4),
-                      blurRadius: 24,
-                      spreadRadius: 4,
-                    ),
-                  ],
                 ),
-                child: const Icon(Icons.check, color: Colors.white, size: 52),
+                child: Icon(Icons.check_rounded, color: c.onSolid, size: 52),
               ),
             ),
           ),
@@ -191,8 +193,7 @@ class _PrOverlay extends StatefulWidget {
   State<_PrOverlay> createState() => _PrOverlayState();
 }
 
-class _PrOverlayState extends State<_PrOverlay>
-    with TickerProviderStateMixin {
+class _PrOverlayState extends State<_PrOverlay> with TickerProviderStateMixin {
   late final AnimationController _ctrl;
   late final AnimationController _confettiCtrl;
   late final Animation<double> _scale;
@@ -238,6 +239,8 @@ class _PrOverlayState extends State<_PrOverlay>
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
+    final t = context.type;
     final isTimed = widget.newDurationSeconds != null;
     final isBw = widget.isBodyweight;
     final delta = widget.oldWeightKg != null && widget.oldWeightKg! > 0
@@ -246,178 +249,139 @@ class _PrOverlayState extends State<_PrOverlay>
     final repsDelta = isBw && widget.oldReps != null && widget.oldReps! > 0
         ? widget.reps - widget.oldReps!
         : null;
-    final durationDelta = isTimed &&
+    final durationDelta =
+        isTimed &&
             widget.oldDurationSeconds != null &&
             widget.oldDurationSeconds! > 0
         ? widget.newDurationSeconds! - widget.oldDurationSeconds!
         : null;
 
-    return GestureDetector(
-      onTap: widget.onDone,
-      child: AnimatedBuilder(
-        animation: _fade,
-        builder: (_, child) => ColoredBox(
-          color: Colors.black.withValues(alpha: 0.72 * _fade.value),
-          child: child,
-        ),
-        child: Stack(
-          children: [
-            // Confetti layer
-            Positioned.fill(
-              child: IgnorePointer(
-                child: AnimatedBuilder(
-                  animation: _confettiCtrl,
-                  builder: (_, child) => CustomPaint(
-                    painter: _ConfettiPainter(
-                        _particles, _confettiCtrl.value, context.colors.confetti),
-                  ),
-                ),
-              ),
-            ),
-            // Card
-            Center(
-              child: ScaleTransition(
-                scale: _scale,
-                child: GestureDetector(
-                  onTap: () {},
-                  child: Container(
-                width: 220,
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      context.colors.wash(context.colors.accentStrong),
-                      context.colors.sheet,
-                    ],
-                  ),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: context.colors.accentStrong.withValues(alpha: 0.5),
-                    width: 1.5,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: context.colors.accentStrong.withValues(alpha: 0.3),
-                      blurRadius: 40,
-                      spreadRadius: 2,
-                    ),
-                  ],
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 72,
-                      height: 72,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: RadialGradient(
-                          colors: [
-                            context.colors.gold.withValues(alpha: 0.25),
-                            Colors.transparent,
-                          ],
-                        ),
-                      ),
-                      child: const Center(
-                        child: Text('🏆', style: TextStyle(fontSize: 36, decoration: TextDecoration.none)),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'NEW PR!',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: context.colors.gold,
-                        letterSpacing: 0.05,
-                        decoration: TextDecoration.none,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      isTimed
-                          ? _fmtSec(widget.newDurationSeconds!)
-                          : isBw
-                              ? '${widget.reps} reps'
-                              : '${_fmtW(widget.newWeightKg)} kg',
-                      style: const TextStyle(
-                        fontSize: 30,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                        decoration: TextDecoration.none,
-                      ),
-                    ),
-                    if (!isTimed && !isBw && delta != null && delta > 0) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        '↑ +${_fmtW(delta)} kg from ${_fmtW(widget.oldWeightKg!)} kg',
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: Colors.white.withValues(alpha: 0.45),
-                          decoration: TextDecoration.none,
-                        ),
-                      ),
-                    ] else if (isBw && repsDelta != null && repsDelta > 0) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        '↑ +$repsDelta reps from ${widget.oldReps} reps',
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: Colors.white.withValues(alpha: 0.45),
-                          decoration: TextDecoration.none,
-                        ),
-                      ),
-                    ] else if (isTimed && durationDelta != null && durationDelta > 0) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        '↑ +${durationDelta}s from ${_fmtSec(widget.oldDurationSeconds!)}',
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: Colors.white.withValues(alpha: 0.45),
-                          decoration: TextDecoration.none,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 4),
-                    Text(
-                      (isTimed || isBw)
-                          ? widget.exerciseName
-                          : '${widget.exerciseName} · ${widget.reps} reps',
-                      style: TextStyle(
-                        fontSize: 10,
-                        color: Colors.white.withValues(alpha: 0.4),
-                        decoration: TextDecoration.none,
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    GestureDetector(
-                      onTap: widget.onDone,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
-                        decoration: BoxDecoration(
-                          color: context.colors.accentStrong.withValues(alpha: 0.9),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: const Text(
-                          'Crush it! 💪',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                            decoration: TextDecoration.none,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+    // The record itself: the number in `stat`, its unit in `meta`.
+    final (String value, String? unit) = isTimed
+        ? (_fmtSec(widget.newDurationSeconds!), null)
+        : isBw
+        ? ('${widget.reps}', 'reps')
+        : (_fmtW(widget.newWeightKg), 'kg');
+
+    final String? gain;
+    if (!isTimed && !isBw && delta != null && delta > 0) {
+      gain = '+${_fmtW(delta)} kg from ${_fmtW(widget.oldWeightKg!)} kg';
+    } else if (isBw && repsDelta != null && repsDelta > 0) {
+      gain = '+$repsDelta reps from ${widget.oldReps} reps';
+    } else if (isTimed && durationDelta != null && durationDelta > 0) {
+      gain = '+${durationDelta}s from ${_fmtSec(widget.oldDurationSeconds!)}';
+    } else {
+      gain = null;
+    }
+
+    // An overlay entry has no Material above it: give the text the theme.
+    return Material(
+      type: MaterialType.transparency,
+      child: GestureDetector(
+        onTap: widget.onDone,
+        child: AnimatedBuilder(
+          animation: _fade,
+          builder: (_, child) => ColoredBox(
+            color: c.scrimAt(_fade.value),
+            child: child,
           ),
-        ),
-          ],
+          child: Stack(
+            children: [
+              // Confetti layer: gold and neutrals only.
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: AnimatedBuilder(
+                    animation: _confettiCtrl,
+                    builder: (_, child) => CustomPaint(
+                      painter: _ConfettiPainter(
+                        _particles,
+                        _confettiCtrl.value,
+                        c.confetti,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              // Card
+              Center(
+                child: ScaleTransition(
+                  scale: _scale,
+                  child: GestureDetector(
+                    onTap: () {},
+                    child: Container(
+                      width: 280,
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpace.xl,
+                        AppSpace.xl,
+                        AppSpace.xl,
+                        AppSpace.lg,
+                      ),
+                      decoration: BoxDecoration(
+                        color: c.sheetSurface,
+                        borderRadius: BorderRadius.circular(AppRadius.card),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 64,
+                            height: 64,
+                            decoration: BoxDecoration(
+                              color: c.wash(c.gold, 0.2),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              Icons.emoji_events_rounded,
+                              size: 32,
+                              color: c.gold,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpace.md),
+                          Text(
+                            'NEW PR',
+                            style: t.eyebrow.copyWith(color: c.gold),
+                          ),
+                          const SizedBox(height: AppSpace.xs),
+                          Text.rich(
+                            TextSpan(
+                              children: [
+                                TextSpan(text: value, style: t.stat),
+                                if (unit != null)
+                                  TextSpan(text: ' $unit', style: t.meta),
+                              ],
+                            ),
+                          ),
+                          if (gain != null) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              gain,
+                              style: t.meta.copyWith(
+                                color: c.gold,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: AppSpace.xs),
+                          Text(
+                            (isTimed || isBw)
+                                ? widget.exerciseName
+                                : '${widget.exerciseName} · ${widget.reps} reps',
+                            textAlign: TextAlign.center,
+                            style: t.meta,
+                          ),
+                          const SizedBox(height: AppSpace.xl),
+                          PrimaryButton(
+                            label: 'Keep it up',
+                            onPressed: widget.onDone,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -437,14 +401,14 @@ class _Particle {
   final double spin;
 
   _Particle()
-      : x = Random().nextDouble(),
-        y = -0.1 - Random().nextDouble() * 0.4,
-        vx = (Random().nextDouble() - 0.5) * 0.5,
-        vy = 0.5 + Random().nextDouble() * 0.8,
-        colorIndex = Random().nextInt(6),
-        size = 6 + Random().nextDouble() * 8,
-        angle = Random().nextDouble() * pi * 2,
-        spin = (Random().nextDouble() - 0.5) * 12;
+    : x = Random().nextDouble(),
+      y = -0.1 - Random().nextDouble() * 0.4,
+      vx = (Random().nextDouble() - 0.5) * 0.5,
+      vy = 0.5 + Random().nextDouble() * 0.8,
+      colorIndex = Random().nextInt(6),
+      size = 6 + Random().nextDouble() * 8,
+      angle = Random().nextDouble() * pi * 2,
+      spin = (Random().nextDouble() - 0.5) * 12;
 }
 
 class _ConfettiPainter extends CustomPainter {
@@ -463,12 +427,18 @@ class _ConfettiPainter extends CustomPainter {
       final py = (p.y + p.vy * t) * size.height;
       if (py > size.height + 20) continue;
       final opacity = t < 0.7 ? 1.0 : 1.0 - ((t - 0.7) / 0.3);
-      paint.color = palette[p.colorIndex % palette.length].withValues(alpha: opacity.clamp(0.0, 1.0));
+      paint.color = palette[p.colorIndex % palette.length].withValues(
+        alpha: opacity.clamp(0.0, 1.0),
+      );
       canvas.save();
       canvas.translate(px, py);
       canvas.rotate(p.angle + p.spin * t);
       canvas.drawRect(
-        Rect.fromCenter(center: Offset.zero, width: p.size, height: p.size * 0.5),
+        Rect.fromCenter(
+          center: Offset.zero,
+          width: p.size,
+          height: p.size * 0.5,
+        ),
         paint,
       );
       canvas.restore();
@@ -484,8 +454,7 @@ class _ConfettiPainter extends CustomPainter {
 class _WorkoutCompleteOverlay extends StatefulWidget {
   final String wodName;
   final VoidCallback onDone;
-  const _WorkoutCompleteOverlay(
-      {required this.wodName, required this.onDone});
+  const _WorkoutCompleteOverlay({required this.wodName, required this.onDone});
 
   @override
   State<_WorkoutCompleteOverlay> createState() =>
@@ -524,56 +493,42 @@ class _WorkoutCompleteOverlayState extends State<_WorkoutCompleteOverlay>
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
+    final t = context.type;
     return IgnorePointer(
-      child: AnimatedBuilder(
-        animation: _fade,
-        builder: (_, child) => ColoredBox(
-          color: Colors.black.withValues(alpha: 0.78 * _fade.value),
-          child: child,
-        ),
-        child: Center(
-          child: ScaleTransition(
-            scale: _scale,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 110,
-                  height: 110,
-                  decoration: BoxDecoration(
-                    color: context.colors.success,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: context.colors.success.withValues(alpha: 0.5),
-                        blurRadius: 32,
-                        spreadRadius: 8,
-                      ),
-                    ],
+      child: Material(
+        type: MaterialType.transparency,
+        child: AnimatedBuilder(
+          animation: _fade,
+          builder: (_, child) => ColoredBox(
+            color: c.scrimAt(_fade.value),
+            child: child,
+          ),
+          child: Center(
+            child: ScaleTransition(
+              scale: _scale,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 96,
+                    height: 96,
+                    decoration: BoxDecoration(
+                      color: c.success,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.check_rounded,
+                      color: c.onSolid,
+                      size: 56,
+                    ),
                   ),
-                  child: const Icon(Icons.check, color: Colors.white, size: 64),
-                ),
-                const SizedBox(height: 28),
-                const Text(
-                  'Workout Complete!',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 26,
-                    fontWeight: FontWeight.bold,
-                    decoration: TextDecoration.none,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  widget.wodName,
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.65),
-                    fontSize: 16,
-                    fontWeight: FontWeight.normal,
-                    decoration: TextDecoration.none,
-                  ),
-                ),
-              ],
+                  const SizedBox(height: AppSpace.xl),
+                  Text('Workout complete', style: t.title),
+                  const SizedBox(height: AppSpace.xs),
+                  Text(widget.wodName, style: t.meta),
+                ],
+              ),
             ),
           ),
         ),
