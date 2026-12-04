@@ -4,6 +4,7 @@ import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../database/app_database.dart';
+import '../utils/task_timing.dart';
 
 class NotificationService {
   static final _plugin = FlutterLocalNotificationsPlugin();
@@ -351,7 +352,8 @@ class NotificationService {
   static String formatSupplementReminderBody({String? dose, String? timing}) {
     final parts = <String>[
       if (dose != null && dose.trim().isNotEmpty) dose.trim(),
-      if (timing != null && timing.trim().isNotEmpty) timing.trim(),
+      // The app's label ("Pre-workout"), not the stored value (#26).
+      if (timing != null && timing.trim().isNotEmpty) taskTimingLabel(timing),
     ];
     return parts.isEmpty ? 'Time to take your supplement' : parts.join(' · ');
   }
