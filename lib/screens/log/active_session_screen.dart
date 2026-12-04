@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:drift/drift.dart' show Value;
 import '../../database/app_database.dart';
@@ -17,7 +16,6 @@ import '../../models/wod_item.dart';
 import '../../providers/database_provider.dart';
 import '../../providers/next_workout_provider.dart';
 import '../../utils/rir_conversion.dart';
-import '../../widgets/celebration_overlay.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/ui/ui.dart';
 import 'active_session_controller.dart';
@@ -30,10 +28,12 @@ import 'widgets/config_stepper.dart';
 import 'widgets/exercise_library_sheet.dart';
 import 'widgets/exercise_notes_sheet.dart';
 import 'widgets/exercise_swap_sheet.dart';
+import 'widgets/finish_view.dart';
 import 'widgets/circuit_strip.dart';
 import 'widgets/hold_view.dart';
 import 'widgets/lift_view.dart';
 import 'widgets/numeric_keypad.dart';
+import 'widgets/plan_sheet.dart';
 import 'widgets/rest_view.dart';
 import 'widgets/rir_row.dart';
 import 'widgets/session_top_bar.dart';
@@ -114,6 +114,36 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   Timer? _doneGuardTimer;
   static const Duration _doneGuardTime = Duration(milliseconds: 400);
 
+  // ── Plan and Finish ────────────────────────────────────────────────────────────
+  /// Bumped on every [setState], so an open plan sheet rebuilds with the new
+  /// items in the same frame (a reorder that waited a frame would snap back).
+  final ValueNotifier<int> _planRevision = ValueNotifier(0);
+
+  /// True while the plan sheet is open, so a second tap does not stack one.
+  bool _planOpen = false;
+
+  /// The newest best set of each exercise this session (live or edited),
+  /// by exercise id, for the Finish view. Values are read from the
+  /// controller, so later edits show.
+  final Map<int, _LoggedSet> _newBests = {};
+
+  /// True when Finish directly follows the last set: only then does it ask
+  /// for that set's RIR (spec §5 "RIR").
+  bool _finishFollowsSet = false;
+
+  /// Volume of the last session of this workout, loaded when Finish opens;
+  /// null when there is none.
+  double? _priorVolume;
+
+  /// When Finish was entered, so its time stops there.
+  DateTime? _finishedAt;
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _planRevision.value++;
+  }
+
   // ── Stage timer (Rest and Set up) ──────────────────────────────────────────────
   /// Ticks the countdown of the Rest or Set up stage, whichever is up.
   Timer? _stageTimer;
@@ -177,6 +207,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     _countdownTimer?.cancel();
     _doneGuardTimer?.cancel();
     _level.dispose();
+    _planRevision.dispose();
     _sound.dispose();
     NotificationService.cancelRestTimerAlert();
     NotificationService.cancelWorkoutStatus();
@@ -484,6 +515,9 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
         isNewBest: best != null,
         beats: best?.beats,
       );
+      if (best != null) {
+        _newBests[entry.templateExercise.exerciseId] = _lastLogged!;
+      }
     });
     if (best != null) unawaited(_sound.playMilestoneChime());
 
@@ -494,9 +528,8 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       case SessionStage.setUp:
         _setupAfterRest = 0;
         _startSetUp(outcome.setupSeconds, followsSet: true);
-      // Finish (S11) is not built yet: it goes to Lift, which shows the
-      // save action once every set is logged.
       case SessionStage.finish:
+        _enterFinish(followsSet: true);
       case SessionStage.lift:
       case SessionStage.hold:
         _enterLift();
@@ -974,98 +1007,73 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     }
   }
 
-  // ── Review & Finish ─────────────────────────────────────────────────────────────
-
+  // ── Finish stage ──────────────────────────────────────────────────────────────
 
   /// Finish waits while the session is loading or saving, and while the
-  /// resume prompt or the circuit countdown covers the list: the user has
+  /// resume prompt or the circuit countdown covers the screen: the user has
   /// not chosen what to do with saved progress yet (#24).
   bool get _canFinish =>
       !_saving && !_loading && !_showResumePrompt && !_countingDown;
 
-  /// Entry point for the deliberate finish path (FR-002). Opens the review
-  /// summary; only completes after an explicit confirmation (FR-003/FR-013).
-  Future<void> _reviewAndFinish() async {
+  /// Enters the Finish stage (spec §3): after the last set ([followsSet],
+  /// which asks for that set's RIR), or from the plan. Stops every timer
+  /// and loads the last session's volume for the comparison.
+  void _enterFinish({bool followsSet = false}) {
+    _stageTimer?.cancel();
+    _stageEndsAt = null;
+    _setupAfterRest = 0;
+    _setUpFollowsSet = false;
+    _countdownTimer?.cancel();
+    _level.stop();
+    _level.value = 0;
+    NotificationService.cancelRestTimerAlert();
+    setState(() {
+      _resetTimedSet();
+      _countingDown = false;
+      _finishFollowsSet = followsSet;
+      _finishedAt = DateTime.now();
+      _s.enterStage(SessionStage.finish);
+    });
+    unawaited(_saveProgress());
+    unawaited(_loadPriorVolume());
+  }
+
+  Future<void> _loadPriorVolume() async {
+    final volume = await ref
+        .read(databaseProvider)
+        .setsDao
+        .getVolumeForPriorSession(widget.result.wodTemplate.name, DateTime.now());
+    if (!mounted) return;
+    setState(() => _priorVolume = volume);
+  }
+
+  /// "Finish workout" in the plan: asks first when planned sets are still
+  /// open (the incomplete-workout confirmation), then shows Finish.
+  Future<void> _finishFromPlan() async {
     if (!_canFinish || _s.items.isEmpty) return;
     final summary = _s.completionSummary();
-    final wantsFinish = await _showReviewSheet(summary);
-    if (wantsFinish != true || !mounted) return;
     if (!summary.isComplete) {
       final finishAnyway = await _showIncompleteWarning(summary);
-      if (finishAnyway != true || !mounted) return;
+      if (finishAnyway != true || !mounted || !_canFinish) return;
     }
+    _enterFinish();
+  }
+
+  /// "Back to the workout": Lift at the cursor, or the plan when every set
+  /// is logged and there is nothing left to lift.
+  void _backToWorkout(BuildContext sessionContext) {
     if (_saving) return;
+    if (_s.allExercisesDone) {
+      unawaited(_openPlan(sessionContext));
+      return;
+    }
+    _enterLift();
+  }
+
+  /// "Save workout".
+  Future<void> _saveWorkout() async {
+    if (!_canFinish || _s.items.isEmpty) return;
     await _finish();
-  }
-
-  Future<bool?> _showReviewSheet(SessionCompletionSummary summary) {
-    return showAppSheet<bool>(
-      context,
-      builder: (ctx) {
-        final c = ctx.colors;
-        final t = ctx.type;
-        return AppSheet(
-          title: 'Review & finish',
-          subtitle: '${summary.resolvedExercises} of ${summary.totalExercises} exercises done',
-          primary: Row(children: [
-            Expanded(
-              child: SecondaryButton(
-                label: 'Keep logging',
-                onPressed: () => Navigator.pop(ctx, false),
-              ),
-            ),
-            const SizedBox(width: AppSpace.md),
-            Expanded(
-              child: PrimaryButton(
-                label: 'Finish',
-                icon: Icons.check_rounded,
-                onPressed: () => Navigator.pop(ctx, true),
-              ),
-            ),
-          ]),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _reviewStatRow(Icons.fitness_center_rounded, 'Exercises',
-                  '${summary.totalExercises}'),
-              _reviewStatRow(Icons.check_rounded, 'Completed / resolved',
-                  '${summary.resolvedExercises}'),
-              _reviewStatRow(Icons.playlist_add_check_rounded, 'Sets logged',
-                  '${summary.setsLogged}'),
-              if (summary.skippedExercises > 0)
-                _reviewStatRow(Icons.skip_next_rounded, 'Skipped',
-                    '${summary.skippedExercises}'),
-              if (summary.unfinishedExercises.isNotEmpty) ...[
-                const SizedBox(height: AppSpace.lg),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Text(
-                    'Unfinished · ${summary.unfinishedExercises.length}',
-                    style: t.meta.copyWith(color: c.danger, fontWeight: FontWeight.w600),
-                  ),
-                ),
-                const SizedBox(height: AppSpace.xs),
-                for (final name in summary.unfinishedExercises)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 2, 4, 2),
-                    child: Text('• $name', style: t.body),
-                  ),
-              ],
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  /// One line of the review: icon tile, label, the number on the right.
-  Widget _reviewStatRow(IconData icon, String label, String value) {
-    final t = context.type;
-    return ListRow(
-      icon: icon,
-      title: label,
-      trailing: Text(value, style: t.body.copyWith(fontWeight: FontWeight.w700)),
-    );
   }
 
   Future<bool?> _showIncompleteWarning(SessionCompletionSummary summary) {
@@ -1146,10 +1154,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     unawaited(NotificationService.cancelWorkoutStatus());
     await _clearProgress();
 
-    if (mounted) {
-      await showWorkoutCompleteOverlay(context, wod.name);
-      if (mounted) Navigator.of(context).pop();
-    }
+    if (mounted) Navigator.of(context).pop();
   }
 
 
@@ -1164,8 +1169,6 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     _enterLift();
   }
 
-  // Reached from the plan sheet once S11 wires it.
-  // ignore: unused_element
   void _skipSet(int itemIdx, int setIdx) {
     setState(() => _s.skipSet(itemIdx, setIdx));
     _saveProgress();
@@ -1216,7 +1219,6 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
           (!sameRecordWeight(saved.weightKg, current.weightKg) ||
               saved.reps != current.reps);
       final baseline = changed ? await _calculatePrBaseline(exerciseId) : null;
-      final oldPrKg = baseline?.topWeightKg;
       final prResult = baseline == null
           ? PersonalRecordAttemptResult.none
           : evaluateWeightPersonalRecord(
@@ -1227,22 +1229,21 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
             );
       if (!mounted) return;
       _onSetChanged(slotId, setIdx, saved);
-      await _refreshPrBaseline(exerciseId);
-      if (prResult.isPersonalRecord && mounted) {
-        unawaited(HapticFeedback.heavyImpact());
-        await showPrOverlay(
-          context,
-          exerciseName: entry.exercise.name,
-          newWeightKg: saved.weightKg,
-          reps: saved.reps,
-          oldWeightKg: oldPrKg,
+      // An edit into a new best shows no overlay (the loop has none, spec
+      // §4): the Finish view lists it with the other new bests.
+      if (prResult.isPersonalRecord) {
+        _newBests[exerciseId] = _LoggedSet(
+          entry: entry,
+          slotId: slotId,
+          setIdx: setIdx,
+          isCircuit: unitLabel == 'Round',
+          isNewBest: true,
         );
       }
+      await _refreshPrBaseline(exerciseId);
     }
   }
 
-  // Reached from the plan sheet once S11 wires it.
-  // ignore: unused_element
   void _onReorder(int oldIndex, int newIndex) {
     // Index-based completion and reorder clamping live in
     // ActiveSessionController.reorder.
@@ -1254,7 +1255,20 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
         if (_s.stage == SessionStage.hold) _s.enterStage(SessionStage.lift);
       }
     });
-    if (result.moved) _saveProgress();
+    if (!result.moved) return;
+    _saveProgress();
+    final next = _s.upcomingSet;
+    if (result.activeItemChanged && _settingUp && next != null) {
+      unawaited(_loadSetUpNote(next.exerciseId));
+    }
+  }
+
+  /// "Tap an exercise to jump to it": moves the to-do item at [itemIdx] into
+  /// the current slot, through the same clamped reorder as a drag, so the
+  /// completed region never changes.
+  void _jumpTo(int itemIdx) {
+    if (itemIdx <= _s.currentItemIdx || itemIdx >= _s.items.length) return;
+    _onReorder(itemIdx, _s.currentItemIdx);
   }
 
   void _removeSessionItem(int i) {
@@ -1346,6 +1360,11 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
             if (standalone != null)
               ActionTile(icon: Icons.notes_rounded, label: 'Notes',
                   onTap: () { Navigator.pop(ctx); _showExerciseNotesSheet(standalone); }),
+            // The sets still to come of the exercise being lifted, as the
+            // old list's long press on a set row offered.
+            for (final setIdx in _skippableSets(itemIdx))
+              ActionTile(icon: Icons.redo_rounded, label: 'Skip set ${setIdx + 1}',
+                  onTap: () { Navigator.pop(ctx); _skipSet(itemIdx, setIdx); }),
             ActionTile(icon: Icons.swap_horiz_rounded, label: 'Swap exercise',
                 onTap: () { Navigator.pop(ctx); _showSwapExerciseSheet(itemIdx); }),
             ActionTile(icon: Icons.add_rounded, label: 'Add exercise',
@@ -1360,8 +1379,21 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     );
   }
 
-  // Reached from the plan sheet once S11 wires it.
-  // ignore: unused_element
+  /// The sets of the current standalone item after the one at the cursor
+  /// that are not skipped yet; empty for any other item.
+  List<int> _skippableSets(int itemIdx) {
+    if (itemIdx != _s.currentItemIdx || _s.allExercisesDone) return const [];
+    final si = _s.items[itemIdx];
+    final wodItem = si.wodItem;
+    if (si.skipped || wodItem is! StandaloneWodExercise) return const [];
+    return [
+      for (var i = _s.currentSetIdx + 1;
+          i < wodItem.entry.templateExercise.targetSets;
+          i++)
+        if (!si.skippedSets.contains(i)) i,
+    ];
+  }
+
   void _showCircuitExerciseActions(BuildContext context, int itemIdx, int exIdx) {
     final circuit = _s.items[itemIdx].wodItem as WodCircuit;
     final entry = circuit.exercises[exIdx];
@@ -2182,6 +2214,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     );
     final si = SessionItem(id: _s.newItemId(), wodItem: StandaloneWodExercise(entry: entry, restSeconds: null), isAdHoc: isAdHoc);
     final safeInsertAt = insertAt.clamp(0, _s.items.length).toInt();
+    var reopened = false;
     setState(() {
       _s.items.insert(safeInsertAt, si);
       _s.setData[templateExercise.id] = List.generate(templateExercise.targetSets, (_) => SetData(weightKg: 0, reps: 0));
@@ -2192,6 +2225,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
         _s.currentItemIdx = safeInsertAt;
         _s.currentSetIdx = 0;
         _s.allExercisesDone = false;
+        reopened = true;
       } else if (safeInsertAt < _s.currentItemIdx) {
         // Inserting before the current item shifts it forward.
         _s.currentItemIdx++;
@@ -2202,6 +2236,8 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     _loadExerciseHistory(exercise.id);
     _loadSwapHistory(si.id, exercise, null);
     _saveProgress();
+    // Finish after the last set: the added exercise is the one to lift.
+    if (reopened && _s.stage == SessionStage.finish) _enterLift();
   }
 
   // ── Build ─────────────────────────────────────────────────────────────────────
@@ -2239,14 +2275,19 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   static const int _timeStep = 5;
   static const int _minHoldSeconds = 5;
 
-  /// The stage the screen shows. Finish (S11) shows as Lift until it is
-  /// built, and so does a Set up with nothing left to set up.
-  SessionStage get _shownStage => switch (_s.stage) {
-        SessionStage.rest => SessionStage.rest,
-        SessionStage.hold => SessionStage.hold,
-        SessionStage.setUp when _s.upcomingSet != null => SessionStage.setUp,
-        _ => SessionStage.lift,
-      };
+  /// The stage the screen shows. Once every set is logged there is nothing
+  /// to lift, so that is Finish whatever the saved stage says; a Set up with
+  /// nothing left to set up shows as Lift.
+  SessionStage get _shownStage {
+    if (_s.items.isNotEmpty && _s.allExercisesDone) return SessionStage.finish;
+    return switch (_s.stage) {
+      SessionStage.rest => SessionStage.rest,
+      SessionStage.hold => SessionStage.hold,
+      SessionStage.finish => SessionStage.finish,
+      SessionStage.setUp when _s.upcomingSet != null => SessionStage.setUp,
+      _ => SessionStage.lift,
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -2313,6 +2354,10 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
           padding: const EdgeInsets.symmetric(horizontal: _stageMargin),
           child: child,
         );
+    // Finish stands alone: no top bar, the summary is the whole screen.
+    if (stage == SessionStage.finish && _s.items.isNotEmpty) {
+      return _finishView(context);
+    }
     final Widget view;
     if (_s.items.isEmpty) {
       view = const SizedBox.shrink();
@@ -2321,13 +2366,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
         SessionStage.rest => margins(_restView(context)),
         SessionStage.hold => _holdView(),
         SessionStage.setUp => _setUpView(),
-        _ => _s.allExercisesDone
-            ? margins(_AllLoggedView(
-                setsLogged: _s.completionSummary().setsLogged,
-                rir: _rirRowFor(_lastLogged),
-                onSave: _canFinish ? _reviewAndFinish : null,
-              ))
-            : margins(_liftView(context)),
+        _ => margins(_liftView(context)),
       };
     }
     return Padding(
@@ -2335,10 +2374,6 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          margins(_TemporaryFinishAction(
-            saving: _saving,
-            onFinish: _canFinish ? _reviewAndFinish : null,
-          )),
           margins(_topBar(context)),
           const SizedBox(height: AppSpace.lg),
           Expanded(child: view),
@@ -2361,9 +2396,9 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
           : '${widget.result.wodTemplate.name} · exercise $position of $total',
       elapsed: _fmtElapsed(DateTime.now().difference(_openedAt)),
       segmentsSemantics: total == 0 ? null : 'Exercise $position of $total',
-      // Until S11 wires the plan sheet, the plan button opens the current
-      // item's actions (notes, swap, add, skip, remove).
-      onOpenPlan: total == 0 ? null : () => _openCurrentItemActions(context),
+      onOpenPlan: total == 0 || _showResumePrompt
+          ? null
+          : () => unawaited(_openPlan(context)),
     );
   }
 
@@ -2394,15 +2429,376 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$s' : '$m:$s';
   }
 
-  void _openCurrentItemActions(BuildContext context) {
-    if (_s.items.isEmpty) return;
-    final idx = _s.currentItemIdx.clamp(0, _s.items.length - 1);
-    switch (_s.items[idx].wodItem) {
-      case StandaloneWodExercise():
-        _showExerciseActions(context, idx);
-      case WodCircuit():
-        _showCircuitActions(context, idx);
+  // ── Plan ──────────────────────────────────────────────────────────────────────
+
+  /// Opens the plan (spec §4 "The plan") from [sessionContext], which sits
+  /// under the session theme, so the sheet takes it. The sheet rebuilds on
+  /// every [setState] through [_planRevision]: a reorder shows in the same
+  /// frame and the row does not snap back.
+  Future<void> _openPlan(BuildContext sessionContext) async {
+    if (_loading || _s.items.isEmpty || _showResumePrompt || _planOpen) return;
+    _planOpen = true;
+    try {
+      await showAppSheet<void>(
+        sessionContext,
+        builder: (sheetContext) => ValueListenableBuilder<int>(
+          valueListenable: _planRevision,
+          builder: (_, _, _) => _planSheet(sheetContext),
+        ),
+      );
+    } finally {
+      _planOpen = false;
     }
+  }
+
+  Widget _planSheet(BuildContext sheetContext) {
+    final items = _planItems();
+    final toGo = items
+        .where((i) =>
+            i.state == PlanItemState.current || i.state == PlanItemState.todo)
+        .length;
+    return PlanSheet(
+      title: widget.result.wodTemplate.name,
+      progress: PlanSheet.progressLabel(
+        setsDone: _loggedSets().length,
+        setsTotal: _plannedSetCount(),
+        exercisesToGo: toGo,
+      ),
+      elapsed: _fmtElapsed(DateTime.now().difference(_openedAt)),
+      items: items,
+      onReorder: _onReorder,
+      onItemActions: (i) {
+        if (i < 0 || i >= _s.items.length) return;
+        if (_s.items[i].wodItem is WodCircuit) {
+          _showCircuitActions(context, i);
+        } else {
+          _showExerciseActions(context, i);
+        }
+      },
+      onCircuitExerciseActions: (i, e) =>
+          _showCircuitExerciseActions(context, i, e),
+      onEditSet: (i, e, set) => unawaited(e == null
+          ? _editSet(context, i, set)
+          : _editCircuitRound(context, i, e, set)),
+      onAddExercise: () => _showAddExerciseSheet(_s.items.length),
+      onFinish: () {
+        Navigator.pop(sheetContext);
+        unawaited(_finishFromPlan());
+      },
+      onJump: (i) {
+        Navigator.pop(sheetContext);
+        _jumpTo(i);
+      },
+    );
+  }
+
+  List<PlanItem> _planItems() => [
+        for (var i = 0; i < _s.items.length; i++) _planItem(i),
+      ];
+
+  /// Index-based, like [ActiveSessionController.cardStateFor]; the current
+  /// item is done once every set of the workout is logged.
+  PlanItemState _planState(int i) {
+    if (_s.items[i].skipped) return PlanItemState.skipped;
+    if (i < _s.currentItemIdx) return PlanItemState.done;
+    if (i == _s.currentItemIdx) {
+      return _s.allExercisesDone ? PlanItemState.done : PlanItemState.current;
+    }
+    return PlanItemState.todo;
+  }
+
+  PlanItem _planItem(int i) {
+    final si = _s.items[i];
+    final state = _planState(i);
+    final skipped = state == PlanItemState.skipped;
+    switch (si.wodItem) {
+      case StandaloneWodExercise(:final entry):
+        final te = entry.templateExercise;
+        final mode = entry.exercise.mode;
+        final sets = _s.setData[te.id] ?? const <SetData>[];
+        final logged = [
+          if (!skipped)
+            for (var k = 0; k < te.targetSets && k < sets.length; k++)
+              if (!si.skippedSets.contains(k) &&
+                  _s.standaloneSetLogged(i, k) &&
+                  _hasValue(mode, sets[k]))
+                k,
+        ];
+        final values = [for (final k in logged) sets[k]];
+        final summary = switch (state) {
+          PlanItemState.skipped => 'Skipped',
+          PlanItemState.done => values.isEmpty
+              ? 'Done'
+              : 'Done · ${_valuesSummary(mode, values)}',
+          PlanItemState.current => [
+              'Set ${min(_s.currentSetIdx + 1, te.targetSets)} of ${te.targetSets}',
+              if (values.isNotEmpty) _valuesSummary(mode, values),
+            ].join(' · '),
+          PlanItemState.todo => _targetLine(entry, sets: te.targetSets),
+        };
+        return PlanItem.exercise(
+          id: si.id,
+          state: state,
+          exercise: PlanExercise(
+            name: entry.exercise.name,
+            summary: summary,
+            loggedSets: [
+              for (final k in logged)
+                PlanLoggedSet(
+                  index: k,
+                  label: 'Set ${k + 1} · ${_fmtValues(mode, sets[k])}',
+                ),
+            ],
+          ),
+        );
+      case final WodCircuit circuit:
+        final rounds = circuit.rounds;
+        final roundsLabel = '$rounds ${rounds == 1 ? 'round' : 'rounds'}';
+        final summary = switch (state) {
+          PlanItemState.skipped => 'Skipped',
+          PlanItemState.done => 'Done · $roundsLabel',
+          PlanItemState.current =>
+            'Round ${min(_s.currentSetIdx + 1, rounds)} of $rounds',
+          PlanItemState.todo => roundsLabel,
+        };
+        return PlanItem.circuit(
+          id: si.id,
+          state: state,
+          name: _circuitTitle(circuit),
+          summary: summary,
+          exercises: [
+            for (var x = 0; x < circuit.exercises.length; x++)
+              _planCircuitExercise(i, x, circuit, skipped: skipped),
+          ],
+        );
+    }
+  }
+
+  PlanExercise _planCircuitExercise(int i, int x, WodCircuit circuit,
+      {required bool skipped}) {
+    final entry = circuit.exercises[x];
+    final mode = entry.exercise.mode;
+    final sets = _s.setData[entry.templateExercise.id] ?? const <SetData>[];
+    final logged = [
+      if (!skipped)
+        for (var r = 0; r < circuit.rounds && r < sets.length; r++)
+          if (_s.circuitSlotLogged(i, r, x) && _hasValue(mode, sets[r])) r,
+    ];
+    return PlanExercise(
+      name: entry.exercise.name,
+      summary: logged.isEmpty
+          ? _targetLine(entry)
+          : _valuesSummary(mode, [for (final r in logged) sets[r]]),
+      loggedSets: [
+        for (final r in logged)
+          PlanLoggedSet(
+            index: r,
+            label: 'Round ${r + 1} · ${_fmtValues(mode, sets[r])}',
+          ),
+      ],
+    );
+  }
+
+  /// Planned sets of the items not skipped, less the skipped sets.
+  int _plannedSetCount() {
+    var n = 0;
+    for (final si in _s.items) {
+      if (si.skipped) continue;
+      switch (si.wodItem) {
+        case StandaloneWodExercise(:final entry):
+          final t = entry.templateExercise.targetSets;
+          n += t - si.skippedSets.where((k) => k < t).length;
+        case WodCircuit(:final rounds, :final exercises):
+          n += rounds * exercises.length;
+      }
+    }
+    return n;
+  }
+
+  static bool _hasValue(ExerciseTrackingMode mode, SetData d) =>
+      mode == ExerciseTrackingMode.timed ? d.durationSeconds > 0 : d.reps > 0;
+
+  /// "50 kg × 8, 8, 7", "60 kg × 10, 62.5 kg × 8", "12, 10 reps",
+  /// "0:45, 0:40".
+  static String _valuesSummary(
+      ExerciseTrackingMode mode, List<SetData> values) {
+    switch (mode) {
+      case ExerciseTrackingMode.weightedReps:
+        final w = values.first.weightKg;
+        if (values.every((d) => d.weightKg == w)) {
+          return '${fmtW(w)} kg × ${values.map((d) => d.reps).join(', ')}';
+        }
+        return values.map((d) => _fmtValues(mode, d)).join(', ');
+      case ExerciseTrackingMode.bodyweightReps:
+        return '${values.map((d) => d.reps).join(', ')} reps';
+      case ExerciseTrackingMode.timed:
+        return values.map((d) => fmtSec(d.durationSeconds)).join(', ');
+    }
+  }
+
+  /// "3 sets · 8–12 reps", "3 sets · 0:45 hold"; without [sets] (a circuit
+  /// station) only the range.
+  static String _targetLine(WodExerciseEntry entry, {int? sets}) {
+    final te = entry.templateExercise;
+    final lo = te.repRangeMin;
+    final hi = te.repRangeMax;
+    final String? range;
+    if (entry.exercise.isTimedMode) {
+      range = lo <= 0
+          ? null
+          : '${hi > lo ? '${fmtSec(lo)}–${fmtSec(hi)}' : fmtSec(lo)} hold';
+    } else {
+      range = lo <= 0 && hi <= 0
+          ? null
+          : hi > lo ? '$lo–$hi reps' : '${max(lo, hi)} reps';
+    }
+    return [
+      if (sets != null) '$sets ${sets == 1 ? 'set' : 'sets'}',
+      ?range,
+    ].join(' · ');
+  }
+
+  // ── Finish ────────────────────────────────────────────────────────────────────
+
+  /// Every set the session has logged: passed by the cursor, not skipped,
+  /// with a value. What the plan and the Finish view count.
+  Iterable<({WodExerciseEntry entry, SetData data})> _loggedSets() sync* {
+    for (var i = 0; i < _s.items.length; i++) {
+      final si = _s.items[i];
+      if (si.skipped) continue;
+      switch (si.wodItem) {
+        case StandaloneWodExercise(:final entry):
+          final sets =
+              _s.setData[entry.templateExercise.id] ?? const <SetData>[];
+          final total = entry.templateExercise.targetSets;
+          for (var k = 0; k < total && k < sets.length; k++) {
+            if (si.skippedSets.contains(k) || !_s.standaloneSetLogged(i, k)) {
+              continue;
+            }
+            if (_hasValue(entry.exercise.mode, sets[k])) {
+              yield (entry: entry, data: sets[k]);
+            }
+          }
+        case WodCircuit(:final rounds, :final exercises):
+          for (var x = 0; x < exercises.length; x++) {
+            final entry = exercises[x];
+            final sets =
+                _s.setData[entry.templateExercise.id] ?? const <SetData>[];
+            for (var r = 0; r < rounds && r < sets.length; r++) {
+              if (_s.circuitSlotLogged(i, r, x) &&
+                  _hasValue(entry.exercise.mode, sets[r])) {
+                yield (entry: entry, data: sets[r]);
+              }
+            }
+          }
+      }
+    }
+  }
+
+  static FinishSet _finishSet(ExerciseTrackingMode mode, SetData d) =>
+      FinishSet(
+        mode: mode,
+        weightKg: d.weightKg,
+        reps: d.reps,
+        durationSeconds: d.durationSeconds,
+      );
+
+  /// The heaviest set (then the most reps), the most reps, or the longest
+  /// hold; null when none has a value.
+  static SetData? _topSet(ExerciseTrackingMode mode, Iterable<SetData> sets) {
+    SetData? top;
+    for (final s in sets) {
+      if (!_hasValue(mode, s)) continue;
+      if (top == null) {
+        top = s;
+        continue;
+      }
+      final better = switch (mode) {
+        ExerciseTrackingMode.weightedReps => s.weightKg > top.weightKg ||
+            (s.weightKg == top.weightKg && s.reps > top.reps),
+        ExerciseTrackingMode.bodyweightReps => s.reps > top.reps,
+        ExerciseTrackingMode.timed => s.durationSeconds > top.durationSeconds,
+      };
+      if (better) top = s;
+    }
+    return top;
+  }
+
+  /// One Finish row: this session's top set against the top set of the
+  /// last session data the screen loaded for the exercise.
+  FinishExercise _finishExercise(WodExerciseEntry entry, List<SetData> sets) {
+    final mode = entry.exercise.mode;
+    final top = _topSet(mode, sets)!;
+    final last = _topSet(mode, [
+      for (final s in _lastSets[entry.templateExercise.exerciseId] ??
+          const <WorkoutSet>[])
+        SetData(
+          weightKg: s.weightKg,
+          reps: s.reps,
+          durationSeconds: s.durationSeconds ?? 0,
+        ),
+    ]);
+    final FinishChange? change = last == null
+        ? null
+        : switch (mode) {
+            ExerciseTrackingMode.weightedReps => top.weightKg != last.weightKg
+                ? FinishChange.weight(top.weightKg - last.weightKg)
+                : FinishChange.reps(top.reps - last.reps),
+            ExerciseTrackingMode.bodyweightReps =>
+              FinishChange.reps(top.reps - last.reps),
+            ExerciseTrackingMode.timed =>
+              FinishChange.seconds(top.durationSeconds - last.durationSeconds),
+          };
+    return FinishExercise(
+      name: entry.exercise.name,
+      topSet: _finishSet(mode, top),
+      change: change,
+    );
+  }
+
+  Widget _finishView(BuildContext context) {
+    final logged = _loggedSets().toList();
+    var volume = 0.0;
+    final byExercise = <int, List<SetData>>{};
+    final entries = <int, WodExerciseEntry>{};
+    for (final l in logged) {
+      if (l.entry.exercise.isWeightedReps) {
+        volume += l.data.weightKg * l.data.reps;
+      }
+      final id = l.entry.templateExercise.exerciseId;
+      (byExercise[id] ??= []).add(l.data);
+      entries[id] ??= l.entry;
+    }
+    final prior = _priorVolume;
+    final week = widget.result.weekNumberInProgram;
+    final end = _finishedAt ?? DateTime.now();
+    return FinishView(
+      workoutName: widget.result.wodTemplate.name,
+      detail: week == null ? null : 'week $week',
+      elapsed: end.difference(_openedAt),
+      sets: logged.length,
+      volumeKg: volume,
+      volumeChangePercent:
+          prior == null || prior <= 0 ? null : (volume - prior) / prior * 100,
+      newBests: [
+        for (final b in _newBests.values)
+          if (byExercise.containsKey(b.entry.templateExercise.exerciseId))
+            if (_loggedValues(b) case final v?)
+              if (_hasValue(b.entry.exercise.mode, v))
+                FinishBest(
+                  exerciseName: b.entry.exercise.name,
+                  set: _finishSet(b.entry.exercise.mode, v),
+                ),
+      ],
+      exercises: [
+        for (final e in byExercise.entries)
+          _finishExercise(entries[e.key]!, e.value),
+      ],
+      rir: _finishFollowsSet ? _rirRowFor(_lastLogged) : null,
+      onBack: () => _backToWorkout(context),
+      onSave: () => unawaited(_saveWorkout()),
+      saving: _saving,
+    );
   }
 
   // ── Lift ──────────────────────────────────────────────────────────────────────
@@ -2840,74 +3236,6 @@ class _LoggedSet {
 
   /// "Beats 80 kg × 8"; null when there was no earlier best.
   final String? beats;
-}
-
-/// The Finish action above the top bar. Temporary: S11 moves Finish into
-/// the plan sheet and removes this.
-class _TemporaryFinishAction extends StatelessWidget {
-  const _TemporaryFinishAction({required this.saving, required this.onFinish});
-
-  final bool saving;
-  final VoidCallback? onFinish;
-
-  @override
-  Widget build(BuildContext context) {
-    final ink = SessionInk.of(context);
-    return Align(
-      alignment: Alignment.centerRight,
-      child: saving
-          ? SizedBox.square(
-              dimension: 32,
-              child: Center(
-                child: SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: ink.text),
-                ),
-              ),
-            )
-          : TextAction(
-              label: 'Finish',
-              dense: true,
-              color: ink.text,
-              onPressed: onFinish,
-            ),
-    );
-  }
-}
-
-/// Shown on Lift once every set is logged: the RIR row for the last set and
-/// the save action. Temporary: S11 replaces it with the Finish stage.
-class _AllLoggedView extends StatelessWidget {
-  const _AllLoggedView({
-    required this.setsLogged,
-    required this.rir,
-    required this.onSave,
-  });
-
-  final int setsLogged;
-  final Widget? rir;
-  final VoidCallback? onSave;
-
-  @override
-  Widget build(BuildContext context) {
-    final ink = SessionInk.of(context);
-    final type = context.type;
-    final rir = this.rir;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text('All sets logged', style: type.title.copyWith(color: ink.text)),
-        const SizedBox(height: AppSpace.xs),
-        Text(
-          '$setsLogged ${setsLogged == 1 ? 'set' : 'sets'} · save the workout to finish',
-          style: type.meta.copyWith(color: ink.muted),
-        ),
-        const Spacer(),
-        if (rir != null) ...[rir, const SizedBox(height: AppSpace.xl)],
-        PrimaryButton(label: 'Save workout', onPressed: onSave),
-      ],
-    );
-  }
 }
 
 class _EditSetSheet extends StatefulWidget {

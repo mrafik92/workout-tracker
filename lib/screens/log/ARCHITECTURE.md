@@ -35,8 +35,8 @@ lib/screens/log/
     rir_row.dart                 # RirRow: 0–5+ in one row (Rest, the save view, later Set up/Finish)
     hold_view.dart               # HoldView: a running timed set; the whole surface stops it
     set_up_view.dart             # SetUpView: next exercise, set-up countdown, load, note, ±15, I'm ready
-    plan_sheet.dart              # PlanSheet (not wired yet: S11)
-    finish_view.dart             # FinishView (not wired yet: S11)
+    plan_sheet.dart              # PlanSheet: the whole workout as a pull-up sheet (plan button)
+    finish_view.dart             # FinishView: time, sets, volume, changes, new bests, Save workout
     # The files below drove the old card list. Nothing on screen uses them
     # any more except the action sheets; S12 deletes what nothing imports.
     session_common.dart          # Shared leaves: ActionTile, TimedSetInput,
@@ -76,8 +76,9 @@ rule that changes it. It has no Flutter or Riverpod dependency, so
 - **Mutations**: `updateSet`, `skipExercise`, `skipSet`, `reorder`, `removeItem`,
   `removeCircuitExercise`.
 - **Save / resume / finish**: `toProgress` / `applyProgress` (the
-  `WorkoutProgress` format, #45), `completionSummary` for Review & finish, and
-  `completedSetRows` for the stored session.
+  `WorkoutProgress` format, #45), `completionSummary` for the
+  incomplete-workout confirmation, and `completedSetRows` for the stored
+  session.
 
 ### `active_session_screen.dart` — effects and composition
 `_ActiveSessionScreenState` owns one controller (`_s`) and calls it inside
@@ -101,10 +102,14 @@ by `// ──` banner comments:
   ticked by `_startStageTicker`); `_adjustRest` is ±15 for both.
 - **Rest / Exercise timers + Audio + Notification**: countdowns and sound cues.
 - **Save / restore / Finish**: autosave through `WorkoutProgressStore`, resume,
-  and saving the finished session in one transaction (#38).
+  the Finish stage (`_enterFinish`, `_finishFromPlan`, `_backToWorkout`) and
+  saving the finished session in one transaction (`_finish`, #38).
 - **Mutations**: thin wrappers that call the controller, then save progress; swap
   and add, which load history from the DB, stay here.
-- **Action sheets**: bottom sheets that call into the mutations.
+- **Action sheets**: bottom sheets that call into the mutations, opened from
+  the plan's dots.
+- **Plan / Finish (build)**: `_openPlan` / `_planSheet` / `_planItems` map
+  the session to `PlanSheet`; `_loggedSets` / `_finishView` build `FinishView`.
 - **build()**: pure composition — wraps itself in `AppThemeData.session()`, then
   the top bar and the current stage's view inside `StateFlood`; wires the
   widgets in `widgets/` to state + callbacks.
@@ -131,7 +136,7 @@ the screen moves it and runs the timers. What each stage shows:
 | Rest | `RestView` | `rest`, or `best` when the set was a new best | a set with `restStageSeconds > 0` | zero, or the primary button |
 | Hold | `HoldView` | `hold`, rising to the target | Start (or the circuit autopilot) | Stop / a tap anywhere / the target |
 | Set up | `SetUpView` | `setUp`, draining | after a rest that has `setupSeconds` waiting, or straight after the set when there is no rest | zero (go sound), "I'm ready", or −15 to zero |
-| Finish | — (S11) | | shown as Lift until S11 | |
+| Finish | `FinishView` (no top bar) | none | the last set is logged, or "Finish workout" in the plan | Save workout, or "Back to the workout" |
 
 - **The flood** is `StateFlood(flood:, level: _level, child:)`. It builds its
   child twice (ground ink and flood ink, clipped to the level), so **nothing
@@ -172,12 +177,40 @@ the screen moves it and runs the timers. What each stage shows:
   `CountdownOverlay`); standalone timed sets start from the Start button.
 - **New best**: detection is unchanged (`personal_record_detection.dart` and
   the PR maps). The rest's flood is `best`, the chime plays, nothing waits for
-  a tap. Editing a logged set still uses the old PR overlay (S11/S12).
-- **After the last set** Lift shows a temporary "All sets logged" view with the
-  last set's RIR row and "Save workout" (the old review sheet path). The top
-  bar's temporary "Finish" action does the same at any time. S11 replaces
-  both with the Finish stage and moves Finish into the plan sheet. Until then
-  the plan button opens the current item's action sheet.
+  a tap. Every new best (live, or an edit of a logged set into one) is kept
+  in `_newBests` by exercise id and listed on Finish; there is no overlay.
+- **The plan** (`PlanSheet`, opened by the top bar's plan button through
+  `_openPlan` with the session theme). It holds every action of the old card
+  list:
+
+  | Action | Where in the plan | Screen code |
+  |---|---|---|
+  | Reorder | drag handle on to-do rows | `_onReorder` → `ActiveSessionController.reorder` (clamped) |
+  | Jump to an exercise | tap a to-do row | `_jumpTo`: the same clamped reorder into the current slot |
+  | Expand, edit a logged set or round | tap a row, then a set | `_editSet` / `_editCircuitRound` |
+  | Swap, notes, add after, skip, remove | dots on an exercise | `_showExerciseActions` |
+  | Skip a later set | dots on the exercise being lifted ("Skip set N") | `_skipSet` |
+  | Add after, skip, remove a circuit | dots on a circuit | `_showCircuitActions` |
+  | Swap, notes, remove a station | dots on a circuit's exercise | `_showCircuitExerciseActions` |
+  | Add an exercise at the end | footer | `_showAddExerciseSheet(items.length)` |
+  | Finish | "Finish workout" | `_finishFromPlan` |
+
+  The sheet does not hold the plan: the screen's `setState` bumps
+  `_planRevision`, and the sheet's `ValueListenableBuilder` rebuilds it with
+  new items in the same frame (a reorder that waited a frame would snap
+  back). Done rows have no dots and no drag handle (index-based completion);
+  skipped and current rows have dots but no handle.
+- **Finish** is entered after the last set (`DoneSetOutcome.workoutDone`;
+  it then shows that set's RIR row) or from the plan, where the
+  incomplete-workout confirmation ("Finish with unfinished work?") comes
+  first. Once every set is logged the screen shows Finish whatever the saved
+  stage is (`_shownStage`). It counts what `_loggedSets` yields (passed by
+  the cursor, not skipped, with a value): sets, volume (weighted sets), the
+  change against `SetsDao.getVolumeForPriorSession`, and per exercise the
+  top set against the top set of `_lastSets` (null = "First time"). "Save
+  workout" calls `_finish`, which saves `completedSetRows` and pops; the
+  review sheet and the workout-complete overlay are gone. "Back to the
+  workout" goes to Lift, or opens the plan when nothing is left to lift.
 - **Resume**: the stage and its end time are saved with the progress. A rest
   or set-up with time left resumes into that stage; anything else is Lift.
   The set-up that follows a resumed rest is not saved: `_setupAfterResumedRest`
@@ -202,10 +235,10 @@ the session lives exactly as long as the screen. Moving the swap/add flows
 - **Completion is index-based**: `cardStateFor(i)` = `completed` if
   `items[i].skipped` **or** `i < currentItemIdx`; `active` if
   `i == currentItemIdx`; else `upcoming`.
-- **Reorder is drag-and-drop only** (there is no Move Up/Down). Completed/skipped
-  items are offered **no drag handle**, so a done exercise cannot be dragged
-  (the plan sheet keeps this rule once S11 wires it; `_onReorder` is kept for
-  it). `ActiveSessionController.reorder` keeps `currentItemIdx` fixed
+- **Reorder is drag-and-drop only** (there is no Move Up/Down), in the plan
+  sheet. Completed/skipped items and the current item are offered **no drag
+  handle**, so a done exercise cannot be dragged. "Jump" is a reorder into
+  the current slot. `ActiveSessionController.reorder` keeps `currentItemIdx` fixed
   and clamps drops so the completed region (indices `< currentItemIdx`) never
   changes — this prevents an exercise from being falsely marked done during a
   reorder.
