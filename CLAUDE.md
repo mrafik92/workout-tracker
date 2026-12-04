@@ -65,11 +65,15 @@ lib/
 - **DB access**: `ref.read(databaseProvider)` returns a single `AppDatabase`, then `db.<x>Dao.method()`.
   Widgets/screens must not write raw SQL. Put queries in a DAO.
 - **State**: Riverpod for data and DI. `setState` for local UI state. Reactive lists should come from DAO
-  `watch…()` streams exposed as `StreamProvider`s.
-- **Active session** (`lib/screens/log/`) is the most complex area: a 2.8k-line
-  `active_session_screen.dart` state class owns all logic, and the widgets are logic-free. **Read
-  [`lib/screens/log/ARCHITECTURE.md`](lib/screens/log/ARCHITECTURE.md) before touching it.** That file covers
-  index-based completion, reorder clamping, and the resume rules.
+  `watch…()` streams exposed as `StreamProvider`s. A derived `FutureProvider` that reads the DB calls
+  `ref.refreshOn(const [DataScope.sessions, …])` (`providers/data_changes_provider.dart`) for the tables
+  it reads, so it refreshes after any write. Screens don't `ref.invalidate` DB-backed providers after
+  writing; only providers backed by SharedPreferences still need that.
+- **Active session** (`lib/screens/log/`) is the most complex area. `ActiveSessionController` holds the
+  session's rules (cursors, completion, advance, skip/reorder/remove, save/resume, finish rows) as plain,
+  unit-tested Dart; `active_session_screen.dart` keeps timers, audio, notifications, sheets and DB work; the
+  widgets are logic-free. **Read [`lib/screens/log/ARCHITECTURE.md`](lib/screens/log/ARCHITECTURE.md) before
+  touching it.** That file covers index-based completion, reorder clamping, and the resume rules.
 
 ## Domain rules that bite
 
@@ -88,9 +92,11 @@ lib/
   **deterministic UUID v5** for global catalog/muscles/variations; see `utils/sync_ids.dart`), `userId`,
   `updatedAt` (UTC), and `deletedAt`. New tables must use `SyncColumnsMixin` and be added to
   `AppDatabase._kSyncedTables`. Bump `updatedAt` on updates.
-- **In-progress workouts** live in SharedPreferences under `workout_progress_<wodTemplateId>` (JSON). Home
-  cards, the flash screen, week view, and the session screen all read or clear this key. Keep the format
-  backward-compatible.
+- **In-progress workouts** live in SharedPreferences under `workout_progress_<wodTemplateId>` as
+  `WorkoutProgress` JSON (`models/workout_progress.dart`). Only `WorkoutProgressStore`
+  (`services/workout_progress_store.dart`) touches the key; use its `has` / `load` / `save` / `clear`. Keep
+  the format backward-compatible: add fields, bump `WorkoutProgress.currentVersion` when the meaning
+  changes, and keep decoding older versions.
 - **Flash workouts** are `wod_templates` rows with `phaseId == null` (schema v22).
 - **Notifications** (`NotificationService`): reminders are rescheduled from DB on every startup. Notification
   IDs are partitioned: each recurring reminder owns a block of 8 IDs (`base + 0` daily, `base + 1..7` per

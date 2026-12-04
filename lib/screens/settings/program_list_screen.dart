@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../database/app_database.dart';
 import '../../providers/program_providers.dart';
 import '../../providers/database_provider.dart';
-import '../../providers/next_workout_provider.dart';
 import '../../widgets/glass_route.dart';
 import '../../widgets/ui/ui.dart';
 import 'program_setup_screen.dart';
@@ -180,8 +179,6 @@ class _ProgramListScreenState extends ConsumerState<ProgramListScreen> {
       ),
     );
 
-    ref.invalidate(allProgramsProvider);
-    ref.invalidate(activeProgramProvider);
 
     final all = await db.programsDao.getAllPrograms();
     final created = all.where((p) => p.id == programId).firstOrNull;
@@ -191,8 +188,6 @@ class _ProgramListScreenState extends ConsumerState<ProgramListScreen> {
           ProgramSetupScreen(existingProgram: created, initialReadOnly: false),
         ),
       );
-      ref.invalidate(allProgramsProvider);
-      ref.invalidate(activeProgramProvider);
     }
   }
 }
@@ -289,9 +284,6 @@ class _ProgramTileState extends ConsumerState<_ProgramTile> {
       }
     }
     await db.programsDao.updateProgramStatus(widget.program.id, 0);
-    ref.invalidate(allProgramsProvider);
-    ref.invalidate(activeProgramProvider);
-    ref.invalidate(nextWodProvider);
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('"${widget.program.name}" is now active.')),
@@ -318,8 +310,6 @@ class _ProgramTileState extends ConsumerState<_ProgramTile> {
           .read(databaseProvider)
           .programsDao
           .deleteProgram(widget.program.id);
-      ref.invalidate(allProgramsProvider);
-      ref.invalidate(activeProgramProvider);
     }
   }
 }

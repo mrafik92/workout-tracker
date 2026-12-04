@@ -7,7 +7,6 @@ import '../../providers/database_provider.dart';
 import '../../providers/exercise_providers.dart';
 import '../../providers/flash_workouts_providers.dart';
 import '../../providers/home_providers.dart';
-import '../../providers/next_workout_provider.dart';
 import '../../providers/program_providers.dart';
 import '../../providers/session_providers.dart';
 import '../../providers/theme_provider.dart';
@@ -284,9 +283,6 @@ class SettingsScreen extends ConsumerWidget {
     await db.setsDao.clearAllSets();
     await db.sessionsDao.clearAllSessions();
 
-    ref.invalidate(nextWodProvider);
-    ref.invalidate(activeProgramProvider);
-    ref.invalidate(personalRecordsProvider);
 
     if (context.mounted) {
       ScaffoldMessenger.of(

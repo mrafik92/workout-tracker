@@ -82,27 +82,29 @@ Future<StartupResult> runAppStartup(ProviderContainer container) async {
   try {
     // Forces any pending schema migration to run now, on startup, rather
     // than on whatever screen happens to touch the DB first.
-    await db.customSelect('SELECT 1').get();
+    await db.ensureOpen();
   } catch (e) {
     debugPrint('Startup: database open/migration failed (fatal): $e');
     return StartupResult.fatal(e);
   }
 
   // First-launch seeding (exercises + muscles) — non-critical. If it
-  // throws partway, don't hang and don't set the "seeded" flags, so it
+  // throws partway, don't hang and don't set the "seeded" flag, so it
   // simply retries on the next launch.
+  //
+  // Seeds when the database has no catalog, whatever the flag says: the flag
+  // lives in SharedPreferences and can outlive a cleared or restored
+  // database (#46). The flag still forces one sync on installs that predate
+  // catalog v2. Don't re-run the sync for catalog updates: it renames catalog
+  // exercises back and resets their muscles, undoing user edits; ship catalog
+  // changes as a migration step instead.
   try {
     final prefs = await SharedPreferences.getInstance();
     final globalCatalogSeeded =
         prefs.getBool('global_catalog_seeded_v2') ?? false;
 
-    if (!globalCatalogSeeded) {
+    if (!globalCatalogSeeded || !await db.exercisesDao.hasGlobalCatalog()) {
       await db.exercisesDao.syncGlobalCatalogV1();
-      await prefs.setBool('exercises_seeded', true);
-      await prefs.setBool('muscles_seeded_v1', true);
-      await prefs.setBool('muscles_seeded_v2', true);
-      await prefs.setBool('bodyweight_seeded_v1', true);
-      await prefs.setBool('global_catalog_seeded_v1', true);
       await prefs.setBool('global_catalog_seeded_v2', true);
     }
 

@@ -5,7 +5,6 @@ import '../../../database/app_database.dart';
 import '../../../models/exercise_tracking_mode.dart';
 import '../../../models/exercise_muscle_seed.dart';
 import '../../../providers/database_provider.dart';
-import '../../../providers/exercise_providers.dart';
 import '../../../utils/constants.dart';
 import '../../../utils/exercise_deduplicator.dart';
 import '../../settings/widgets/muscle_assignment_sheet.dart';
@@ -83,8 +82,6 @@ class _ExerciseLibrarySheetState extends ConsumerState<ExerciseLibrarySheet> {
     if (assignments.isNotEmpty) {
       await db.exercisesDao.setMusclesForExercise(id, assignments);
     }
-    ref.invalidate(exercisesProvider);
-    ref.invalidate(exerciseMuscleMapProvider);
     final created = (await db.exercisesDao.getAllExercises()).firstWhere(
       (e) => e.id == id,
     );

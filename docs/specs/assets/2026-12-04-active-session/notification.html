@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lock screen notification during rest</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font:inherit;border:0;margin:0;cursor:pointer}
+a{color:#7DA7F5}a:hover{color:#A9D2F5}
+</style>
+</helmet>
+<div style="width: 390px; height: 264px; box-sizing: border-box; background: #0A0908; color: #F2EEE6; font-family: Inter, system-ui, sans-serif; padding: 12px">
+<div style="box-sizing: border-box; background: #1F1D1A; border-radius: 24px; padding: 14px 16px; display: flex; flex-direction: column">
+
+<div style="display: flex; align-items: center; gap: 10px; height: 36px">
+<img src="/_blob/5399afe5fe74bf64dffad91f16a89375" alt="" style="width: 36px; height: 36px; border-radius: 10px; background: #2C2925">
+<div style="flex: 1; font-size: 13px; font-weight: 600; color: #A9A398">Rest · Bench Press</div>
+<div style="font-size: 13px; font-weight: 500; color: #A9A398">Push day A</div>
+</div>
+
+<div style="display: flex; align-items: flex-end; justify-content: space-between; margin-top: 10px; height: 52px">
+<div role="timer" aria-label="1 minute 12 seconds of rest left" style="font-family: 'Barlow Condensed', Inter, sans-serif; font-weight: 700; font-size: 60px; line-height: 0.88; font-variant-numeric: tabular-nums">1:12</div>
+<div style="display: flex; flex-direction: column; align-items: flex-end; gap: 2px">
+<div style="font-size: 13px; font-weight: 500; color: #A9A398">Next · set 3 of 3</div>
+<div style="font-family: 'Barlow Condensed', Inter, sans-serif; font-weight: 700; font-size: 28px; line-height: 1; font-variant-numeric: tabular-nums">82.5 kg × 8</div>
+</div>
+</div>
+
+<div role="img" aria-label="60 percent of rest left" style="margin-top: 12px; height: 6px; border-radius: 3px; background: #2C2925; overflow: hidden"><div style="width: 60%; height: 6px; border-radius: 3px; background: #7DA7F5"></div></div>
+
+<div style="display: flex; justify-content: space-between; margin-top: 10px">
+<button style="height: 44px; padding: 0 4px; background: none; color: #7DA7F5; font-size: 15px; font-weight: 600">Add 15 s</button>
+<button style="height: 44px; padding: 0 4px; background: none; color: #7DA7F5; font-size: 15px; font-weight: 600">Start set 3</button>
+</div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":264}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

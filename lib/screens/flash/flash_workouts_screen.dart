@@ -1,8 +1,8 @@
+import 'dart:async';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../database/app_database.dart';
 import '../../providers/database_provider.dart';
@@ -14,6 +14,7 @@ import '../../widgets/ui/ui.dart';
 import '../log/active_session_screen.dart';
 import '../settings/wod_exercise_setup_screen.dart';
 import 'widgets/flash_workout_card.dart';
+import '../../services/workout_progress_store.dart';
 
 /// Hub → Flash workouts: short routines outside the program (mobility,
 /// abs). One card per workout and "New flash workout" pinned at the bottom.
@@ -77,7 +78,6 @@ class FlashWorkoutsScreen extends ConsumerWidget {
                               WodExerciseSetupScreen(wodTemplateId: wod.id),
                             ),
                           );
-                          ref.invalidate(flashWorkoutResultProvider(wod.id));
                         },
                         onEditSettings: () =>
                             showFlashWorkoutDialog(context, ref, wod),
@@ -140,11 +140,8 @@ class FlashWorkoutsScreen extends ConsumerWidget {
       } else {
         await db.programsDao.deleteWodTemplate(wod.id);
       }
-      ref.invalidate(flashWorkoutsProvider);
-      ref.invalidate(flashWorkoutResultProvider(wod.id));
       try {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.remove('workout_progress_${wod.id}');
+        await WorkoutProgressStore.clear(wod.id);
       } catch (_) {}
       await NotificationService.cancelFlashWorkoutReminder(wod.id);
     }
@@ -186,7 +183,6 @@ Future<void> showFlashWorkoutDialog(
       ),
     );
     createdId = id;
-    ref.invalidate(flashWorkoutsProvider);
     if (form.reminderHour != null && form.reminderMinute != null) {
       scheduleErr = await NotificationService.scheduleFlashWorkoutReminder(
         wodId: id,
@@ -207,8 +203,6 @@ Future<void> showFlashWorkoutDialog(
         reminderMinute: Value(form.reminderMinute),
       ),
     );
-    ref.invalidate(flashWorkoutsProvider);
-    ref.invalidate(flashWorkoutResultProvider(existing.id));
     await NotificationService.cancelFlashWorkoutReminder(existing.id);
     if (form.reminderHour != null && form.reminderMinute != null) {
       scheduleErr = await NotificationService.scheduleFlashWorkoutReminder(
@@ -239,7 +233,6 @@ Future<void> showFlashWorkoutDialog(
     await Navigator.of(
       context,
     ).push(glassRoute(WodExerciseSetupScreen(wodTemplateId: createdId)));
-    ref.invalidate(flashWorkoutResultProvider(createdId));
   }
 }
 
@@ -402,11 +395,10 @@ class _FlashWorkoutTileState extends ConsumerState<_FlashWorkoutTile> {
     _checkProgress();
   }
 
-  /// A saved, unfinished session lives under `workout_progress_<id>`.
+  /// Whether this workout has a saved, unfinished session.
   Future<void> _checkProgress() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final has = prefs.containsKey('workout_progress_${widget.wod.id}');
+      final has = await WorkoutProgressStore.has(widget.wod.id);
       if (mounted && has != _inProgress) setState(() => _inProgress = has);
     } catch (_) {}
   }
@@ -418,11 +410,10 @@ class _FlashWorkoutTileState extends ConsumerState<_FlashWorkoutTile> {
       widget.onEditExercises();
       return;
     }
-    HapticFeedback.mediumImpact();
+    unawaited(HapticFeedback.mediumImpact());
     await Navigator.of(
       context,
     ).push(glassRoute(ActiveSessionScreen(result: result)));
-    ref.invalidate(flashWorkoutResultProvider(wod.id));
     await _checkProgress();
   }
 

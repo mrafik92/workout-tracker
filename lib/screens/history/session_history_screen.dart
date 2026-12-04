@@ -3,8 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../database/daos/sessions_dao.dart';
 import '../../database/daos/sets_dao.dart';
 import '../../providers/database_provider.dart';
-import '../../providers/home_providers.dart';
-import '../../providers/next_workout_provider.dart';
 import '../../providers/session_providers.dart';
 import '../../utils/rir_conversion.dart';
 import '../../widgets/glass_route.dart';
@@ -142,10 +140,6 @@ class _SessionRow extends ConsumerWidget {
     final session = entry.session;
     await db.setsDao.deleteSetsForSession(session.id);
     await db.sessionsDao.deleteSession(session.id);
-    ref.invalidate(nextWodProvider);
-    ref.invalidate(personalRecordsProvider);
-    ref.invalidate(pointsScoreProvider);
-    ref.invalidate(allSessionStatsProvider);
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text('${session.workoutName} deleted'),
