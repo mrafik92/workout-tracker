@@ -91,6 +91,10 @@ Caps only in `eyebrow`. No other sizes.
 - **Radii:** card 20, control 12 (buttons 14), small 8, full only for the tab bar and status badges.
 - **Depth:** no borders, no shadows, no glows, no blur, no gradients. Two exceptions: the tab bar has
   one soft shadow, and the single hero card per screen has a faint accent glow in its top-right corner.
+- **Motion:** switching tabs (Today, Progress, Hub) is a 250 ms fade-through (`TabFadeThrough`): the old
+  tab fades out, then the new one fades in from 98% scale. No rotation, no sideways slide, no swipe
+  between tabs. Tabs stay alive once visited and keep their scroll position. Reduced motion switches
+  instantly. Pushed screens use the `GlassRoute` transition.
 
 ## 4. Components
 
