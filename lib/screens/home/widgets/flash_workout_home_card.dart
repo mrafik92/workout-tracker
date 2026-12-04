@@ -1,7 +1,7 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../database/app_database.dart';
 import '../../../providers/flash_workouts_providers.dart';
@@ -10,6 +10,7 @@ import '../../../widgets/glass_route.dart';
 import '../../../widgets/ui/ui.dart';
 import '../../log/active_session_screen.dart';
 import '../../settings/wod_exercise_setup_screen.dart';
+import '../../../services/workout_progress_store.dart';
 
 /// Today's "Flash workouts" card: one [FlashWorkoutRow] per flash workout.
 class FlashWorkoutsHomeCard extends StatelessWidget {
@@ -46,8 +47,6 @@ class FlashWorkoutRow extends ConsumerStatefulWidget {
 class _FlashWorkoutRowState extends ConsumerState<FlashWorkoutRow> {
   bool _hasProgress = false;
 
-  String get _prefsKey => 'workout_progress_${widget.wod.id}';
-
   @override
   void initState() {
     super.initState();
@@ -55,10 +54,8 @@ class _FlashWorkoutRowState extends ConsumerState<FlashWorkoutRow> {
   }
 
   Future<void> _checkProgress() async {
-    final prefs = await SharedPreferences.getInstance();
-    if (mounted) {
-      setState(() => _hasProgress = prefs.containsKey(_prefsKey));
-    }
+    final has = await WorkoutProgressStore.has(widget.wod.id);
+    if (mounted) setState(() => _hasProgress = has);
   }
 
   Future<void> _startOrEdit() async {
@@ -70,14 +67,12 @@ class _FlashWorkoutRowState extends ConsumerState<FlashWorkoutRow> {
       await Navigator.of(
         context,
       ).push(glassRoute(WodExerciseSetupScreen(wodTemplateId: widget.wod.id)));
-      ref.invalidate(flashWorkoutResultProvider(widget.wod.id));
       return;
     }
-    HapticFeedback.mediumImpact();
+    unawaited(HapticFeedback.mediumImpact());
     await Navigator.of(context).push(
       glassRoute(ActiveSessionScreen(result: result, autoResume: _hasProgress)),
     );
-    ref.invalidate(flashWorkoutResultProvider(widget.wod.id));
     await _checkProgress();
   }
 
