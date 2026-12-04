@@ -157,6 +157,68 @@ void main() {
   );
 
   testWidgets(
+    'the same exercise twice in one workout keeps separate sets',
+    (tester) async {
+      // Regression (#41): set data was keyed by exercise id, so two slots
+      // of the same exercise shared one list and saved it twice.
+      final harness = await _pumpActiveSession(
+        tester,
+        configure: (builder) async {
+          final heavy = await builder.addStandalone('Back Squat', sets: 2);
+          final backOff = await builder.addStandalone(
+            'Back Squat',
+            sets: 2,
+            reuseExerciseId: heavy.exercise.id,
+          );
+          final heavySlot = heavy.templateExercise.id;
+          final backOffSlot = backOff.templateExercise.id;
+          return _SavedProgress(
+            wodId: builder.wodId,
+            version: 2,
+            itemIdx: 1,
+            setIdx: 2,
+            circuitExIdx: 0,
+            sets: {
+              '$heavySlot': [
+                _setJson(weight: 140, reps: 3),
+                _setJson(weight: 140, reps: 3),
+              ],
+              '$backOffSlot': [
+                _setJson(weight: 100, reps: 8),
+                _setJson(weight: 100, reps: 7),
+              ],
+            },
+            items: [
+              for (final e in [heavy, backOff])
+                {
+                  ..._standaloneItemJson(e),
+                  'slots': [
+                    {'t': e.templateExercise.id, 'e': e.exercise.id},
+                  ],
+                },
+            ],
+          );
+        },
+      );
+
+      await _openReview(tester);
+      expect(_statValue(tester, 'Sets logged'), '4');
+      await _tapReviewFinish(tester);
+      await _finishOverlay(tester);
+
+      final rows = await harness.db
+          .customSelect(
+            'SELECT weight_kg, reps FROM workout_sets ORDER BY id',
+          )
+          .get();
+      expect(
+        rows.map((r) => (r.read<double>('weight_kg'), r.read<int>('reps'))),
+        [(140.0, 3), (140.0, 3), (100.0, 8), (100.0, 7)],
+      );
+    },
+  );
+
+  testWidgets(
     'Finish does nothing while the resume prompt is up',
     (tester) async {
       // Regression (#24): the header's Finish stayed active behind the
@@ -1285,7 +1347,13 @@ Future<List<Map<String, Object?>>> _savedSetsForAsync(int exerciseId) async {
   final raw = prefs.getString('workout_progress_100');
   expect(raw, isNotNull);
   final saved = jsonDecode(raw!) as Map<String, dynamic>;
-  final sets = (saved['sets'] as Map<String, dynamic>)['$exerciseId'] as List;
+  // Sets are saved per slot (#41); find the slot holding this exercise.
+  final slot = [
+    for (final item in saved['items'] as List)
+      for (final s in (item as Map)['slots'] as List? ?? const [])
+        if ((s as Map)['e'] == exerciseId) s['t'],
+  ].single;
+  final sets = (saved['sets'] as Map<String, dynamic>)['$slot'] as List;
   return sets
       .map((set) => Map<String, Object?>.from(set as Map))
       .toList(growable: false);
@@ -1323,6 +1391,7 @@ class _SavedProgress {
   final int circuitExIdx;
   final Map<String, List<Map<String, Object>>> sets;
   final List<Map<String, Object?>> items;
+  final int? version;
 
   _SavedProgress({
     required this.wodId,
@@ -1331,6 +1400,7 @@ class _SavedProgress {
     required this.circuitExIdx,
     required this.sets,
     required this.items,
+    this.version,
   });
 
   factory _SavedProgress.completeStandalone({
@@ -1359,6 +1429,7 @@ class _SavedProgress {
   }
 
   Map<String, Object?> toJson() => {
+    'v': ?version,
     'itemIdx': itemIdx,
     'setIdx': setIdx,
     'circuitExIdx': circuitExIdx,
@@ -1423,6 +1494,7 @@ class _WorkoutBuilder {
     int repRangeMax = 10,
     double? targetRir,
     bool isTimed = false,
+    int? reuseExerciseId,
   }) async {
     final entry = await _addExercise(
       name,
@@ -1432,6 +1504,7 @@ class _WorkoutBuilder {
       repRangeMax: repRangeMax,
       targetRir: targetRir,
       isTimed: isTimed,
+      reuseExerciseId: reuseExerciseId,
     );
     _items.add(StandaloneWodExercise(entry: entry, restSeconds: 0));
     return entry;
@@ -1494,18 +1567,21 @@ class _WorkoutBuilder {
     double? targetRir,
     int? groupId,
     bool isTimed = false,
+    int? reuseExerciseId,
   }) async {
-    final exerciseId = _nextExerciseId++;
-    await db
-        .into(db.exercises)
-        .insert(
-          ExercisesCompanion.insert(
-            id: Value(exerciseId),
-            name: name,
-            category: const Value('Strength'),
-            isTimed: Value(isTimed),
-          ),
-        );
+    final exerciseId = reuseExerciseId ?? _nextExerciseId++;
+    if (reuseExerciseId == null) {
+      await db
+          .into(db.exercises)
+          .insert(
+            ExercisesCompanion.insert(
+              id: Value(exerciseId),
+              name: name,
+              category: const Value('Strength'),
+              isTimed: Value(isTimed),
+            ),
+          );
+    }
     final templateExerciseId = _nextTemplateExerciseId++;
     await db
         .into(db.wodTemplateExercises)

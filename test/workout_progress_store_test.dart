@@ -21,8 +21,19 @@ void main() {
       9: [SavedSet(weightKg: 0, reps: 0, durationSeconds: 45)],
     },
     items: [
-      SavedItem.standalone(exerciseId: 7, skippedSets: [2]),
-      SavedItem.circuit(groupId: 3, skipped: true),
+      SavedItem.standalone(
+        exerciseId: 7,
+        skippedSets: [2],
+        slots: [SavedSlot(templateExerciseId: 70, exerciseId: 7)],
+      ),
+      SavedItem.circuit(
+        groupId: 3,
+        skipped: true,
+        slots: [
+          SavedSlot(templateExerciseId: 90, exerciseId: 9),
+          SavedSlot(templateExerciseId: -1, exerciseId: 7),
+        ],
+      ),
     ],
     savedAtMs: 1764800000000,
   );
@@ -45,6 +56,11 @@ void main() {
     expect(loaded.items[1].type, 'circuit');
     expect(loaded.items[1].groupId, 3);
     expect(loaded.items[1].skipped, isTrue);
+    expect(
+      loaded.items[1].slots.map((s) => (s.templateExerciseId, s.exerciseId)),
+      [(90, 9), (-1, 7)],
+    );
+    expect(loaded.items[0].slots.single.templateExerciseId, 70);
     expect(loaded.savedAtMs, 1764800000000);
   });
 
@@ -81,6 +97,7 @@ void main() {
 
     final loaded = (await WorkoutProgressStore.load(5))!;
     expect(loaded.version, 1);
+    expect(loaded.items.single.slots, isEmpty);
     expect(loaded.setIdx, 1);
     expect(loaded.sets[7]!.single.weightKg, 60.0);
     expect(loaded.sets[7]!.single.rir, isNull);

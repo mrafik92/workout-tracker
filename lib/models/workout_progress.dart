@@ -6,7 +6,11 @@
 /// without a `v` field are version 1.
 class WorkoutProgress {
   /// The format version written by this build.
-  static const int currentVersion = 1;
+  ///
+  /// - 1: [sets] keyed by exercise id.
+  /// - 2: [sets] keyed by the slot's template-exercise id (#41), so the same
+  ///   exercise twice in one workout keeps separate sets.
+  static const int currentVersion = 2;
 
   /// The format version this blob was decoded from.
   final int version;
@@ -14,7 +18,8 @@ class WorkoutProgress {
   final int setIdx;
   final int circuitExIdx;
 
-  /// Logged values per exercise id, in set order.
+  /// Logged values per slot, in set order. The key is a template-exercise id
+  /// from version 2 on, an exercise id in version 1 (see [currentVersion]).
   final Map<int, List<SavedSet>> sets;
 
   /// Per-item skip state, in session order.
@@ -118,6 +123,11 @@ class SavedItem {
   final bool skipped;
   final List<int> skippedSets;
 
+  /// The item's slots in order (one for a standalone exercise, one per
+  /// exercise in a circuit): which exercise each slot's sets belong to.
+  /// Written from version 2 on; empty in older blobs.
+  final List<SavedSlot> slots;
+
   const SavedItem({
     required this.type,
     this.exerciseId,
@@ -125,6 +135,7 @@ class SavedItem {
     this.isAdHoc = false,
     this.skipped = false,
     this.skippedSets = const [],
+    this.slots = const [],
   });
 
   const SavedItem.standalone({
@@ -132,24 +143,30 @@ class SavedItem {
     this.isAdHoc = false,
     this.skipped = false,
     this.skippedSets = const [],
+    this.slots = const [],
   })  : type = 'standalone',
         groupId = null;
 
-  const SavedItem.circuit({required int this.groupId, this.skipped = false})
-      : type = 'circuit',
+  const SavedItem.circuit({
+    required int this.groupId,
+    this.skipped = false,
+    this.slots = const [],
+  })  : type = 'circuit',
         exerciseId = null,
         isAdHoc = false,
         skippedSets = const [];
 
-  Map<String, dynamic> toJson() => type == 'circuit'
-      ? {'type': type, 'groupId': groupId, 'skipped': skipped}
-      : {
-          'type': type,
+  Map<String, dynamic> toJson() => {
+        'type': type,
+        if (type == 'circuit') 'groupId': groupId,
+        if (type != 'circuit') ...{
           'exerciseId': exerciseId,
           'isAdHoc': isAdHoc,
-          'skipped': skipped,
-          'skippedSets': skippedSets,
-        };
+        },
+        'skipped': skipped,
+        if (type != 'circuit') 'skippedSets': skippedSets,
+        if (slots.isNotEmpty) 'slots': [for (final s in slots) s.toJson()],
+      };
 
   factory SavedItem.fromJson(Map<String, dynamic> json) => SavedItem(
         type: json['type'] as String? ?? 'standalone',
@@ -161,5 +178,25 @@ class SavedItem {
           for (final i in json['skippedSets'] as List? ?? const [])
             (i as num).toInt(),
         ],
+        slots: [
+          for (final s in json['slots'] as List? ?? const [])
+            SavedSlot.fromJson(s as Map<String, dynamic>),
+        ],
+      );
+}
+
+/// One card slot: the template-exercise id its sets are saved under, and the
+/// exercise it held.
+class SavedSlot {
+  final int templateExerciseId;
+  final int exerciseId;
+
+  const SavedSlot({required this.templateExerciseId, required this.exerciseId});
+
+  Map<String, dynamic> toJson() => {'t': templateExerciseId, 'e': exerciseId};
+
+  factory SavedSlot.fromJson(Map<String, dynamic> json) => SavedSlot(
+        templateExerciseId: (json['t'] as num).toInt(),
+        exerciseId: (json['e'] as num).toInt(),
       );
 }

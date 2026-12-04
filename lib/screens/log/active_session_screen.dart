@@ -103,6 +103,10 @@ class ActiveSessionScreen extends ConsumerStatefulWidget {
 class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     with WidgetsBindingObserver {
   // ── Data maps ─────────────────────────────────────────────────────────────────
+  /// Logged values per card slot, keyed by the slot's template-exercise id
+  /// (`WodExerciseEntry.templateExercise.id`), so the same exercise appearing
+  /// twice in a session keeps two separate set lists (#41). Ad-hoc and
+  /// swapped entries get unique negative ids from [_nextSyntheticTeId].
   final Map<int, List<SetData>> _setData = {};
   final Map<int, List<WorkoutSet>> _lastSets = {};
   final Map<int, double?> _prData = {};
@@ -119,6 +123,9 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   // ── Mutable session items ──────────────────────────────────────────────────────
   final List<SessionItem> _sessionItems = [];
   int _nextItemId = 0;
+  /// Ids for template exercises that exist only in this session (ad-hoc adds
+  /// and swaps). Negative so they never clash with real row ids.
+  int _nextSyntheticTeId = -1;
 
   bool _loading = true;
   bool _saving = false;
@@ -313,10 +320,10 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     for (final item in widget.result.items) {
       switch (item) {
         case StandaloneWodExercise(:final entry):
-          slotsNeeded[entry.templateExercise.exerciseId] = entry.templateExercise.targetSets;
+          slotsNeeded[entry.templateExercise.id] = entry.templateExercise.targetSets;
         case WodCircuit(:final rounds, :final exercises):
           for (final e in exercises) {
-            slotsNeeded[e.templateExercise.exerciseId] = rounds;
+            slotsNeeded[e.templateExercise.id] = rounds;
           }
       }
     }
@@ -341,10 +348,10 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
                 await db.setsDao.getBestRepsAtWeight(exerciseId, pr);
           }
       }
-      final numSets = slotsNeeded[exerciseId] ?? te.targetSets;
+      final numSets = slotsNeeded[te.id] ?? te.targetSets;
       final isTimed = entry.exercise.isTimedMode;
       final isBw = entry.exercise.isBodyweightReps;
-      _setData[exerciseId] = List.generate(numSets, (idx) {
+      _setData[te.id] = List.generate(numSets, (idx) {
         if (idx < lastSets.length) {
           final ls = lastSets[idx];
           return SetData(
@@ -409,7 +416,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   }
 
   void _applyResumeData(WorkoutProgress saved) {
-    for (final entry in saved.sets.entries) {
+    for (final entry in _savedSetsBySlot(saved).entries) {
       _setData[entry.key] = [
         for (final s in entry.value)
           SetData(
@@ -436,9 +443,9 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
 
   // ── Set change ────────────────────────────────────────────────────────────────
 
-  void _onSetChanged(int exerciseId, int setIndex, SetData data) {
+  void _onSetChanged(int slotId, int setIndex, SetData data) {
     setState(() {
-      final list = _setData[exerciseId]!;
+      final list = _setData[slotId]!;
       final oldWeight = list[setIndex].weightKg;
       list[setIndex] = data;
       if (setIndex == _currentSetIdx && data.weightKg != oldWeight) {
@@ -496,7 +503,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       switch (item.wodItem) {
         case StandaloneWodExercise(:final entry):
           if (entry.templateExercise.exerciseId != exerciseId) continue;
-          final sets = _setData[exerciseId] ?? [];
+          final sets = _setData[entry.templateExercise.id] ?? [];
           for (int setIdx = 0; setIdx < sets.length; setIdx++) {
             if (item.skippedSets.contains(setIdx)) continue;
             final isLogged = _standaloneSetLogged(itemIdx, setIdx);
@@ -506,7 +513,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
           for (int exIdx = 0; exIdx < exercises.length; exIdx++) {
             final entry = exercises[exIdx];
             if (entry.templateExercise.exerciseId != exerciseId) continue;
-            final sets = _setData[exerciseId] ?? [];
+            final sets = _setData[entry.templateExercise.id] ?? [];
             for (int round = 0; round < rounds && round < sets.length; round++) {
               final isLogged = _circuitSlotLogged(itemIdx, round, exIdx);
               if (isLogged) yield sets[round];
@@ -579,11 +586,12 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     // ── Capture BEFORE state mutation ────────────────────────────────────────
     final entry = _currentEntry;
     final exerciseId = entry.templateExercise.exerciseId;
+    final slotId = entry.templateExercise.id;
     final capturedSetIdx = _currentSetIdx;
     final capturedSetNumber = capturedSetIdx + 1;
     final capturedName = entry.exercise.name;
     final isTimed = entry.exercise.isTimedMode;
-    final loggedData = _setData[exerciseId]?[capturedSetIdx];
+    final loggedData = _setData[slotId]?[capturedSetIdx];
 
     // ── Existing advance logic ────────────────────────────────────────────────
     final item = _sessionItems[_currentItemIdx].wodItem;
@@ -714,7 +722,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       final picked = await _showRirSheet(capturedName, capturedSetNumber);
       if (picked != null && mounted) {
         setState(() {
-          _setData[exerciseId]![capturedSetIdx] = SetData(
+          _setData[slotId]![capturedSetIdx] = SetData(
             weightKg: loggedData.weightKg,
             reps: loggedData.reps,
             rir: picked.rir,
@@ -790,11 +798,11 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
 
   void _stopExerciseTimer() {
     _exerciseTicker?.cancel();
-    final exerciseId = _currentEntry.templateExercise.exerciseId;
+    final slotId = _currentEntry.templateExercise.id;
     setState(() {
       _timedRunning = false;
       _timedStopped = true;
-      _setData[exerciseId]![_currentSetIdx] = SetData(weightKg: 0, reps: 0, durationSeconds: _timedElapsed);
+      _setData[slotId]![_currentSetIdx] = SetData(weightKg: 0, reps: 0, durationSeconds: _timedElapsed);
     });
     _sound.playDoneSound();
     Future.delayed(const Duration(milliseconds: 700), () {
@@ -891,6 +899,26 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
 
   // ── Save / restore ────────────────────────────────────────────────────────────
 
+  /// Saved set lists keyed by slot. Version 1 keyed them by exercise id;
+  /// those go to the first slot using that exercise (#41).
+  Map<int, List<SavedSet>> _savedSetsBySlot(WorkoutProgress saved) {
+    if (saved.version >= 2) return saved.sets;
+    final bySlot = <int, List<SavedSet>>{};
+    for (final si in _sessionItems) {
+      final entries = switch (si.wodItem) {
+        StandaloneWodExercise(:final entry) => [entry],
+        WodCircuit(:final exercises) => exercises,
+      };
+      for (final e in entries) {
+        final sets = saved.sets[e.templateExercise.exerciseId];
+        if (sets == null) continue;
+        if (bySlot.values.any((v) => identical(v, sets))) continue;
+        bySlot[e.templateExercise.id] = sets;
+      }
+    }
+    return bySlot;
+  }
+
   Future<void> _saveProgress() async {
     await WorkoutProgressStore.save(
       widget.result.wodTemplate.id,
@@ -918,15 +946,24 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
                   isAdHoc: si.isAdHoc,
                   skipped: si.skipped,
                   skippedSets: si.skippedSets.toList(),
+                  slots: [_savedSlot(entry)],
                 ),
-              WodCircuit(:final groupId) =>
-                SavedItem.circuit(groupId: groupId, skipped: si.skipped),
+              WodCircuit(:final groupId, :final exercises) => SavedItem.circuit(
+                  groupId: groupId,
+                  skipped: si.skipped,
+                  slots: [for (final e in exercises) _savedSlot(e)],
+                ),
             },
         ],
         savedAtMs: DateTime.now().millisecondsSinceEpoch,
       ),
     );
   }
+
+  static SavedSlot _savedSlot(WodExerciseEntry e) => SavedSlot(
+        templateExerciseId: e.templateExercise.id,
+        exerciseId: e.templateExercise.exerciseId,
+      );
 
   Future<void> _clearProgress() =>
       WorkoutProgressStore.clear(widget.result.wodTemplate.id);
@@ -984,10 +1021,9 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       switch (si.wodItem) {
         case StandaloneWodExercise(:final entry):
           total++;
-          final exerciseId = entry.templateExercise.exerciseId;
           final targetSets = entry.templateExercise.targetSets;
           final isTimed = entry.exercise.isTimedMode;
-          final sets = _setData[exerciseId] ?? const <SetData>[];
+          final sets = _setData[entry.templateExercise.id] ?? const <SetData>[];
           if (itemSkipped) {
             skipped++;
             resolved++;
@@ -1014,9 +1050,8 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
           for (int exIdx = 0; exIdx < exercises.length; exIdx++) {
             total++;
             final entry = exercises[exIdx];
-            final exerciseId = entry.templateExercise.exerciseId;
             final isTimed = entry.exercise.isTimedMode;
-            final sets = _setData[exerciseId] ?? const <SetData>[];
+            final sets = _setData[entry.templateExercise.id] ?? const <SetData>[];
             if (itemSkipped) {
               skipped++;
               resolved++;
@@ -1244,7 +1279,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
         final exerciseId = entry.templateExercise.exerciseId;
         final isTimed = entry.exercise.isTimedMode;
         final isWeighted = entry.exercise.isWeightedReps;
-        final sets = _setData[exerciseId] ?? [];
+        final sets = _setData[entry.templateExercise.id] ?? [];
         for (int i = 0; i < sets.length; i++) {
           if (skippedSets.contains(i)) continue;
           final s = sets[i];
@@ -1334,8 +1369,9 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     String unitLabel = 'Set',
   }) async {
     final exerciseId = entry.templateExercise.exerciseId;
+    final slotId = entry.templateExercise.id;
     final isTimed = entry.exercise.isTimedMode;
-    final sets = _setData[exerciseId] ?? [];
+    final sets = _setData[slotId] ?? [];
     final current = setIdx < sets.length ? sets[setIdx] : SetData(weightKg: 0, reps: 0);
 
     final saved = await showAppSheet<SetData>(
@@ -1364,7 +1400,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
               reps: saved.reps,
             );
       if (!mounted) return;
-      _onSetChanged(exerciseId, setIdx, saved);
+      _onSetChanged(slotId, setIdx, saved);
       await _refreshPrBaseline(exerciseId);
       if (prResult.isPersonalRecord && mounted) {
         HapticFeedback.heavyImpact();
@@ -1712,7 +1748,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     final origEntry = original.entry;
     final origTe = origEntry.templateExercise;
     final fakeTe = WodTemplateExercise(
-      id: -(DateTime.now().millisecondsSinceEpoch),
+      id: _nextSyntheticTeId--,
       wodTemplateId: widget.result.wodTemplate.id,
       exerciseId: exercise.id,
       sortOrder: itemIdx,
@@ -1749,7 +1785,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
         originalExerciseId: trackOriginal ? baseId : null,
       );
       _swapHistory.remove(oldItem.id);
-      _setData[exercise.id] = List.generate(origEntry.templateExercise.targetSets, (_) => SetData(weightKg: 0, reps: 0));
+      _setData[newEntry.templateExercise.id] = List.generate(origEntry.templateExercise.targetSets, (_) => SetData(weightKg: 0, reps: 0));
       _lastSets[exercise.id] = [];
       _prData[exercise.id] = null;
       if (itemIdx == _currentItemIdx) { _currentSetIdx = 0; _circuitExerciseIdx = 0; }
@@ -1899,7 +1935,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     final original = circuit.exercises[exIdx];
     final origTe = original.templateExercise;
     final fakeTe = WodTemplateExercise(
-      id: -(DateTime.now().millisecondsSinceEpoch),
+      id: _nextSyntheticTeId--,
       wodTemplateId: widget.result.wodTemplate.id,
       exerciseId: newExercise.id,
       sortOrder: exIdx,
@@ -1928,7 +1964,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     );
     setState(() {
       _sessionItems[itemIdx] = SessionItem(id: _sessionItems[itemIdx].id, wodItem: newCircuit, isAdHoc: _sessionItems[itemIdx].isAdHoc);
-      _setData[newExercise.id] = List.generate(circuit.rounds, (_) => SetData(weightKg: 0, reps: 0));
+      _setData[fakeTe.id] = List.generate(circuit.rounds, (_) => SetData(weightKg: 0, reps: 0));
       _lastSets[newExercise.id] = [];
       _prData[newExercise.id] = null;
       if (itemIdx == _currentItemIdx && exIdx == _circuitExerciseIdx) _currentSetIdx = 0;
@@ -1976,9 +2012,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
 
       // Recompute WeightSuggestion & pre-fill untouched 0/0 sets for any
       // standalone or circuit slot using this exercise when history exists.
-      WeightSuggestion? computedForSets;
-      WodTemplateExercise? matchedTe;
-      Exercise? matchedEx;
+      final matched = <(WodTemplateExercise, Exercise, WeightSuggestion)>[];
 
       for (int i = 0; i < _sessionItems.length; i++) {
         final si = _sessionItems[i];
@@ -1993,9 +2027,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
                 repRangeMax: te.repRangeMax,
                 targetRir: effectiveRir(te.targetRir, te.targetRpe),
               );
-              computedForSets ??= suggestion;
-              matchedTe ??= te;
-              matchedEx ??= entry.exercise;
+              matched.add((te, entry.exercise, suggestion));
               si.wodItem = StandaloneWodExercise(
                 entry: WodExerciseEntry(
                   templateExercise: te,
@@ -2019,9 +2051,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
                   repRangeMax: te.repRangeMax,
                   targetRir: effectiveRir(te.targetRir, te.targetRpe),
                 );
-                computedForSets ??= suggestion;
-                matchedTe ??= te;
-                matchedEx ??= exEntry.exercise;
+                matched.add((te, exEntry.exercise, suggestion));
                 updatedExercises.add(WodExerciseEntry(
                   templateExercise: te,
                   exercise: exEntry.exercise,
@@ -2045,21 +2075,17 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
         }
       }
 
-      if (referenceSets.isNotEmpty &&
-          computedForSets != null &&
-          matchedTe != null &&
-          matchedEx != null) {
-        final existingSets = _setData[exerciseId];
+      // Pre-fill each untouched slot of this exercise from its history.
+      for (final (te, ex, sug) in referenceSets.isEmpty ? const <(WodTemplateExercise, Exercise, WeightSuggestion)>[] : matched) {
+        final existingSets = _setData[te.id];
         final untouched = existingSets != null &&
             existingSets.every(
               (s) => s.weightKg == 0 && s.reps == 0 && s.durationSeconds == 0,
             );
         if (untouched) {
-          final isTimed = matchedEx.isTimedMode;
-          final isBw = matchedEx.isBodyweightReps;
-          final te = matchedTe;
-          final sug = computedForSets;
-          _setData[exerciseId] = List.generate(existingSets.length, (idx) {
+          final isTimed = ex.isTimedMode;
+          final isBw = ex.isBodyweightReps;
+          _setData[te.id] = List.generate(existingSets.length, (idx) {
             if (idx < referenceSets.length) {
               final ls = referenceSets[idx];
               return SetData(
@@ -2351,7 +2377,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
 
   void _insertAdHocExercise(int insertAt, Exercise exercise, int sets, int repMin, int repMax) {
     final fakeTe = WodTemplateExercise(
-      id: -(DateTime.now().millisecondsSinceEpoch),
+      id: _nextSyntheticTeId--,
       wodTemplateId: widget.result.wodTemplate.id,
       exerciseId: exercise.id,
       sortOrder: insertAt,
@@ -2377,7 +2403,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     final safeInsertAt = insertAt.clamp(0, _sessionItems.length).toInt();
     setState(() {
       _sessionItems.insert(safeInsertAt, si);
-      _setData[exercise.id] = List.generate(templateExercise.targetSets, (_) => SetData(weightKg: 0, reps: 0));
+      _setData[templateExercise.id] = List.generate(templateExercise.targetSets, (_) => SetData(weightKg: 0, reps: 0));
       _lastSets[exercise.id] = [];
       _prData[exercise.id] = null;
       if (_allExercisesDone) {
@@ -2532,7 +2558,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
                               cardState: state,
                               itemIndex: itemIdx,
                               dragIndex: state == CardState.completed ? null : itemIdx,
-                              setData: _setData[entry.templateExercise.exerciseId] ?? [],
+                              setData: _setData[entry.templateExercise.id] ?? [],
                               currentSetIdx: itemIdx == _currentItemIdx ? _currentSetIdx : si.savedSetIdx,
                               lastSets: _lastSets[entry.templateExercise.exerciseId] ?? [],
                               prKg: _prData[entry.templateExercise.exerciseId],
@@ -2549,7 +2575,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
                                 final id = entry.templateExercise.exerciseId;
                                 _historyExpanded[id] = !(_historyExpanded[id] ?? false);
                               }),
-                              onSetDataChanged: (setIdx, data) => _onSetChanged(entry.templateExercise.exerciseId, setIdx, data),
+                              onSetDataChanged: (setIdx, data) => _onSetChanged(entry.templateExercise.id, setIdx, data),
                               onDoneSet: itemIdx == _currentItemIdx ? _onDoneSet : null,
                               onStartTimer: itemIdx == _currentItemIdx ? _startExerciseTimer : null,
                               onStopTimer: itemIdx == _currentItemIdx ? _stopExerciseTimer : null,
