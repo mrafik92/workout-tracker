@@ -1,6 +1,7 @@
 // Widget tests for the UI rework kit (lib/widgets/ui/). Every component is
 // pumped in the dark and the light theme and its callbacks are exercised.
 
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/screens/debug/ui_gallery_screen.dart';
@@ -100,6 +101,27 @@ void main() {
         expect(find.byType(Divider), findsOneWidget);
         expect(find.text('181'), findsOneWidget);
         expect(find.byIcon(Icons.chevron_right_rounded), findsOneWidget);
+      });
+
+      testWidgets('ListRow long press runs its own action', (tester) async {
+        final theme = _theme(name);
+        var taps = 0;
+        var longPresses = 0;
+        await tester.pumpWidget(
+          _host(
+            theme,
+            ListRow(
+              title: 'Bench Press',
+              value: '62.5 kg',
+              onTap: () => taps++,
+              onLongPress: () => longPresses++,
+            ),
+          ),
+        );
+        await tester.tap(find.text('Bench Press'));
+        await tester.longPress(find.text('Bench Press'));
+        expect(taps, 1);
+        expect(longPresses, 1);
       });
 
       testWidgets('CardHeader with value, delta, badge and action', (
@@ -295,9 +317,7 @@ void main() {
             ),
           ),
         );
-        final colors = tester
-            .element(find.byType(Column).first)
-            .colors;
+        final colors = tester.element(find.byType(Column).first).colors;
         await tester.tap(find.byIcon(Icons.add_rounded));
         await tester.pump();
         expect(find.text('9 reps'), findsOneWidget);
@@ -307,10 +327,7 @@ void main() {
         expect(find.text('7 reps'), findsOneWidget);
         await tester.tap(find.text('7 reps'));
         expect(tapped, 1);
-        expect(
-          tester.getSize(find.byType(ValueField).first).height,
-          44,
-        );
+        expect(tester.getSize(find.byType(ValueField).first).height, 44);
         expect(
           tester.widget<Text>(find.text('80 kg')).style?.color,
           colors.textMuted,
@@ -416,6 +433,38 @@ void main() {
         expect(find.text('Volume this week'), findsOneWidget);
         expect(find.text('4 sessions'), findsOneWidget);
         expect(tester.getSize(find.byType(ProgressBar).first).height, 6);
+      });
+
+      testWidgets('AppChartStyle line tooltips use the kit colours', (
+        tester,
+      ) async {
+        final theme = _theme(name);
+        late AppChartStyle style;
+        await tester.pumpWidget(
+          _host(
+            theme,
+            Builder(
+              builder: (context) {
+                style = AppChartStyle.of(context);
+                return const SizedBox();
+              },
+            ),
+          ),
+        );
+        final touch = style.lineTouch((s) => '${s.y} kg');
+        expect(touch.enabled, isTrue);
+        expect(
+          touch.touchTooltipData.getTooltipColor(
+            LineBarSpot(
+              style.line(const [FlSpot(0, 1)]),
+              0,
+              const FlSpot(0, 1),
+            ),
+          ),
+          style.colors.surfaceHigh,
+        );
+        expect(style.tooltipText.color, style.colors.text);
+        expect(style.noLineTouch.enabled, isFalse);
       });
 
       testWidgets('ScreenHeader root and pushed', (tester) async {

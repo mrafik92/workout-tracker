@@ -29,7 +29,8 @@ class ListRowInset extends InheritedWidget {
 /// [AppCard.rows] (hairlines between) or a plain [AppCard] column.
 ///
 /// A row with [onTap] gets a chevron unless [trailing] is given or
-/// [chevron] is false. [done] mutes the title (for completed tasks: pair it
+/// [chevron] is false. [onLongPress] adds a secondary action (delete a
+/// record) on rows that also open something on tap. [done] mutes the title (for completed tasks: pair it
 /// with a green [DoneToggle], never strike-through).
 class ListRow extends StatelessWidget {
   const ListRow({
@@ -42,6 +43,7 @@ class ListRow extends StatelessWidget {
     this.value,
     this.trailing,
     this.onTap,
+    this.onLongPress,
     this.chevron,
     this.done = false,
   });
@@ -62,6 +64,9 @@ class ListRow extends StatelessWidget {
   /// Trailing widget: `Switch`, [DoneToggle], [StatusBadge], [Delta].
   final Widget? trailing;
   final VoidCallback? onTap;
+
+  /// Optional long-press action. Does not add a chevron on its own.
+  final VoidCallback? onLongPress;
 
   /// Force the chevron on or off. Defaults to on when tappable and there
   /// is no [trailing] widget.
@@ -126,9 +131,10 @@ class ListRow extends StatelessWidget {
       ),
     );
 
-    if (onTap == null) return row;
+    if (onTap == null && onLongPress == null) return row;
     return InkWell(
       onTap: onTap,
+      onLongPress: onLongPress,
       highlightColor: c.pressedOverlay,
       splashColor: c.pressedOverlay,
       child: row,

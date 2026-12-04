@@ -17,15 +17,21 @@ import '../../theme/app_theme.dart';
 /// ));
 /// ```
 class AppChartStyle {
-  const AppChartStyle._(this.colors, this.axisText);
+  const AppChartStyle._(this.colors, this.axisText, this.tooltipText);
 
-  factory AppChartStyle.of(BuildContext context) =>
-      AppChartStyle._(context.colors, context.type.axis);
+  factory AppChartStyle.of(BuildContext context) => AppChartStyle._(
+    context.colors,
+    context.type.axis,
+    context.type.meta.copyWith(color: context.colors.text),
+  );
 
   final AppColors colors;
 
   /// 11 / 500 in `textFaint`.
   final TextStyle axisText;
+
+  /// `meta` in `text`, for [lineTouch] tooltips.
+  final TextStyle tooltipText;
 
   static const double barRadius = 6;
   static const double lineWidth = 2.5;
@@ -84,6 +90,35 @@ class AppChartStyle {
   /// Disables line tooltips.
   LineTouchData get noLineTouch => const LineTouchData(enabled: false);
 
+  /// Line tooltips for a full-size chart (exercise history): a
+  /// `surfaceHigh` box with [label] for the touched point, a hairline
+  /// `textFaint` guide and an `accent` dot. No border, no shadow.
+  LineTouchData lineTouch(String Function(FlSpot spot) label) => LineTouchData(
+    touchTooltipData: LineTouchTooltipData(
+      getTooltipColor: (_) => colors.surfaceHigh,
+      tooltipRoundedRadius: AppRadius.small,
+      tooltipPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      fitInsideHorizontally: true,
+      fitInsideVertically: true,
+      getTooltipItems: (spots) => [
+        for (final s in spots) LineTooltipItem(label(s), tooltipText),
+      ],
+    ),
+    getTouchedSpotIndicator: (bar, indexes) => [
+      for (final _ in indexes)
+        TouchedSpotIndicatorData(
+          FlLine(color: colors.textFaint, strokeWidth: 1),
+          FlDotData(
+            getDotPainter: (spot, percent, bar, index) => FlDotCirclePainter(
+              radius: 4,
+              color: colors.accent,
+              strokeWidth: 0,
+            ),
+          ),
+        ),
+    ],
+  );
+
   /// Axis titles: only the sides you pass get labels, in [axisText].
   /// [bottom] and [left] map an axis value to its label ('' to skip one).
   FlTitlesData titles({
@@ -105,6 +140,8 @@ class AppChartStyle {
                 getTitlesWidget: (v, meta) => SideTitleWidget(
                   meta: meta,
                   space: 6,
+                  // Keep the first and last labels inside the chart.
+                  fitInside: SideTitleFitInsideData.fromTitleMeta(meta),
                   child: Text(bottom(v.toInt()), style: axisText),
                 ),
               ),

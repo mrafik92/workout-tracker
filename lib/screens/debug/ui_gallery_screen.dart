@@ -570,6 +570,25 @@ class _GalleryBodyState extends State<_GalleryBody> {
           ),
         ),
         gap,
+        // A full-size line with date labels and tooltips (exercise history).
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppSpace.sm,
+            children: [
+              const Row(
+                children: [
+                  Expanded(
+                    child: StatBlock(value: '62.5', unit: 'kg'),
+                  ),
+                  Delta.up('22.5 kg'),
+                ],
+              ),
+              SizedBox(height: 140, child: _AxisLineChart()),
+            ],
+          ),
+        ),
+        gap,
         AppCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1083,6 +1102,30 @@ class _Framed extends StatelessWidget {
       child: child,
     ),
   );
+}
+
+class _AxisLineChart extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final s = AppChartStyle.of(context);
+    const kg = [40.0, 47.5, 55.0, 62.5];
+    const dates = ['Nov 13', 'Nov 19', 'Nov 25', 'Dec 1'];
+    return LineChart(
+      LineChartData(
+        minY: 35,
+        maxY: 67.5,
+        lineBarsData: [
+          s.line([
+            for (var i = 0; i < kg.length; i++) FlSpot(i.toDouble(), kg[i]),
+          ]),
+        ],
+        titlesData: s.titles(bottom: (i) => dates[i]),
+        gridData: s.grid,
+        borderData: s.border,
+        lineTouchData: s.lineTouch((spot) => '${spot.y} kg'),
+      ),
+    );
+  }
 }
 
 class _AxisBarChart extends StatelessWidget {
