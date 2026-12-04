@@ -21,11 +21,18 @@ double contrast(Color a, Color b) {
 }
 
 void main() {
-  // Every colour scheme the user can pick, in both brightnesses.
+  // Every colour scheme the user can pick, in both brightnesses, on every
+  // dark background.
   final themes = {
-    for (final scheme in AccentScheme.values)
-      for (final b in Brightness.values)
-        '${scheme.name} ${b.name}': AppColors.of(b, scheme),
+    for (final scheme in AccentScheme.values) ...{
+      '${scheme.name} light': AppColors.of(Brightness.light, scheme),
+      for (final bg in BackgroundStyle.values)
+        '${scheme.name} dark ${bg.name}': AppColors.of(
+          Brightness.dark,
+          scheme,
+          bg,
+        ),
+    },
   };
 
   for (final MapEntry(key: name, value: c) in themes.entries) {

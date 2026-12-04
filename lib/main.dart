@@ -196,7 +196,7 @@ class WorkoutTrackerApp extends ConsumerWidget {
       title: 'Workout Tracker',
       debugShowCheckedModeBanner: false,
       theme: AppThemeData.light(themeState.accent),
-      darkTheme: AppThemeData.dark(themeState.accent),
+      darkTheme: AppThemeData.dark(themeState.accent, themeState.background),
       themeMode: themeState.brightness == Brightness.dark
           ? ThemeMode.dark
           : ThemeMode.light,

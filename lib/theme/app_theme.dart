@@ -28,6 +28,25 @@ enum AccentScheme {
       values.firstWhere((s) => s.name == name, orElse: () => blue);
 }
 
+/// The dark theme's ground, picked in Hub → Appearance → Background. Light
+/// mode always uses its own pale grey.
+enum BackgroundStyle {
+  /// Cool slate with neutral cards lifted by a soft shadow.
+  slate('Slate', 'Cool slate with lifted cards'),
+
+  /// True black with grey cards and a soft light streak behind Today.
+  black('Black', 'True black with a light streak');
+
+  const BackgroundStyle(this.label, this.description);
+
+  final String label;
+  final String description;
+
+  /// The stored name back to a style; unknown or missing is [slate].
+  static BackgroundStyle fromName(String? name) =>
+      values.firstWhere((s) => s.name == name, orElse: () => slate);
+}
+
 // ─── Colour tokens ────────────────────────────────────────────────────────────
 //
 // Spec §3.1 (dark) and §6 (light). Screens read these through
@@ -177,12 +196,29 @@ class AppColors extends ThemeExtension<AppColors> {
     scrim: Color(0x66000000), // black at 40%
   );
 
+  /// [dark] on true black: grey cards with no shadow (it would not show),
+  /// for [BackgroundStyle.black].
+  static final darkBlack = dark.copyWith(
+    background: const Color(0xFF000000),
+    surface: const Color(0xFF252729),
+    surfaceHigh: const Color(0xFF35373B),
+    sheet: const Color(0xFF1C1D20),
+    tabBar: const Color(0xFF2E3034),
+    cardShadow: const Color(0x00000000),
+  );
+
   /// The palette for [brightness] in [scheme]: [dark] or [light] with the
   /// scheme's accent tokens. Every result passes the same contrast checks
   /// (test/theme_contrast_test.dart).
-  static AppColors of(Brightness brightness, AccentScheme scheme) {
+  static AppColors of(
+    Brightness brightness,
+    AccentScheme scheme, [
+    BackgroundStyle background = BackgroundStyle.slate,
+  ]) {
     final isDark = brightness == Brightness.dark;
-    final base = isDark ? dark : light;
+    final base = !isDark
+        ? light
+        : (background == BackgroundStyle.black ? darkBlack : dark);
     switch (scheme) {
       case AccentScheme.blue:
         return base;
@@ -585,8 +621,13 @@ extension AppColorsContext on BuildContext {
 class AppThemeData {
   AppThemeData._();
 
-  static ThemeData dark([AccentScheme scheme = AccentScheme.blue]) =>
-      _build(AppColors.of(Brightness.dark, scheme), Brightness.dark);
+  static ThemeData dark([
+    AccentScheme scheme = AccentScheme.blue,
+    BackgroundStyle background = BackgroundStyle.slate,
+  ]) => _build(
+    AppColors.of(Brightness.dark, scheme, background),
+    Brightness.dark,
+  );
   static ThemeData light([AccentScheme scheme = AccentScheme.blue]) =>
       _build(AppColors.of(Brightness.light, scheme), Brightness.light);
 

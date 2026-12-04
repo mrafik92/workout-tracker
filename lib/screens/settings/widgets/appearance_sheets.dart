@@ -69,3 +69,66 @@ Future<AccentScheme?> showAccentSchemeSheet(
     ),
   );
 }
+
+/// A small preview of a [BackgroundStyle]: the dark ground with a card on
+/// it in that style's colours.
+class BackgroundStyleSwatch extends StatelessWidget {
+  const BackgroundStyleSwatch({super.key, required this.style});
+
+  final BackgroundStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppColors.of(Brightness.dark, AccentScheme.blue, style);
+    return Container(
+      width: 36,
+      height: 36,
+      padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
+      decoration: BoxDecoration(
+        color: p.background,
+        borderRadius: BorderRadius.circular(AppRadius.tile),
+        border: Border.all(color: context.colors.divider),
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: p.surface,
+          borderRadius: BorderRadius.circular(4),
+        ),
+      ),
+    );
+  }
+}
+
+/// Hub → Appearance → Background: Slate or Black (dark mode only). Resolves
+/// to the tapped style, or null when dismissed.
+Future<BackgroundStyle?> showBackgroundStyleSheet(
+  BuildContext context, {
+  required BackgroundStyle current,
+}) {
+  return showAppSheet<BackgroundStyle>(
+    context,
+    builder: (context) => AppSheet(
+      title: 'Background',
+      subtitle: 'Used in dark mode',
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final style in BackgroundStyle.values)
+            Semantics(
+              selected: style == current,
+              child: ListRow(
+                leading: BackgroundStyleSwatch(style: style),
+                title: style.label,
+                subtitle: style.description,
+                chevron: false,
+                trailing: style == current
+                    ? Icon(Icons.check_rounded, color: context.colors.accent)
+                    : null,
+                onTap: () => Navigator.of(context).pop(style),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}

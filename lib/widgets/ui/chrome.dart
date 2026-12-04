@@ -20,9 +20,14 @@ import 'fields.dart';
 ///   with an optional `meta` line under it, optional trailing [TextAction].
 class ScreenHeader extends StatelessWidget {
   /// Tab-root header ("Today", "Progress", "Hub").
-  const ScreenHeader({super.key, required this.title, this.meta, this.trailing})
-    : pushed = false,
-      onBack = null;
+  const ScreenHeader({
+    super.key,
+    required this.title,
+    this.meta,
+    this.trailing,
+    this.overBackdrop = false,
+  }) : pushed = false,
+       onBack = null;
 
   /// Pushed-screen header ("Pull Day A" / "Week 4 · 24:10" … "Finish").
   /// [onBack] defaults to `Navigator.maybePop`.
@@ -32,7 +37,8 @@ class ScreenHeader extends StatelessWidget {
     this.meta,
     this.trailing,
     this.onBack,
-  }) : pushed = true;
+  }) : pushed = true,
+       overBackdrop = false;
 
   final String title;
 
@@ -45,6 +51,10 @@ class ScreenHeader extends StatelessWidget {
 
   final bool pushed;
   final VoidCallback? onBack;
+
+  /// Leave the header unfilled so an [AccentBackdrop] behind the screen
+  /// shows through (Today on the black background).
+  final bool overBackdrop;
 
   @override
   Widget build(BuildContext context) {
@@ -119,7 +129,7 @@ class ScreenHeader extends StatelessWidget {
     return Semantics(
       header: true,
       child: ColoredBox(
-        color: c.background,
+        color: overBackdrop ? c.backgroundClear : c.background,
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             AppSpace.gutter,

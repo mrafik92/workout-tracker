@@ -28,7 +28,10 @@ class _UiGalleryScreenState extends ConsumerState<UiGalleryScreen> {
     final theme = brightness == appBrightness
         ? Theme.of(context)
         : (brightness == Brightness.dark
-              ? AppThemeData.dark(ref.watch(themeProvider).accent)
+              ? AppThemeData.dark(
+                  ref.watch(themeProvider).accent,
+                  ref.watch(themeProvider).background,
+                )
               : AppThemeData.light(ref.watch(themeProvider).accent));
     return Theme(
       data: theme,
@@ -1111,6 +1114,17 @@ class _GalleryBodyState extends State<_GalleryBody> {
           ],
           selectedIndex: _tab,
           onSelected: (i) => setState(() => _tab = i),
+        ),
+        const GroupLabel('Backdrop (black background)'),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          child: SizedBox(
+            height: 160,
+            child: ColoredBox(
+              color: context.colors.background,
+              child: const AccentBackdrop(),
+            ),
+          ),
         ),
         const GroupLabel('Empty state'),
         AppCard(

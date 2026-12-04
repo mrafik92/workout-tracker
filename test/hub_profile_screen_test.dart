@@ -160,6 +160,49 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('background row switches to black and remembers it', (
+      tester,
+    ) async {
+      final container = await pump(tester, const SettingsScreen());
+      expect(container.read(themeProvider).background, BackgroundStyle.slate);
+      expect(find.text('Slate'), findsOneWidget);
+
+      await tester.tap(find.text('Background'));
+      await tester.pumpAndSettle();
+      expect(find.text('Used in dark mode'), findsOneWidget);
+      await tester.tap(find.text('Black'));
+      await tester.pumpAndSettle();
+
+      expect(container.read(themeProvider).background, BackgroundStyle.black);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('theme_background'), 'black');
+      expect(ThemeNotifier.preload(prefs).background, BackgroundStyle.black);
+      // The colour scheme is untouched.
+      expect(container.read(themeProvider).accent, AccentScheme.blue);
+      await unmount(tester);
+    });
+
+    test('black swaps the dark ground only', () {
+      final black = AppColors.of(
+        Brightness.dark,
+        AccentScheme.amber,
+        BackgroundStyle.black,
+      );
+      expect(black.background, const Color(0xFF000000));
+      expect(
+        black.accent,
+        AppColors.of(Brightness.dark, AccentScheme.amber).accent,
+      );
+      expect(
+        AppColors.of(
+          Brightness.light,
+          AccentScheme.blue,
+          BackgroundStyle.black,
+        ),
+        AppColors.light,
+      );
+    });
+
     test('an unknown stored scheme falls back to Blue', () async {
       SharedPreferences.setMockInitialValues({'flutter.theme_accent': 'neon'});
       final prefs = await SharedPreferences.getInstance();

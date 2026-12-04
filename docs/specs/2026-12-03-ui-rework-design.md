@@ -203,6 +203,16 @@ both brightnesses (`theme_contrast_test.dart` runs all of them).
 | Periwinkle | `#8E9BFA` / `#8E9BFA`, `#161A3D` text | `#4F5BD5` / `#8E9BFA` | A soft blue-violet, friendlier than blue and distinct from green and red. |
 | Amber | `#F5A83C` / `#F5A83C`, dark text | `#8F5200` / `#F5A83C` | Warm, tuned to the brightness of green and red. |
 
+### 6.2 Background styles (added 2026-12-04)
+
+Hub → Appearance → Background picks a `BackgroundStyle` for dark mode, stored as `theme_background`
+(default `slate`). Light mode ignores it.
+
+| Style | Ground | Cards / insets / sheet | Extras |
+|---|---|---|---|
+| Slate | `#181C21` | `#2F3237` / `#3D4045` / `#25292F` | Soft `cardShadow` under cards (after Philips Hue). |
+| Black | `#000000` | `#252729` / `#35373B` / `#1C1D20` | No card shadow. An `AccentBackdrop` behind the top of Today: soft streaks of light in the accent and a neighbouring hue (accent hue + 55°), fading out downwards, with the Today header left unfilled so it shows through (after Revolut). The one exception to "nothing painted on the background". |
+
 ## 7. How each ticket is verified
 
 1. `flutter analyze` shows no new issues and `flutter test` passes.

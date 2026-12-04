@@ -4,15 +4,21 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../theme/app_theme.dart';
 
-typedef ThemeState = ({Brightness brightness, AccentScheme accent});
+typedef ThemeState = ({
+  Brightness brightness,
+  AccentScheme accent,
+  BackgroundStyle background,
+});
 
 class ThemeNotifier extends Notifier<ThemeState> {
   static const _keyBrightness = 'theme_brightness';
   static const _keyAccent = 'theme_accent';
+  static const _keyBackground = 'theme_background';
 
   static const ThemeState _default = (
     brightness: Brightness.dark,
     accent: AccentScheme.blue,
+    background: BackgroundStyle.slate,
   );
 
   /// Preload from SharedPreferences before ProviderScope starts.
@@ -22,6 +28,7 @@ class ThemeNotifier extends Notifier<ThemeState> {
     return (
       brightness: bStr == 'light' ? Brightness.light : Brightness.dark,
       accent: AccentScheme.fromName(prefs.getString(_keyAccent)),
+      background: BackgroundStyle.fromName(prefs.getString(_keyBackground)),
     );
   }
 
@@ -35,7 +42,11 @@ class ThemeNotifier extends Notifier<ThemeState> {
     final newBrightness = state.brightness == Brightness.dark
         ? Brightness.light
         : Brightness.dark;
-    state = (brightness: newBrightness, accent: state.accent);
+    state = (
+      brightness: newBrightness,
+      accent: state.accent,
+      background: state.background,
+    );
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
       _keyBrightness,
@@ -45,9 +56,24 @@ class ThemeNotifier extends Notifier<ThemeState> {
 
   Future<void> setAccent(AccentScheme accent) async {
     if (accent == state.accent) return;
-    state = (brightness: state.brightness, accent: accent);
+    state = (
+      brightness: state.brightness,
+      accent: accent,
+      background: state.background,
+    );
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_keyAccent, accent.name);
+  }
+
+  Future<void> setBackground(BackgroundStyle background) async {
+    if (background == state.background) return;
+    state = (
+      brightness: state.brightness,
+      accent: state.accent,
+      background: background,
+    );
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyBackground, background.name);
   }
 }
 
