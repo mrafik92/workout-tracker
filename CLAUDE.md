@@ -103,8 +103,10 @@ lib/
   changes, and keep decoding older versions.
 - **Flash workouts** are `wod_templates` rows with `phaseId == null` (schema v22).
 - **Notifications** (`NotificationService`): reminders are rescheduled from DB on every startup. Notification
-  IDs are partitioned: flash reminders use base `10000` + weekday stride, the weigh-in reminder uses `3001`,
-  and the workout/rest notifications use `2001`/`2002`. Avoid collisions when adding new reminders.
+  IDs are partitioned: each recurring reminder owns a block of 8 IDs (`base + 0` daily, `base + 1..7` per
+  weekday) in its kind's range: supplements `1,000,000 + taskId * 8`, flash workouts
+  `100,000,000 + wodId * 8`. The fixed IDs are `2001` (workout), `2002` (rest) and `3001` (weigh-in). A new
+  reminder kind gets its own range; `notification_service_test.dart` checks that nothing collides.
 - **Startup must never hang.** Every non-DB step in `runAppStartup` is wrapped in try/catch with a timeout
   (fix for the "infinite spinner" bug, covered by `app_startup_resilience_test.dart` /
   `startup_migration_regression_test.dart`). Keep any new startup work inside that pattern.
