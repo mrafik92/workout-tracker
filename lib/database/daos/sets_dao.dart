@@ -191,13 +191,15 @@ class SetsDao extends DatabaseAccessor<AppDatabase> with _$SetsDaoMixin {
       'JOIN workout_sessions s ON ws.session_id = s.id '
       'WHERE ws.exercise_id = ? AND ws.weight_kg > 0 '
       'GROUP BY s.id '
-      'ORDER BY s.date ASC '
+      // Keep the newest sessions, then hand them back oldest first for
+      // the chart.
+      'ORDER BY s.date DESC, s.id DESC '
       'LIMIT ?',
       variables: [Variable.withInt(exerciseId), Variable.withInt(limit)],
       readsFrom: {workoutSets, workoutSessions},
     ).get();
 
-    return results
+    return results.reversed
         .map((r) => WeightHistoryPoint(
               date: DateTime.fromMillisecondsSinceEpoch(
                   r.read<int>('date') * 1000),
