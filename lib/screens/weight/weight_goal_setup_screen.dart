@@ -121,10 +121,32 @@ class _WeightGoalSetupScreenState extends ConsumerState<WeightGoalSetupScreen> {
     );
   }
 
+  /// True until [value] has produced its first value (or failed).
+  static bool _stillLoading(AsyncValue<Object?> value) =>
+      !value.hasValue && !value.hasError;
+
   @override
   Widget build(BuildContext context) {
-    _initFromProfile();
     final c = context.colors;
+    // The form is seeded once from the profile and the latest weigh-in.
+    // Wait for both: seeding from a value that has not loaded yet falls
+    // back to the plan's start weight, and saving then restarts the goal
+    // from the wrong weight (#18).
+    final profileLoading = _stillLoading(ref.watch(userProfileProvider));
+    final latestLoading = _stillLoading(ref.watch(latestBodyweightProvider));
+    if (!_initialized && (profileLoading || latestLoading)) {
+      return Scaffold(
+        backgroundColor: c.background,
+        body: const Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ScreenHeader.pushed(title: 'Set weight goal'),
+            Expanded(child: Center(child: CircularProgressIndicator())),
+          ],
+        ),
+      );
+    }
+    _initFromProfile();
     final preview = _preview;
     final warning = _paceWarning;
     const gap = SizedBox(height: AppSpace.cardGap);

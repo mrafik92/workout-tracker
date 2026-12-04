@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -7,6 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workout_tracker/database/app_database.dart';
 import 'package:workout_tracker/providers/database_provider.dart';
+import 'package:workout_tracker/providers/home_providers.dart';
+import 'package:workout_tracker/screens/weight/weight_goal_setup_screen.dart';
 import 'package:workout_tracker/screens/weight/weight_hub_screen.dart';
 import 'package:workout_tracker/screens/weight/widgets/weight_hub_cards.dart';
 import 'package:workout_tracker/screens/weight/widgets/weight_wheel.dart';
@@ -314,6 +318,40 @@ void main() {
       // The plan restarts today.
       final start = profile.planStartDate!;
       expect(DateTime.now().difference(start).inMinutes, lessThan(5));
+      await unmount(tester);
+    });
+
+    testWidgets('waits for the latest weigh-in before filling the form', (
+      tester,
+    ) async {
+      // Regression (#18): the form read the latest weigh-in once, before it
+      // had loaded, and fell back to the plan's start weight (70 kg).
+      await seedPlan();
+      final latest = StreamController<BodyweightEntry?>();
+      addTearDown(latest.close);
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.75;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            latestBodyweightProvider.overrideWith((ref) => latest.stream),
+          ],
+          child: MaterialApp(
+            theme: AppThemeData.dark(),
+            home: const WeightGoalSetupScreen(),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Save goal'), findsNothing);
+
+      latest.add(entry(1, daysAgo(0), 68.4));
+      await tester.pumpAndSettle();
+      expect(find.text('68.4 kg'), findsOneWidget);
+      expect(find.text('70.0 kg'), findsNothing);
       await unmount(tester);
     });
 
