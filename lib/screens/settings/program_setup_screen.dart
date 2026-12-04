@@ -7,15 +7,13 @@ import '../../providers/exercise_providers.dart';
 import '../../providers/muscle_volume_provider.dart';
 import '../../providers/next_workout_provider.dart';
 import '../../providers/program_providers.dart';
-import '../../utils/rir_conversion.dart';
-import '../../widgets/glass_background.dart';
 import '../../widgets/glass_route.dart';
-import '../../widgets/liquid_glass_container.dart';
+import '../../widgets/ui/ui.dart';
 import '../reports/weekly_muscle_report_screen.dart';
+import 'widgets/program_widgets.dart';
 import 'wod_exercise_setup_screen.dart';
 import 'wod_setup_screen.dart';
 
-import '../../theme/app_theme.dart';
 class ProgramSetupScreen extends ConsumerStatefulWidget {
   final Program? existingProgram;
   final bool initialReadOnly;
@@ -26,8 +24,7 @@ class ProgramSetupScreen extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<ProgramSetupScreen> createState() =>
-      _ProgramSetupScreenState();
+  ConsumerState<ProgramSetupScreen> createState() => _ProgramSetupScreenState();
 }
 
 class _ProgramSetupScreenState extends ConsumerState<ProgramSetupScreen> {
@@ -43,8 +40,7 @@ class _ProgramSetupScreenState extends ConsumerState<ProgramSetupScreen> {
   @override
   void initState() {
     super.initState();
-    _nameCtrl =
-        TextEditingController(text: widget.existingProgram?.name ?? '');
+    _nameCtrl = TextEditingController(text: widget.existingProgram?.name ?? '');
     _durationCtrl = TextEditingController(text: '12');
     _readOnly = _isEditing ? widget.initialReadOnly : false;
     if (_isEditing) _loadPhaseId();
@@ -52,8 +48,9 @@ class _ProgramSetupScreenState extends ConsumerState<ProgramSetupScreen> {
 
   Future<void> _loadPhaseId() async {
     final db = ref.read(databaseProvider);
-    final phases =
-        await db.programsDao.getPhasesForProgram(widget.existingProgram!.id);
+    final phases = await db.programsDao.getPhasesForProgram(
+      widget.existingProgram!.id,
+    );
     if (phases.isEmpty || !mounted) return;
 
     // Programs are single-phase for now. Zero out any extra phases so they
@@ -61,13 +58,15 @@ class _ProgramSetupScreenState extends ConsumerState<ProgramSetupScreen> {
     // the phase feature can be revived later without data loss.
     for (int i = 1; i < phases.length; i++) {
       final p = phases[i];
-      await db.programsDao.updatePhase(ProgramPhasesCompanion(
-        id: Value(p.id),
-        programId: Value(p.programId),
-        phaseNumber: Value(p.phaseNumber),
-        name: Value(p.name),
-        durationWeeks: const Value(0),
-      ));
+      await db.programsDao.updatePhase(
+        ProgramPhasesCompanion(
+          id: Value(p.id),
+          programId: Value(p.programId),
+          phaseNumber: Value(p.phaseNumber),
+          name: Value(p.name),
+          durationWeeks: const Value(0),
+        ),
+      );
     }
 
     if (!mounted) return;
@@ -92,32 +91,39 @@ class _ProgramSetupScreenState extends ConsumerState<ProgramSetupScreen> {
     final weeks = int.tryParse(_durationCtrl.text.trim()) ?? 12;
 
     if (_isEditing) {
-      await db.programsDao.updateProgram(ProgramsCompanion(
-        id: Value(widget.existingProgram!.id),
-        name: Value(_nameCtrl.text.trim()),
-        status: Value(widget.existingProgram!.status),
-      ));
+      await db.programsDao.updateProgram(
+        ProgramsCompanion(
+          id: Value(widget.existingProgram!.id),
+          name: Value(_nameCtrl.text.trim()),
+          status: Value(widget.existingProgram!.status),
+        ),
+      );
       if (_phaseId != null) {
         // Update the primary phase with the user-specified duration.
-        await db.programsDao.updatePhase(ProgramPhasesCompanion(
-          id: Value(_phaseId!),
-          programId: Value(widget.existingProgram!.id),
-          phaseNumber: const Value(1),
-          name: const Value('Main'),
-          durationWeeks: Value(weeks),
-        ));
+        await db.programsDao.updatePhase(
+          ProgramPhasesCompanion(
+            id: Value(_phaseId!),
+            programId: Value(widget.existingProgram!.id),
+            phaseNumber: const Value(1),
+            name: const Value('Main'),
+            durationWeeks: Value(weeks),
+          ),
+        );
         // Zero out every other phase so they never contribute to week totals.
-        final allPhases = await db.programsDao
-            .getPhasesForProgram(widget.existingProgram!.id);
+        final allPhases = await db.programsDao.getPhasesForProgram(
+          widget.existingProgram!.id,
+        );
         for (final p in allPhases) {
           if (p.id == _phaseId) continue;
-          await db.programsDao.updatePhase(ProgramPhasesCompanion(
-            id: Value(p.id),
-            programId: Value(p.programId),
-            phaseNumber: Value(p.phaseNumber),
-            name: Value(p.name),
-            durationWeeks: const Value(0),
-          ));
+          await db.programsDao.updatePhase(
+            ProgramPhasesCompanion(
+              id: Value(p.id),
+              programId: Value(p.programId),
+              phaseNumber: Value(p.phaseNumber),
+              name: Value(p.name),
+              durationWeeks: const Value(0),
+            ),
+          );
         }
         ref.invalidate(currentProgramWeekProvider);
       }
@@ -129,42 +135,38 @@ class _ProgramSetupScreenState extends ConsumerState<ProgramSetupScreen> {
       }
     } else {
       // New program — create as draft (status = 2) with one hidden phase
-      final programId = await db.programsDao.insertProgram(ProgramsCompanion(
-        name: Value(_nameCtrl.text.trim()),
-        status: const Value(2),
-      ));
-      final phaseId = await db.programsDao.insertPhase(ProgramPhasesCompanion(
-        programId: Value(programId),
-        phaseNumber: const Value(1),
-        name: const Value('Main'),
-        durationWeeks: Value(weeks),
-      ));
+      final programId = await db.programsDao.insertProgram(
+        ProgramsCompanion(
+          name: Value(_nameCtrl.text.trim()),
+          status: const Value(2),
+        ),
+      );
+      final phaseId = await db.programsDao.insertPhase(
+        ProgramPhasesCompanion(
+          programId: Value(programId),
+          phaseNumber: const Value(1),
+          name: const Value('Main'),
+          durationWeeks: Value(weeks),
+        ),
+      );
       ref.invalidate(allProgramsProvider);
       ref.invalidate(activeProgramProvider);
       if (mounted) {
-        Navigator.of(context).pushReplacement(
-          glassRoute(WodSetupScreen(phaseId: phaseId)),
-        );
+        Navigator.of(
+          context,
+        ).pushReplacement(glassRoute(WodSetupScreen(phaseId: phaseId)));
       }
     }
   }
 
   Future<void> _activate() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Activate Program?'),
-        content: const Text(
-            'This will set this program as active. Any currently active program will be deactivated.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Activate')),
-        ],
-      ),
+    final confirmed = await showAppConfirm(
+      context,
+      title: 'Activate program?',
+      message:
+          'This will set this program as active. Any currently active '
+          'program will be deactivated.',
+      confirmLabel: 'Activate',
     );
     if (confirmed != true || !mounted) return;
 
@@ -184,33 +186,23 @@ class _ProgramSetupScreenState extends ConsumerState<ProgramSetupScreen> {
   }
 
   Future<void> _restart() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Restart Program?'),
-        content: Text(
-            'This will delete all logged sessions and sets for '
-            '"${widget.existingProgram!.name}". '
-            'Your program setup (exercises and workouts) is kept. '
-            'Progress resets to Week 1, WOD 1. This cannot be undone.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
-          FilledButton(
-            style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(ctx).colorScheme.error),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Restart'),
-          ),
-        ],
-      ),
+    final confirmed = await showAppConfirm(
+      context,
+      title: 'Restart program?',
+      message:
+          'This will delete all logged sessions and sets for '
+          '"${widget.existingProgram!.name}". '
+          'Your program setup (exercises and workouts) is kept. '
+          'Progress resets to Week 1, WOD 1. This cannot be undone.',
+      confirmLabel: 'Restart',
+      destructive: true,
     );
     if (confirmed != true || !mounted) return;
 
     final db = ref.read(databaseProvider);
-    final sessions = await db.sessionsDao
-        .getSessionsForProgram(widget.existingProgram!.id);
+    final sessions = await db.sessionsDao.getSessionsForProgram(
+      widget.existingProgram!.id,
+    );
     for (final session in sessions) {
       await db.setsDao.deleteSetsForSession(session.id);
       await db.sessionsDao.deleteSession(session.id);
@@ -229,210 +221,183 @@ class _ProgramSetupScreenState extends ConsumerState<ProgramSetupScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final appBarTitle = _isEditing
-        ? widget.existingProgram!.name
-        : 'New Program';
+    final c = context.colors;
+    final program = widget.existingProgram;
+    final isActive = _isEditing && program!.status == 0;
+    final isDraft = _isEditing && program!.status == 2;
+    final title = _isEditing ? program!.name : 'New program';
+    final meta = [
+      if (isActive) 'Active',
+      if (_readOnly && _phaseId != null) '${_durationCtrl.text} weeks',
+    ].join(' · ');
+
+    final Widget? trailing;
+    if (_saving) {
+      trailing = const SizedBox.square(
+        dimension: 20,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      );
+    } else if (_readOnly) {
+      trailing = TextAction(
+        label: 'Edit',
+        large: true,
+        onPressed: () => setState(() => _readOnly = false),
+      );
+    } else {
+      trailing = null;
+    }
+
+    // One white button: Done while editing, Activate on a draft's overview.
+    final Widget? primary = !_readOnly
+        ? PrimaryButton(label: 'Done', onPressed: _saving ? null : _save)
+        : isDraft
+        ? PrimaryButton(
+            label: 'Activate this program',
+            icon: Icons.play_arrow_rounded,
+            onPressed: _activate,
+          )
+        : null;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(appBarTitle),
-        actions: [
-          if (_saving)
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2)),
-            )
-          else if (_readOnly)
-            IconButton(
-              icon: const Icon(Icons.edit_outlined),
-              tooltip: 'Edit',
-              onPressed: () => setState(() => _readOnly = false),
-            )
-          else
-            TextButton(
-              onPressed: _save,
-              child: const Text('Done'),
-            ),
-        ],
-      ),
-      body: Stack(
+      backgroundColor: c.background,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Positioned.fill(child: GlassBackground()),
-          Form(
-            key: _formKey,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-              children: [
-                // ── Active program banner ──────────────────────────────
-                if (_isEditing && widget.existingProgram!.status == 0) ...[
-                  LiquidGlassContainer(
-                    borderRadius: 14,
-                    blurSigma: 8,
-                    tintColor: Theme.of(context)
-                        .colorScheme
-                        .primary
-                        .withValues(alpha: 0.12),
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 10),
-                    child: Row(
-                      children: [
-                        Icon(Icons.check_circle_outline,
-                            size: 16,
-                            color: Theme.of(context).colorScheme.primary),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Currently Active Program',
-                          style:
-                              Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color:
-                                        Theme.of(context).colorScheme.primary,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                        ),
-                      ],
-                    ),
+          ScreenHeader.pushed(
+            title: title,
+            meta: meta.isEmpty ? null : meta,
+            trailing: trailing,
+          ),
+          Expanded(
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              child: Form(
+                key: _formKey,
+                child: ListView(
+                  // Without a pinned button the list clears the gesture bar.
+                  padding: EdgeInsets.fromLTRB(
+                    AppSpace.gutter,
+                    AppSpace.xs,
+                    AppSpace.gutter,
+                    AppSpace.xl +
+                        (primary == null
+                            ? MediaQuery.paddingOf(context).bottom
+                            : 0),
                   ),
-                  const SizedBox(height: 16),
-                ],
-
-                // ── Program name (edit mode only — title is in AppBar) ─
-                if (!_readOnly) ...[
-                  TextFormField(
-                    controller: _nameCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Program Name',
-                      hintText: 'e.g. 12-Week PPL',
-                      border: OutlineInputBorder(),
-                    ),
-                    validator: (v) =>
-                        v == null || v.trim().isEmpty ? 'Enter a name' : null,
-                  ),
-                  const SizedBox(height: 16),
-                ],
-
-                // ── Duration ──────────────────────────────────────────
-                if (_readOnly && _phaseId != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 20),
-                    child: Row(
-                      children: [
-                        Icon(Icons.calendar_today_outlined,
-                            size: 16,
-                            color: Colors.white.withValues(alpha: 0.4)),
-                        const SizedBox(width: 8),
-                        Text(
-                          '${_durationCtrl.text} weeks',
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodyMedium
-                              ?.copyWith(
-                                  color: Colors.white.withValues(alpha: 0.65)),
-                        ),
-                      ],
-                    ),
-                  )
-                else if (!_readOnly) ...[
-                  TextFormField(
-                    controller: _durationCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Duration',
-                      hintText: 'e.g. 12',
-                      border: OutlineInputBorder(),
-                      suffixText: 'weeks',
-                    ),
-                    validator: (v) {
-                      final n = int.tryParse(v ?? '');
-                      if (n == null || n < 1) return 'Min 1 week';
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 24),
-                ],
-
-                // ── Workouts section ───────────────────────────────────
-                Row(
                   children: [
-                    Text('Workouts',
-                        style: Theme.of(context).textTheme.titleMedium),
-                    const Spacer(),
-                    if (_phaseId != null)
-                      TextButton.icon(
-                        onPressed: () {
-                          ref.invalidate(phaseMuscleVolumeProvider(_phaseId!));
-                          Navigator.of(context).push(
-                            glassRoute(
-                              WeeklyMuscleReportScreen(
-                                phaseId: _phaseId!,
-                                programName: _nameCtrl.text.trim().isNotEmpty
-                                    ? _nameCtrl.text.trim()
+                    // ── Name and length (edit mode) ───────────────────────
+                    if (!_readOnly) ...[
+                      AppCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: AppSpace.md,
+                          children: [
+                            LabeledField(
+                              label: 'Name',
+                              child: TextFormField(
+                                controller: _nameCtrl,
+                                textCapitalization: TextCapitalization.words,
+                                style: context.type.body,
+                                decoration: const InputDecoration(
+                                  hintText: 'e.g. 12-week PPL',
+                                ),
+                                validator: (v) => v == null || v.trim().isEmpty
+                                    ? 'Enter a name'
                                     : null,
                               ),
                             ),
-                          );
-                        },
-                        icon: const Icon(Icons.radar_rounded, size: 17),
-                        label: const Text('Analyze Volume'),
+                            LabeledField(
+                              label: 'Duration',
+                              child: WeeksField(
+                                weeks: int.tryParse(_durationCtrl.text) ?? 12,
+                                onChanged: (w) =>
+                                    setState(() => _durationCtrl.text = '$w'),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
+                      const SizedBox(height: AppSpace.md),
+                    ],
+
+                    // ── Workouts ──────────────────────────────────────────
+                    GroupLabel(
+                      'Workouts',
+                      trailing: _phaseId == null
+                          ? null
+                          : TextAction(
+                              label: 'Analyze volume',
+                              icon: Icons.radar_rounded,
+                              onPressed: _openVolumeReport,
+                            ),
+                    ),
+                    if (_phaseId != null)
+                      _WodList(phaseId: _phaseId!, readOnly: _readOnly)
+                    else
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Text(
+                          'Save the program first to add workouts.',
+                          style: context.type.meta,
+                        ),
+                      ),
+
+                    // ── Activate (draft, while editing) ───────────────────
+                    if (isDraft && !_readOnly) ...[
+                      const SizedBox(height: AppSpace.xl),
+                      SecondaryButton(
+                        label: 'Activate this program',
+                        icon: Icons.play_arrow_rounded,
+                        onPressed: _activate,
+                      ),
+                    ],
+
+                    // ── Restart (active program) ──────────────────────────
+                    if (isActive) ...[
+                      const SizedBox(height: AppSpace.xl),
+                      SecondaryButton.destructive(
+                        label: 'Restart program',
+                        icon: Icons.restart_alt_rounded,
+                        onPressed: _restart,
+                      ),
+                    ],
                   ],
                 ),
-                if (_phaseId != null)
-                  _WodList(phaseId: _phaseId!, readOnly: _readOnly)
-                else
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      'Save the program first to add workouts.',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: Colors.white.withValues(alpha: 0.4),
-                          ),
-                    ),
-                  ),
-
-                // ── Done button (edit mode) ────────────────────────────
-                if (!_readOnly) ...[
-                  const SizedBox(height: 24),
-                  FilledButton.icon(
-                    onPressed: _saving ? null : _save,
-                    icon: const Icon(Icons.check_rounded),
-                    label: const Text('Done'),
-                  ),
-                ],
-
-                // ── Activate button (draft programs) ───────────────────
-                if (_isEditing && widget.existingProgram!.status == 2) ...[
-                  const SizedBox(height: 12),
-                  OutlinedButton.icon(
-                    onPressed: _activate,
-                    icon: const Icon(Icons.play_arrow),
-                    label: const Text('Activate This Program'),
-                  ),
-                ],
-
-                // ── Restart button (active programs) ───────────────────
-                if (_isEditing && widget.existingProgram!.status == 0) ...[
-                  const SizedBox(height: 24),
-                  OutlinedButton.icon(
-                    onPressed: _restart,
-                    icon: const Icon(Icons.restart_alt),
-                    label: const Text('Restart Program'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Theme.of(context).colorScheme.error,
-                      side: BorderSide(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .error
-                              .withValues(alpha: 0.5)),
-                    ),
-                  ),
-                ],
-              ],
+              ),
             ),
           ),
+          if (primary != null)
+            ColoredBox(
+              color: c.background,
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpace.gutter,
+                    AppSpace.sm,
+                    AppSpace.gutter,
+                    AppSpace.lg,
+                  ),
+                  child: primary,
+                ),
+              ),
+            ),
         ],
+      ),
+    );
+  }
+
+  void _openVolumeReport() {
+    ref.invalidate(phaseMuscleVolumeProvider(_phaseId!));
+    Navigator.of(context).push(
+      glassRoute(
+        WeeklyMuscleReportScreen(
+          phaseId: _phaseId!,
+          programName: _nameCtrl.text.trim().isNotEmpty
+              ? _nameCtrl.text.trim()
+              : null,
+        ),
       ),
     );
   }
@@ -467,32 +432,16 @@ class _WodListState extends ConsumerState<_WodList> {
   }
 
   Future<void> _addWod() async {
-    final nameCtrl = TextEditingController(text: 'WOD ${(_wods?.length ?? 0) + 1}');
+    final nameCtrl = TextEditingController(
+      text: 'WOD ${(_wods?.length ?? 0) + 1}',
+    );
     const int restSeconds = 90;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('New Workout'),
-        content: TextField(
-          controller: nameCtrl,
-          decoration: const InputDecoration(
-            labelText: 'Workout Name',
-            hintText: 'e.g. WOD 1 – Push',
-            border: OutlineInputBorder(),
-          ),
-          autofocus: true,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Add'),
-          ),
-        ],
-      ),
+    final confirmed = await showWorkoutNameDialog(
+      context,
+      title: 'New workout',
+      controller: nameCtrl,
+      confirmLabel: 'Add',
+      hint: 'e.g. WOD 1 – Push',
     );
     if (confirmed != true || !mounted) return;
 
@@ -510,7 +459,13 @@ class _WodListState extends ConsumerState<_WodList> {
     ref.invalidate(wodTemplatesForPhaseProvider(widget.phaseId));
     ref.invalidate(nextWodProvider);
     if (mounted) {
-      Navigator.of(context).push(glassRoute(WodExerciseSetupScreen(wodTemplateId: id)));
+      await Navigator.of(
+        context,
+      ).push(glassRoute(WodExerciseSetupScreen(wodTemplateId: id)));
+      // The new workout's card read its (empty) exercise list before the
+      // exercises were added: refresh it, as the edit button does.
+      ref.invalidate(wodTemplateExercisesProvider(id));
+      ref.invalidate(wodCircuitGroupsProvider(id));
     }
   }
 
@@ -523,13 +478,15 @@ class _WodListState extends ConsumerState<_WodList> {
 
     final db = ref.read(databaseProvider);
     for (int i = 0; i < wods.length; i++) {
-      await db.programsDao.updateWodTemplate(WodTemplatesCompanion(
-        id: Value(wods[i].id),
-        phaseId: Value(wods[i].phaseId),
-        wodNumber: Value(i + 1),
-        name: Value(wods[i].name),
-        notes: Value(wods[i].notes),
-      ));
+      await db.programsDao.updateWodTemplate(
+        WodTemplatesCompanion(
+          id: Value(wods[i].id),
+          phaseId: Value(wods[i].phaseId),
+          wodNumber: Value(i + 1),
+          name: Value(wods[i].name),
+          notes: Value(wods[i].notes),
+        ),
+      );
     }
     ref.invalidate(wodTemplatesForPhaseProvider(widget.phaseId));
     ref.invalidate(nextWodProvider);
@@ -547,82 +504,75 @@ class _WodListState extends ConsumerState<_WodList> {
     final wods = _wods;
     if (wods == null) {
       return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 8),
+        padding: EdgeInsets.symmetric(vertical: AppSpace.sm),
         child: LinearProgressIndicator(),
       );
     }
     if (wods.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              widget.readOnly
-                  ? 'No workouts in this program.'
-                  : 'No workouts yet — add your first workout below.',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Colors.white.withValues(alpha: 0.4),
-                  ),
-            ),
-            if (!widget.readOnly) ...[
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: _addWod,
-                icon: const Icon(Icons.add, size: 16),
-                label: const Text('New Workout'),
-              ),
-            ],
-          ],
+      return AppCard(
+        child: EmptyState.inline(
+          icon: Icons.fitness_center_rounded,
+          title: widget.readOnly
+              ? 'No workouts in this program'
+              : 'No workouts yet',
+          message: widget.readOnly ? null : 'Add your first workout',
+          action: widget.readOnly
+              ? null
+              : TextAction(
+                  label: 'New workout',
+                  icon: Icons.add_rounded,
+                  onPressed: _addWod,
+                ),
         ),
       );
     }
 
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ReorderableListView(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            buildDefaultDragHandles: false,
-            onReorder: widget.readOnly ? (a, b) {} : _onReorder,
-            children: [
-              for (int i = 0; i < wods.length; i++)
-                _WodTile(
-                  key: ValueKey(wods[i].id),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ReorderableListView(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          buildDefaultDragHandles: false,
+          proxyDecorator: (child, _, _) =>
+              Material(type: MaterialType.transparency, child: child),
+          onReorder: widget.readOnly ? (a, b) {} : _onReorder,
+          children: [
+            for (int i = 0; i < wods.length; i++)
+              Padding(
+                key: ValueKey(wods[i].id),
+                padding: const EdgeInsets.only(bottom: AppSpace.cardGap),
+                child: _WodTile(
                   wod: wods[i],
                   phaseId: widget.phaseId,
                   readOnly: widget.readOnly,
                   dragIndex: widget.readOnly ? null : i,
                 ),
-            ],
-          ),
-          if (!widget.readOnly)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: TextButton.icon(
-                onPressed: _addWod,
-                icon: const Icon(Icons.add, size: 16),
-                label: const Text('New Workout'),
               ),
-            ),
-        ],
-      ),
+          ],
+        ),
+        if (!widget.readOnly)
+          SecondaryButton(
+            label: 'New workout',
+            icon: Icons.add_rounded,
+            onPressed: _addWod,
+          ),
+      ],
     );
   }
 }
 
-// ── WOD tile with exercise summary ───────────────────────────────────────────
+// ── WOD card with exercise summary ───────────────────────────────────────────
 
+/// A workout as a card: its name (tap to rename while editing) and one
+/// line per exercise with the compact prescription on the right. Circuits
+/// are grouped under an in-card [GroupLabel] after a hairline.
 class _WodTile extends ConsumerStatefulWidget {
   final WodTemplate wod;
   final int phaseId;
   final bool readOnly;
   final int? dragIndex;
   const _WodTile({
-    super.key,
     required this.wod,
     required this.phaseId,
     required this.readOnly,
@@ -663,35 +613,52 @@ class _WodTileState extends ConsumerState<_WodTile> {
       return;
     }
     setState(() => _editing = false);
-    await ref.read(databaseProvider).programsDao.updateWodTemplate(
-      WodTemplatesCompanion(
-        id: Value(widget.wod.id),
-        phaseId: Value(widget.wod.phaseId),
-        wodNumber: Value(widget.wod.wodNumber),
-        name: Value(newName),
-        notes: Value(widget.wod.notes),
-      ),
-    );
+    await ref
+        .read(databaseProvider)
+        .programsDao
+        .updateWodTemplate(
+          WodTemplatesCompanion(
+            id: Value(widget.wod.id),
+            phaseId: Value(widget.wod.phaseId),
+            wodNumber: Value(widget.wod.wodNumber),
+            name: Value(newName),
+            notes: Value(widget.wod.notes),
+          ),
+        );
     ref.invalidate(wodTemplatesForPhaseProvider(widget.phaseId));
+  }
+
+  void _openExercises() {
+    Navigator.of(context)
+        .push(glassRoute(WodExerciseSetupScreen(wodTemplateId: widget.wod.id)))
+        .then((_) {
+          ref.invalidate(wodTemplateExercisesProvider(widget.wod.id));
+          ref.invalidate(wodCircuitGroupsProvider(widget.wod.id));
+        });
   }
 
   @override
   Widget build(BuildContext context) {
-    final templateExercisesAsync =
-        ref.watch(wodTemplateExercisesProvider(widget.wod.id));
-    final circuitGroupsAsync = ref.watch(wodCircuitGroupsProvider(widget.wod.id));
+    final t = context.type;
+    final templateExercisesAsync = ref.watch(
+      wodTemplateExercisesProvider(widget.wod.id),
+    );
+    final circuitGroupsAsync = ref.watch(
+      wodCircuitGroupsProvider(widget.wod.id),
+    );
     final allExercisesAsync = ref.watch(exercisesProvider);
 
     final exerciseMap = <int, Exercise>{};
-    for (final e in allExercisesAsync.valueOrNull ?? []) {
+    for (final e in allExercisesAsync.valueOrNull ?? <Exercise>[]) {
       exerciseMap[e.id] = e;
     }
     final templateExercises = templateExercisesAsync.valueOrNull ?? [];
     final circuitGroups = circuitGroupsAsync.valueOrNull ?? [];
 
     // Group exercises by groupId
-    final standaloneExercises =
-        templateExercises.where((te) => te.groupId == null).toList();
+    final standaloneExercises = templateExercises
+        .where((te) => te.groupId == null)
+        .toList();
     final circuitExMap = <int, List<WodTemplateExercise>>{};
     for (final te in templateExercises) {
       if (te.groupId != null) {
@@ -704,459 +671,187 @@ class _WodTileState extends ConsumerState<_WodTile> {
     final isEmpty =
         !isLoading && templateExercises.isEmpty && circuitGroups.isEmpty;
 
-    // Build sorted list of wod-level items (standalone + circuit) by sort order
-    final wodLevelItems =
-        <({int sortOrder, bool isCircuit, dynamic data})>[];
+    // Standalone exercises and circuits, in workout order.
+    final wodLevelItems = <({int sortOrder, bool isCircuit, dynamic data})>[];
     for (final te in standaloneExercises) {
-      wodLevelItems
-          .add((sortOrder: te.sortOrder, isCircuit: false, data: te));
+      wodLevelItems.add((sortOrder: te.sortOrder, isCircuit: false, data: te));
     }
     for (final g in circuitGroups) {
-      wodLevelItems
-          .add((sortOrder: g.sortOrder, isCircuit: true, data: g));
+      wodLevelItems.add((sortOrder: g.sortOrder, isCircuit: true, data: g));
     }
     wodLevelItems.sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
 
-    final hasExercises = !isLoading && !isEmpty;
+    final count = templateExercises.length;
+    final subtitle = isLoading || isEmpty
+        ? null
+        : (count == 1 ? '1 exercise' : '$count exercises');
 
-    // ── Inner card ────────────────────────────────────────────────────────
-    final inner = Container(
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: _editing
-              ? context.colors.accentStrong.withValues(alpha: 0.3)
-              : Colors.white.withValues(alpha: 0.09),
-        ),
-      ),
-      child: Stack(
-        children: [
-          // Rim-light: 1 px gradient line at top
-          Positioned(
-            left: 1,
-            right: 1,
-            top: 0,
-            height: 1,
-            child: Container(
-              decoration: BoxDecoration(
-                borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(18)),
-                gradient: LinearGradient(
-                  colors: [
-                    Colors.white.withValues(alpha: 0.0),
-                    Colors.white.withValues(alpha: 0.18),
-                    Colors.white.withValues(alpha: 0.0),
-                  ],
-                ),
-              ),
-            ),
-          ),
-
-          // Content
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // ── Header row ──────────────────────────────────────────────
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
-                child: Row(
-                  children: [
-                    // Drag handle
-                    if (widget.dragIndex != null) ...[
-                      ReorderableDragStartListener(
-                        index: widget.dragIndex!,
-                        child: Icon(
-                          Icons.drag_handle,
-                          size: 18,
-                          color: Colors.white.withValues(alpha: 0.2),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                    // Numbered indigo badge
-                    Container(
-                      width: 28,
-                      height: 28,
-                      decoration: BoxDecoration(
-                        color: context.colors.accentStrong
-                            .withValues(alpha: 0.18),
-                        borderRadius: BorderRadius.circular(9),
-                        border: Border.all(
-                          color: context.colors.accentStrong
-                              .withValues(alpha: 0.28),
-                        ),
-                      ),
-                      child: Center(
-                        child: Text(
-                          '${widget.wod.wodNumber}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                            color: context.colors.accentStrong,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    // Name zone
-                    Expanded(
-                      child: !widget.readOnly
-                          ? GestureDetector(
-                              onTap: () {
-                                setState(() => _editing = true);
-                                Future.microtask(() => _focusNode.requestFocus());
-                              },
-                              child: _editing
-                                  ? TextField(
-                                      controller: _nameCtrl,
-                                      focusNode: _focusNode,
-                                      style: const TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: -0.2,
-                                      ),
-                                      decoration: InputDecoration(
-                                        isDense: true,
-                                        contentPadding: EdgeInsets.zero,
-                                        border: InputBorder.none,
-                                        focusedBorder: UnderlineInputBorder(
-                                          borderSide: BorderSide(
-                                            color: context.colors.accentStrong,
-                                            width: 1.5,
-                                          ),
-                                        ),
-                                      ),
-                                      onSubmitted: (_) => _saveName(),
-                                    )
-                                  : Text(
-                                      widget.wod.name,
-                                      style: const TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: -0.2,
-                                      ),
-                                      overflow: TextOverflow.ellipsis,
-                                      maxLines: 1,
-                                    ),
-                            )
-                          : Text(
-                              widget.wod.name,
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -0.2,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                              maxLines: 1,
-                            ),
-                    ),
-                    // Pencil → navigate to exercise setup screen
-                    if (!widget.readOnly) ...[
-                      const SizedBox(width: 4),
-                      GestureDetector(
-                        onTap: () => Navigator.of(context).push(
-                          glassRoute(WodExerciseSetupScreen(
-                              wodTemplateId: widget.wod.id)),
-                        ).then((_) {
-                          ref.invalidate(wodTemplateExercisesProvider(widget.wod.id));
-                          ref.invalidate(wodCircuitGroupsProvider(widget.wod.id));
-                        }),
-                        child: const Padding(
-                          padding: EdgeInsets.all(6),
-                          child: Icon(
-                            Icons.edit_outlined,
-                            size: 15,
-                            color: Color.fromRGBO(99, 102, 241, 0.6),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-
-              // ── Divider (only when exercises exist) ─────────────────────
-              if (hasExercises)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
-                  child: Divider(
-                    height: 1,
-                    color: Colors.white.withValues(alpha: 0.07),
-                  ),
-                ),
-
-              // ── Exercise rows ────────────────────────────────────────────
-              if (hasExercises || (!widget.readOnly && isEmpty))
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
-                  child: isEmpty
-                      ? Text(
-                          'No exercises yet',
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: Colors.white.withValues(alpha: 0.28),
-                              ),
-                        )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            for (int idx = 0; idx < wodLevelItems.length; idx++) ...[
-                              if (idx > 0) const SizedBox(height: 4),
-                              _buildWodItem(context, wodLevelItems[idx], exerciseMap, circuitExMap),
-                            ],
-                          ],
-                        ),
-                )
-              else if (widget.readOnly && hasExercises)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (int idx = 0; idx < wodLevelItems.length; idx++) ...[
-                        if (idx > 0) const SizedBox(height: 4),
-                        _buildWodItem(context, wodLevelItems[idx], exerciseMap, circuitExMap),
-                      ],
-                    ],
-                  ),
-                )
-              else if (isLoading)
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(14, 8, 14, 14),
-                  child: SizedBox(height: 2, child: LinearProgressIndicator()),
-                )
-              else if (widget.readOnly && isEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
-                  child: Text(
-                    'No exercises',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Colors.white.withValues(alpha: 0.28),
-                        ),
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: inner,
-    );
-  }
-
-  Widget _buildWodItem(
-    BuildContext context,
-    ({int sortOrder, bool isCircuit, dynamic data}) item,
-    Map<int, Exercise> exerciseMap,
-    Map<int, List<WodTemplateExercise>> circuitExMap,
-  ) {
-    if (!item.isCircuit) {
-      return _buildStandaloneRow(context, item.data as WodTemplateExercise,
-          exerciseMap);
+    final Widget name;
+    if (_editing) {
+      name = TextField(
+        controller: _nameCtrl,
+        focusNode: _focusNode,
+        style: t.headline,
+        decoration: const InputDecoration(isDense: true),
+        onSubmitted: (_) => _saveName(),
+      );
     } else {
-      return _buildCircuitBlock(context, item.data as WodExerciseGroup,
-          exerciseMap, circuitExMap);
+      final text = Text(
+        widget.wod.name,
+        style: t.headline,
+        overflow: TextOverflow.ellipsis,
+        maxLines: 1,
+      );
+      name = widget.readOnly
+          ? text
+          : GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                setState(() => _editing = true);
+                Future.microtask(() => _focusNode.requestFocus());
+              },
+              child: Semantics(button: true, hint: 'Rename', child: text),
+            );
     }
-  }
 
-  Widget _buildStandaloneRow(
-    BuildContext context,
-    WodTemplateExercise te,
-    Map<int, Exercise> exerciseMap,
-  ) {
-    final exercise = exerciseMap[te.exerciseId];
-    final name = exercise?.name ?? '…';
-    final isTimed = exercise?.isTimed ?? false;
-    final rangeStr = isTimed
-        ? '${te.targetSets}×${te.repRangeMin}s'
-        : '${te.targetSets}×${te.repRangeMax}';
-
-    return Row(
-      children: [
-        Container(
-          width: 5,
-          height: 5,
-          margin: const EdgeInsets.only(right: 8, top: 1),
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: context.colors.accentStrong.withValues(alpha: 0.5),
-          ),
-        ),
-        Expanded(
-          child: Text(
-            name,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Colors.white.withValues(alpha: 0.55),
-                ),
-            overflow: TextOverflow.ellipsis,
-            maxLines: 1,
-          ),
-        ),
-        const SizedBox(width: 8),
-        // Reps pill
-        Container(
-          padding:
-              const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.07),
-            borderRadius: BorderRadius.circular(7),
-          ),
-          child: Text(
-            rangeStr,
-            style: const TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: Color.fromRGBO(255, 255, 255, 0.3),
-            ),
-          ),
-        ),
-        // RIR pill
-        if (effectiveRir(te.targetRir, te.targetRpe) != null) ...[
-          const SizedBox(width: 5),
-          RirPill(rir: effectiveRir(te.targetRir, te.targetRpe)!, isTarget: true),
-        ],
-      ],
-    );
-  }
-
-  Widget _buildCircuitBlock(
-    BuildContext context,
-    WodExerciseGroup group,
-    Map<int, Exercise> exerciseMap,
-    Map<int, List<WodTemplateExercise>> circuitExMap,
-  ) {
-    final exercises = circuitExMap[group.id] ?? [];
-    final circuitName =
-        (group.name != null && group.name!.isNotEmpty)
-            ? group.name!
-            : 'Circuit';
-
-    return Container(
-      decoration: BoxDecoration(
-        color: context.colors.accentStrong.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: context.colors.accentStrong.withValues(alpha: 0.22),
-        ),
+    return AppCard(
+      padding: EdgeInsets.fromLTRB(
+        widget.dragIndex != null ? AppSpace.xs : AppSpace.card,
+        AppSpace.md,
+        AppSpace.xs,
+        AppSpace.card,
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Circuit header
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+          // ── Header: handle, name, edit ───────────────────────────────
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 40),
             child: Row(
               children: [
-                Icon(Icons.loop,
-                    size: 11, color: context.colors.accentStrong),
-                const SizedBox(width: 5),
+                if (widget.dragIndex != null)
+                  DragHandle(index: widget.dragIndex!),
                 Expanded(
-                  child: Text(
-                    circuitName,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: context.colors.accentStrong,
-                      letterSpacing: 0.2,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                    maxLines: 1,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      name,
+                      if (subtitle != null && !_editing)
+                        Text(subtitle, style: t.meta),
+                    ],
                   ),
                 ),
-                Text(
-                  '${group.rounds}×',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: Color.fromRGBO(129, 140, 248, 0.7),
-                  ),
-                ),
+                if (!widget.readOnly)
+                  IconAction.bare(
+                    icon: Icons.edit_outlined,
+                    tooltip: 'Edit exercises',
+                    onPressed: _openExercises,
+                  )
+                else
+                  const SizedBox(width: AppSpace.md),
               ],
             ),
           ),
-          if (exercises.isNotEmpty) ...[
-            Divider(
-                height: 1,
-                color: context.colors.accentStrong.withValues(alpha: 0.15)),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (int i = 0; i < exercises.length; i++) ...[
-                    if (i > 0) const SizedBox(height: 4),
-                    _buildCircuitExerciseRow(
-                        context, exercises[i], exerciseMap),
-                  ],
-                ],
-              ),
+
+          // ── Exercises ────────────────────────────────────────────────
+          Padding(
+            padding: EdgeInsets.only(
+              left: widget.dragIndex != null ? 40 : 0,
+              right: AppSpace.md,
+              top: AppSpace.sm,
             ),
-          ],
+            child: isLoading
+                ? const LinearProgressIndicator()
+                : isEmpty
+                ? Text(
+                    widget.readOnly ? 'No exercises' : 'No exercises yet',
+                    style: t.meta,
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final (i, item) in wodLevelItems.indexed)
+                        if (item.isCircuit)
+                          _circuitBlock(
+                            item.data as WodExerciseGroup,
+                            exerciseMap,
+                            circuitExMap,
+                            first: i == 0,
+                            last: i == wodLevelItems.length - 1,
+                          )
+                        else
+                          _exerciseRow(
+                            item.data as WodTemplateExercise,
+                            exerciseMap,
+                          ),
+                    ],
+                  ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildCircuitExerciseRow(
-    BuildContext context,
+  Widget _exerciseRow(
     WodTemplateExercise te,
-    Map<int, Exercise> exerciseMap,
-  ) {
+    Map<int, Exercise> exerciseMap, {
+    bool inCircuit = false,
+  }) {
+    final t = context.type;
     final exercise = exerciseMap[te.exerciseId];
-    final name = exercise?.name ?? '…';
-    final isTimed = exercise?.isTimed ?? false;
-    final rangeStr = isTimed
-        ? '${te.repRangeMin}s'
-        : '${te.repRangeMax}';
-
-    return Row(
-      children: [
-        Container(
-          width: 4,
-          height: 4,
-          margin: const EdgeInsets.only(right: 7, top: 1),
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: context.colors.accentStrong.withValues(alpha: 0.4),
-          ),
-        ),
-        Expanded(
-          child: Text(
-            name,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Colors.white.withValues(alpha: 0.55),
-                ),
-            overflow: TextOverflow.ellipsis,
-            maxLines: 1,
-          ),
-        ),
-        const SizedBox(width: 8),
-        // Reps pill
-        Container(
-          padding:
-              const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.07),
-            borderRadius: BorderRadius.circular(7),
-          ),
-          child: Text(
-            rangeStr,
-            style: const TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: Color.fromRGBO(255, 255, 255, 0.3),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              exercise?.name ?? '…',
+              style: t.body,
+              overflow: TextOverflow.ellipsis,
+              maxLines: 1,
             ),
           ),
-        ),
-        // RIR pill
-        if (effectiveRir(te.targetRir, te.targetRpe) != null) ...[
-          const SizedBox(width: 5),
-          RirPill(rir: effectiveRir(te.targetRir, te.targetRpe)!, isTarget: true),
+          const SizedBox(width: AppSpace.sm),
+          Text(
+            compactPrescription(te, exercise, sets: !inCircuit),
+            style: t.meta,
+          ),
         ],
-      ],
+      ),
+    );
+  }
+
+  Widget _circuitBlock(
+    WodExerciseGroup group,
+    Map<int, Exercise> exerciseMap,
+    Map<int, List<WodTemplateExercise>> circuitExMap, {
+    required bool first,
+    required bool last,
+  }) {
+    final exercises = circuitExMap[group.id] ?? [];
+    // A hairline sets the circuit apart from the exercises around it.
+    return Padding(
+      padding: EdgeInsets.only(
+        top: first ? 0 : AppSpace.xs,
+        bottom: last ? 0 : AppSpace.xs,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!first) const Divider(height: AppSpace.sm),
+          GroupLabel.inCard(
+            circuitName(group.name),
+            trailing: Text(
+              group.rounds == 1 ? '1 round' : '${group.rounds} rounds',
+              style: context.type.meta,
+            ),
+          ),
+          for (final te in exercises)
+            _exerciseRow(te, exerciseMap, inCircuit: true),
+          if (!last) const Divider(height: AppSpace.md),
+        ],
+      ),
     );
   }
 }
