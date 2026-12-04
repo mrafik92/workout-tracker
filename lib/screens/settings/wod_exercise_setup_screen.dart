@@ -9,11 +9,11 @@ import '../../providers/exercise_providers.dart';
 import '../../utils/constants.dart';
 import '../../utils/exercise_deduplicator.dart';
 import '../../utils/rir_conversion.dart';
-import '../../widgets/glass_background.dart';
-import '../../widgets/drum_picker.dart';
+import '../../widgets/ui/ui.dart';
 import 'widgets/muscle_assignment_sheet.dart';
+import 'widgets/program_widgets.dart';
+import 'widgets/wod_exercise_cards.dart';
 
-import '../../theme/app_theme.dart';
 // ── Local list model ───────────────────────────────────────────────────────────
 
 /// A WOD-level item — either a standalone exercise or a circuit.
@@ -61,13 +61,13 @@ class _WodExerciseSetupScreenState
 
   Future<void> _load() async {
     final db = ref.read(databaseProvider);
-    final standaloneExercises =
-        await db.programsDao.getTemplateExercises(widget.wodTemplateId);
-    final groups =
-        await db.programsDao.getGroupsForWod(widget.wodTemplateId);
-    final wodResult = await (db.select(db.wodTemplates)
-          ..where((w) => w.id.equals(widget.wodTemplateId)))
-        .getSingleOrNull();
+    final standaloneExercises = await db.programsDao.getTemplateExercises(
+      widget.wodTemplateId,
+    );
+    final groups = await db.programsDao.getGroupsForWod(widget.wodTemplateId);
+    final wodResult = await (db.select(
+      db.wodTemplates,
+    )..where((w) => w.id.equals(widget.wodTemplateId))).getSingleOrNull();
 
     final items = <_Item>[
       for (final e in standaloneExercises) _StandaloneItem(e),
@@ -86,23 +86,26 @@ class _WodExerciseSetupScreenState
     });
   }
 
-  int get _nextSortOrder =>
-      _items.isEmpty ? 1 : _items.map((e) => e.wodSortOrder).reduce((a, b) => a > b ? a : b) + 1;
+  int get _nextSortOrder => _items.isEmpty
+      ? 1
+      : _items.map((e) => e.wodSortOrder).reduce((a, b) => a > b ? a : b) + 1;
 
   // ── Add standalone exercise ─────────────────────────────────────────────────
 
   Future<void> _addExercise({int? groupId}) async {
-    final allExercises =
-        await ref.read(databaseProvider).exercisesDao.getAllExercises();
+    final allExercises = await ref
+        .read(databaseProvider)
+        .exercisesDao
+        .getAllExercises();
     if (!mounted) return;
 
-    final picked = await showModalBottomSheet<Exercise>(
-      context: context,
-      isScrollControlled: true,
+    final picked = await showAppSheet<Exercise>(
+      context,
       builder: (ctx) => _ExercisePickerSheet(
+        title: groupId != null ? 'Add to circuit' : 'Add exercise',
         exercises: allExercises,
-        onCreateNew: (name, category, isTimed) =>
-            _createAndPickExercise(name, category, isTimed),
+        onCreateNew: (name, muscles, mode) =>
+            _createAndPickExercise(name, muscles, mode),
       ),
     );
     if (picked == null) return;
@@ -110,11 +113,15 @@ class _WodExerciseSetupScreenState
     final db = ref.read(databaseProvider);
     if (groupId != null) {
       // Add to circuit — sortOrder = position within circuit
-      final circuitItem =
-          _items.whereType<_CircuitItem>().firstWhere((c) => c.group.id == groupId);
+      final circuitItem = _items.whereType<_CircuitItem>().firstWhere(
+        (c) => c.group.id == groupId,
+      );
       final nextInGroup = circuitItem.exercises.isEmpty
           ? 1
-          : circuitItem.exercises.map((e) => e.sortOrder).reduce((a, b) => a > b ? a : b) + 1;
+          : circuitItem.exercises
+                    .map((e) => e.sortOrder)
+                    .reduce((a, b) => a > b ? a : b) +
+                1;
       await db.programsDao.insertWodTemplateExercise(
         WodTemplateExercisesCompanion(
           wodTemplateId: Value(widget.wodTemplateId),
@@ -122,8 +129,8 @@ class _WodExerciseSetupScreenState
           groupId: Value(groupId),
           sortOrder: Value(nextInGroup),
           targetSets: const Value(1), // circuits: 1 rep per exercise per round
-          repRangeMin: picked.isTimed ? const Value(30) : const Value(10),
-          repRangeMax: picked.isTimed ? const Value(30) : const Value(12),
+          repRangeMin: picked.isTimedMode ? const Value(30) : const Value(10),
+          repRangeMax: picked.isTimedMode ? const Value(30) : const Value(12),
         ),
       );
     } else {
@@ -134,8 +141,8 @@ class _WodExerciseSetupScreenState
           exerciseId: Value(picked.id),
           sortOrder: Value(_nextSortOrder),
           targetSets: const Value(3),
-          repRangeMin: picked.isTimed ? const Value(30) : const Value(10),
-          repRangeMax: picked.isTimed ? const Value(60) : const Value(12),
+          repRangeMin: picked.isTimedMode ? const Value(30) : const Value(10),
+          repRangeMax: picked.isTimedMode ? const Value(60) : const Value(12),
         ),
       );
     }
@@ -143,20 +150,27 @@ class _WodExerciseSetupScreenState
   }
 
   Future<Exercise?> _createAndPickExercise(
-      String name, List<ExerciseMuscleSeed> muscles, ExerciseTrackingMode mode) async {
+    String name,
+    List<ExerciseMuscleSeed> muscles,
+    ExerciseTrackingMode mode,
+  ) async {
     final db = ref.read(databaseProvider);
     final primary = muscles
         .where((m) => m.role == ExerciseMuscleRole.primary)
         .map((m) => m.muscle)
         .firstOrNull;
     final category =
-        (primary != null ? regionForMuscle(primary) : null) ?? primary ?? 'Other';
-    final id = await db.exercisesDao.insertExercise(ExercisesCompanion(
-      name: Value(name),
-      category: Value(category),
-      isTimed: Value(mode == ExerciseTrackingMode.timed),
-      trackingMode: Value(mode.dbValue),
-    ));
+        (primary != null ? regionForMuscle(primary) : null) ??
+        primary ??
+        'Other';
+    final id = await db.exercisesDao.insertExercise(
+      ExercisesCompanion(
+        name: Value(name),
+        category: Value(category),
+        isTimed: Value(mode == ExerciseTrackingMode.timed),
+        trackingMode: Value(mode.dbValue),
+      ),
+    );
     await db.exercisesDao.setMusclesForExercise(id, muscles);
     ref.invalidate(exercisesProvider);
     ref.invalidate(exerciseMuscleMapProvider);
@@ -170,14 +184,16 @@ class _WodExerciseSetupScreenState
     final config = await _showCircuitDialog();
     if (config == null) return;
     final db = ref.read(databaseProvider);
-    await db.programsDao.insertGroup(WodExerciseGroupsCompanion(
-      wodTemplateId: Value(widget.wodTemplateId),
-      sortOrder: Value(_nextSortOrder),
-      name: Value(config.name.isEmpty ? null : config.name),
-      rounds: Value(config.rounds),
-      restBetweenExercisesSeconds: Value(config.restBetweenExercises),
-      restBetweenRoundsSeconds: Value(config.restBetweenRounds),
-    ));
+    await db.programsDao.insertGroup(
+      WodExerciseGroupsCompanion(
+        wodTemplateId: Value(widget.wodTemplateId),
+        sortOrder: Value(_nextSortOrder),
+        name: Value(config.name.isEmpty ? null : config.name),
+        rounds: Value(config.rounds),
+        restBetweenExercisesSeconds: Value(config.restBetweenExercises),
+        restBetweenRoundsSeconds: Value(config.restBetweenRounds),
+      ),
+    );
     await _load();
     // Auto-open exercise picker for the newly created circuit
     if (mounted) {
@@ -192,42 +208,36 @@ class _WodExerciseSetupScreenState
     final config = await _showCircuitDialog(existing: item.group);
     if (config == null) return;
     final db = ref.read(databaseProvider);
-    await db.programsDao.updateGroup(WodExerciseGroupsCompanion(
-      id: Value(item.group.id),
-      wodTemplateId: Value(item.group.wodTemplateId),
-      sortOrder: Value(item.group.sortOrder),
-      name: Value(config.name.isEmpty ? null : config.name),
-      rounds: Value(config.rounds),
-      restBetweenExercisesSeconds: Value(config.restBetweenExercises),
-      restBetweenRoundsSeconds: Value(config.restBetweenRounds),
-    ));
+    await db.programsDao.updateGroup(
+      WodExerciseGroupsCompanion(
+        id: Value(item.group.id),
+        wodTemplateId: Value(item.group.wodTemplateId),
+        sortOrder: Value(item.group.sortOrder),
+        name: Value(config.name.isEmpty ? null : config.name),
+        rounds: Value(config.rounds),
+        restBetweenExercisesSeconds: Value(config.restBetweenExercises),
+        restBetweenRoundsSeconds: Value(config.restBetweenRounds),
+      ),
+    );
     _load();
   }
 
   Future<void> _deleteCircuit(_CircuitItem item) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete Circuit?'),
-        content: const Text(
-            'All exercises in this circuit will also be removed from the WOD.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
-          FilledButton(
-            style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.error),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+    final confirmed = await showAppConfirm(
+      context,
+      title: 'Delete circuit?',
+      message:
+          'All exercises in this circuit will also be removed from the WOD.',
+      confirmLabel: 'Delete',
+      destructive: true,
     );
     if (confirmed != true) return;
     // Delete exercises in circuit, then the group
     for (final e in item.exercises) {
-      await ref.read(databaseProvider).programsDao.deleteWodTemplateExercise(e.id);
+      await ref
+          .read(databaseProvider)
+          .programsDao
+          .deleteWodTemplateExercise(e.id);
     }
     await ref.read(databaseProvider).programsDao.deleteGroup(item.group.id);
     _load();
@@ -235,30 +245,40 @@ class _WodExerciseSetupScreenState
 
   // ── Edit standalone exercise ────────────────────────────────────────────────
 
-  Future<void> _editEntry(WodTemplateExercise entry, Exercise exercise,
-      {bool inCircuit = false}) async {
-    final result = await showDialog<_ExerciseConfig>(
-      context: context,
-      builder: (ctx) => _EditExerciseDialog(
-          entry: entry,
-          exercise: exercise,
-          inCircuit: inCircuit),
+  Future<void> _editEntry(
+    WodTemplateExercise entry,
+    Exercise exercise, {
+    bool inCircuit = false,
+  }) async {
+    final result = await showAppSheet<_ExerciseConfig>(
+      context,
+      builder: (ctx) => _EditExerciseSheet(
+        entry: entry,
+        exercise: exercise,
+        inCircuit: inCircuit,
+      ),
     );
     if (result == null) return;
 
     if (result.isTimed != exercise.isTimed) {
-      await ref.read(databaseProvider).exercisesDao.updateExercise(
-        ExercisesCompanion(
-          id: Value(exercise.id),
-          name: Value(exercise.name),
-          category: Value(exercise.category),
-          isTimed: Value(result.isTimed),
-        ),
-      );
+      await ref
+          .read(databaseProvider)
+          .exercisesDao
+          .updateExercise(
+            ExercisesCompanion(
+              id: Value(exercise.id),
+              name: Value(exercise.name),
+              category: Value(exercise.category),
+              isTimed: Value(result.isTimed),
+            ),
+          );
       ref.invalidate(exercisesProvider);
     }
 
-    await ref.read(databaseProvider).programsDao.updateWodTemplateExercise(
+    await ref
+        .read(databaseProvider)
+        .programsDao
+        .updateWodTemplateExercise(
           WodTemplateExercisesCompanion(
             id: Value(entry.id),
             wodTemplateId: Value(entry.wodTemplateId),
@@ -272,7 +292,8 @@ class _WodExerciseSetupScreenState
             restSeconds: Value(result.restAfterExerciseSeconds),
             restBetweenSetsSeconds: Value(result.restBetweenSetsSeconds),
             targetRpe: Value(
-                result.targetRir != null ? rpeFromRir(result.targetRir!) : null),
+              result.targetRir != null ? rpeFromRir(result.targetRir!) : null,
+            ),
             targetRir: Value(result.targetRir),
             videoUrl: Value(result.videoUrl),
           ),
@@ -290,36 +311,39 @@ class _WodExerciseSetupScreenState
 
   // ── Circuit config dialog ───────────────────────────────────────────────────
 
-  Future<_CircuitConfig?> _showCircuitDialog({WodExerciseGroup? existing}) async {
-    return showDialog<_CircuitConfig>(
-      context: context,
-      builder: (ctx) => _CircuitConfigDialog(existing: existing),
+  Future<_CircuitConfig?> _showCircuitDialog({
+    WodExerciseGroup? existing,
+  }) async {
+    return showAppSheet<_CircuitConfig>(
+      context,
+      builder: (ctx) => _CircuitConfigSheet(existing: existing),
     );
   }
 
   // ── FAB action menu ─────────────────────────────────────────────────────────
 
   void _showAddMenu() {
-    showModalBottomSheet(
-      context: context,
-      builder: (ctx) => SafeArea(
+    showAppSheet<void>(
+      context,
+      builder: (ctx) => AppSheet(
+        title: 'Add to workout',
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ListTile(
-              leading: const Icon(Icons.fitness_center),
-              title: const Text('Add Exercise'),
-              subtitle: const Text('Standalone exercise with sets & reps'),
+            ListRow(
+              icon: Icons.fitness_center_rounded,
+              title: 'Exercise',
+              subtitle: 'Standalone exercise with sets and reps',
               onTap: () {
                 Navigator.pop(ctx);
                 _addExercise();
               },
             ),
-            ListTile(
-              leading: const Icon(Icons.loop),
-              title: const Text('Add Circuit'),
-              subtitle: const Text(
-                  'Group of exercises done as rounds (superset, circuit…)'),
+            ListRow(
+              icon: Icons.loop_rounded,
+              title: 'Circuit',
+              subtitle: 'Exercises done as rounds (superset, circuit…)',
               onTap: () {
                 Navigator.pop(ctx);
                 _addCircuit();
@@ -357,16 +381,19 @@ class _WodExerciseSetupScreenState
           ),
         );
       } else if (it is _CircuitItem) {
-        await db.programsDao.updateGroup(WodExerciseGroupsCompanion(
-          id: Value(it.group.id),
-          wodTemplateId: Value(it.group.wodTemplateId),
-          sortOrder: Value(i + 1),
-          name: Value(it.group.name),
-          rounds: Value(it.group.rounds),
-          restBetweenExercisesSeconds:
-              Value(it.group.restBetweenExercisesSeconds),
-          restBetweenRoundsSeconds: Value(it.group.restBetweenRoundsSeconds),
-        ));
+        await db.programsDao.updateGroup(
+          WodExerciseGroupsCompanion(
+            id: Value(it.group.id),
+            wodTemplateId: Value(it.group.wodTemplateId),
+            sortOrder: Value(i + 1),
+            name: Value(it.group.name),
+            rounds: Value(it.group.rounds),
+            restBetweenExercisesSeconds: Value(
+              it.group.restBetweenExercisesSeconds,
+            ),
+            restBetweenRoundsSeconds: Value(it.group.restBetweenRoundsSeconds),
+          ),
+        );
       }
     }
     // Reload to reflect persisted positions
@@ -377,95 +404,116 @@ class _WodExerciseSetupScreenState
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     final exercisesAsync = ref.watch(exercisesProvider);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_wodName),
-      ),
-      body: Stack(
-        children: [
-          const Positioned.fill(child: GlassBackground()),
-          if (_loading)
-            const Center(child: CircularProgressIndicator())
-          else
-            exercisesAsync.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('Error: $e')),
-              data: (allExercises) {
-                final exerciseMap = {for (final e in allExercises) e.id: e};
-                if (_items.isEmpty) {
-                  return Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.fitness_center,
-                            size: 48,
-                            color: Colors.white.withValues(alpha: 0.3)),
-                        const SizedBox(height: 16),
-                        Text('No exercises yet',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleMedium
-                                ?.copyWith(
-                                    color: Colors.white
-                                        .withValues(alpha: 0.5))),
-                        const SizedBox(height: 16),
-                        FilledButton.icon(
-                          onPressed: _showAddMenu,
-                          icon: const Icon(Icons.add),
-                          label: const Text('Add Exercise'),
-                        ),
-                      ],
-                    ),
-                  );
-                }
+    final Widget body;
+    if (_loading) {
+      body = const Center(child: CircularProgressIndicator());
+    } else {
+      body = exercisesAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) =>
+            Center(child: Text('Error: $e', style: context.type.meta)),
+        data: (allExercises) {
+          final exerciseMap = {for (final e in allExercises) e.id: e};
+          if (_items.isEmpty) {
+            return const Center(
+              child: EmptyState(
+                icon: Icons.fitness_center_rounded,
+                title: 'No exercises yet',
+                message: 'Add an exercise or a circuit',
+              ),
+            );
+          }
 
-                return ReorderableListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
-                  itemCount: _items.length,
-                  onReorder: _onReorderItems,
-                  itemBuilder: (context, i) {
-                    final item = _items[i];
-                    if (item is _StandaloneItem) {
-                      final exercise = exerciseMap[item.exercise.exerciseId];
-                      if (exercise == null) {
-                        return const SizedBox.shrink(
-                            key: ValueKey('missing'));
-                      }
-                      return _StandaloneExerciseTile(
-                        key: ValueKey('s-${item.exercise.id}'),
-                        templateExercise: item.exercise,
-                        exercise: exercise,
-                        dragIndex: i,
-                        onEdit: () => _editEntry(item.exercise, exercise),
-                        onDelete: () => _deleteEntry(item.exercise),
-                      );
-                    } else if (item is _CircuitItem) {
-                      return _CircuitBlock(
-                        key: ValueKey('c-${item.group.id}'),
-                        item: item,
-                        exerciseMap: exerciseMap,
-                        onEditCircuit: () => _editCircuit(item),
-                        onDeleteCircuit: () => _deleteCircuit(item),
-                        onAddExercise: () =>
-                            _addExercise(groupId: item.group.id),
-                        onEditExercise: (te, ex) =>
-                            _editEntry(te, ex, inCircuit: true),
-                        onDeleteExercise: _deleteEntry,
-                      );
-                    }
-                    return const SizedBox.shrink(key: ValueKey('?'));
-                  },
-                );
-              },
+          return ReorderableListView.builder(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.gutter,
+              AppSpace.xs,
+              AppSpace.gutter,
+              AppSpace.xl,
             ),
+            itemCount: _items.length,
+            onReorder: _onReorderItems,
+            proxyDecorator: (child, _, _) =>
+                Material(type: MaterialType.transparency, child: child),
+            itemBuilder: (context, i) {
+              final item = _items[i];
+              if (item is _StandaloneItem) {
+                final exercise = exerciseMap[item.exercise.exerciseId];
+                if (exercise == null) {
+                  return const SizedBox.shrink(key: ValueKey('missing'));
+                }
+                return Padding(
+                  key: ValueKey('s-${item.exercise.id}'),
+                  padding: const EdgeInsets.only(bottom: AppSpace.cardGap),
+                  child: WodExerciseCard(
+                    templateExercise: item.exercise,
+                    exercise: exercise,
+                    dragIndex: i,
+                    onEdit: () => _editEntry(item.exercise, exercise),
+                    onRemove: () => _deleteEntry(item.exercise),
+                  ),
+                );
+              } else if (item is _CircuitItem) {
+                return Padding(
+                  key: ValueKey('c-${item.group.id}'),
+                  padding: const EdgeInsets.only(bottom: AppSpace.cardGap),
+                  child: WodCircuitCard(
+                    group: item.group,
+                    exercises: item.exercises,
+                    exerciseMap: exerciseMap,
+                    dragIndex: i,
+                    onEditCircuit: () => _editCircuit(item),
+                    onDeleteCircuit: () => _deleteCircuit(item),
+                    onAddExercise: () => _addExercise(groupId: item.group.id),
+                    onEditExercise: (te, ex) =>
+                        _editEntry(te, ex, inCircuit: true),
+                    onRemoveExercise: _deleteEntry,
+                  ),
+                );
+              }
+              return const SizedBox.shrink(key: ValueKey('?'));
+            },
+          );
+        },
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: c.background,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ScreenHeader.pushed(title: _wodName),
+          Expanded(
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              child: body,
+            ),
+          ),
+          ColoredBox(
+            color: c.background,
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpace.gutter,
+                  AppSpace.sm,
+                  AppSpace.gutter,
+                  AppSpace.lg,
+                ),
+                child: PrimaryButton(
+                  label: 'Add to workout',
+                  icon: Icons.add_rounded,
+                  onPressed: _showAddMenu,
+                ),
+              ),
+            ),
+          ),
         ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _showAddMenu,
-        icon: const Icon(Icons.add),
-        label: const Text('Add'),
       ),
     );
   }
@@ -486,21 +534,20 @@ class _CircuitConfig {
   });
 }
 
-class _CircuitConfigDialog extends StatefulWidget {
+/// Name, rounds and the two rests of a circuit, in a sheet.
+class _CircuitConfigSheet extends StatefulWidget {
   final WodExerciseGroup? existing;
-  const _CircuitConfigDialog({this.existing});
+  const _CircuitConfigSheet({this.existing});
 
   @override
-  State<_CircuitConfigDialog> createState() => _CircuitConfigDialogState();
+  State<_CircuitConfigSheet> createState() => _CircuitConfigSheetState();
 }
 
-class _CircuitConfigDialogState extends State<_CircuitConfigDialog> {
+class _CircuitConfigSheetState extends State<_CircuitConfigSheet> {
   late int _rounds;
   late int _restBetweenEx;
   late int _restBetweenRounds;
   late final TextEditingController _nameCtrl;
-
-  Color get _accent => context.colors.accentStrong;
 
   @override
   void initState() {
@@ -519,556 +566,111 @@ class _CircuitConfigDialogState extends State<_CircuitConfigDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      child: Container(
-        decoration: BoxDecoration(
-          color: context.colors.sheet,
-          borderRadius: BorderRadius.circular(20),
+    return AppSheet(
+      title: 'Circuit settings',
+      primary: PrimaryButton(
+        label: 'Save',
+        onPressed: () => Navigator.pop(
+          context,
+          _CircuitConfig(
+            name: _nameCtrl.text.trim(),
+            rounds: _rounds,
+            restBetweenExercises: _restBetweenEx,
+            restBetweenRounds: _restBetweenRounds,
+          ),
         ),
-        child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Circuit Settings',
-              style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 18),
-            ),
-            const SizedBox(height: 20),
-
-            // Circuit name
-            const _Label('NAME'),
-            const SizedBox(height: 8),
-            TextField(
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpace.lg,
+        children: [
+          LabeledField(
+            label: 'Name',
+            hint: 'optional',
+            child: TextField(
               controller: _nameCtrl,
               autofocus: widget.existing == null,
-              style: const TextStyle(color: Colors.white),
-              decoration: InputDecoration(
-                hintText: 'e.g. Warm-up Circuit, Finisher…',
-                hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.3)),
-                filled: true,
-                fillColor: Colors.white.withValues(alpha: 0.06),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.15)),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.15)),
-                ),
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              textCapitalization: TextCapitalization.sentences,
+              style: context.type.body,
+              decoration: const InputDecoration(
+                hintText: 'e.g. Warm-up circuit, Finisher…',
               ),
             ),
-            const SizedBox(height: 24),
-            Divider(color: Colors.white.withValues(alpha: 0.08)),
-            const SizedBox(height: 16),
-
-            // Rounds picker
-            const _Label('ROUNDS'),
-            const SizedBox(height: 14),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                _CircleBtn(
-                  icon: Icons.remove,
-                  onTap: () =>
-                      setState(() => _rounds = (_rounds - 1).clamp(1, 20)),
-                ),
-                const SizedBox(width: 36),
-                Column(
-                  children: [
-                    Text(
-                      '$_rounds',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 56,
-                        height: 1,
-                      ),
-                    ),
-                    const Text('rounds',
-                        style:
-                            TextStyle(color: Colors.white38, fontSize: 12)),
-                  ],
-                ),
-                const SizedBox(width: 36),
-                _CircleBtn(
-                  icon: Icons.add,
-                  onTap: () =>
-                      setState(() => _rounds = (_rounds + 1).clamp(1, 20)),
-                ),
-              ],
+          ),
+          LabeledField(
+            label: 'Rounds',
+            child: ValueField(
+              value: '$_rounds',
+              unit: _rounds == 1 ? 'round' : 'rounds',
+              semanticLabel: 'Rounds',
+              onDecrement: _rounds > 1 ? () => setState(() => _rounds--) : null,
+              onIncrement: _rounds < 20
+                  ? () => setState(() => _rounds++)
+                  : null,
             ),
-            const SizedBox(height: 24),
-            Divider(color: Colors.white.withValues(alpha: 0.08)),
-            const SizedBox(height: 16),
-
-            // Rest between exercises
-            const _Label('REST BETWEEN EXERCISES'),
-            const SizedBox(height: 8),
-            _RestStepper(
-              label: 'Between exercises',
-              value: _restBetweenEx,
-              allowZero: true,
-              onChanged: (v) => setState(() => _restBetweenEx = v),
-            ),
-            const SizedBox(height: 16),
-
-            // Rest between rounds
-            const _Label('REST BETWEEN ROUNDS'),
-            const SizedBox(height: 8),
-            _RestStepper(
-              label: 'Between rounds',
-              value: _restBetweenRounds,
-              onChanged: (v) => setState(() => _restBetweenRounds = v),
-            ),
-            const SizedBox(height: 24),
-
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _accent,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16)),
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  elevation: 0,
-                ),
-                onPressed: () => Navigator.pop(
-                  context,
-                  _CircuitConfig(
-                    name: _nameCtrl.text.trim(),
-                    rounds: _rounds,
-                    restBetweenExercises: _restBetweenEx,
-                    restBetweenRounds: _restBetweenRounds,
+          ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppSpace.md,
+            children: [
+              Expanded(
+                child: LabeledField(
+                  label: 'Rest between exercises',
+                  child: _RestField(
+                    value: _restBetweenEx,
+                    allowZero: true,
+                    semanticLabel: 'Rest between exercises',
+                    onChanged: (v) => setState(() => _restBetweenEx = v),
                   ),
                 ),
-                child: const Text('Save',
-                    style: TextStyle(
-                        fontWeight: FontWeight.bold, fontSize: 16)),
               ),
-            ),
-          ],
-        ),
-        ),
+              Expanded(
+                child: LabeledField(
+                  label: 'Rest between rounds',
+                  child: _RestField(
+                    value: _restBetweenRounds,
+                    semanticLabel: 'Rest between rounds',
+                    onChanged: (v) => setState(() => _restBetweenRounds = v),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
 }
 
-// ── Standalone exercise tile ───────────────────────────────────────────────────
+// ── Rest field ─────────────────────────────────────────────────────────────────
 
-class _StandaloneExerciseTile extends StatelessWidget {
-  final WodTemplateExercise templateExercise;
-  final Exercise exercise;
-  final int dragIndex;
-  final VoidCallback onEdit;
-  final VoidCallback onDelete;
-
-  const _StandaloneExerciseTile({
-    super.key,
-    required this.templateExercise,
-    required this.exercise,
-    required this.dragIndex,
-    required this.onEdit,
-    required this.onDelete,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final te = templateExercise;
-    final errorColor = Theme.of(context).colorScheme.error;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Container(
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.06),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.09)),
-          borderRadius: BorderRadius.circular(18),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Header row
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 14, 8, 0),
-              child: Row(
-                children: [
-                  ReorderableDragStartListener(
-                    index: dragIndex,
-                    child: Icon(
-                      Icons.drag_handle,
-                      size: 20,
-                      color: Colors.white.withValues(alpha: 0.2),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      exercise.name,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  IconButton(
-                    icon: Icon(
-                      Icons.tune,
-                      size: 20,
-                      color: context.colors.accentStrong.withValues(alpha: 0.75),
-                    ),
-                    onPressed: onEdit,
-                    constraints: const BoxConstraints(),
-                    padding: const EdgeInsets.all(8),
-                  ),
-                  IconButton(
-                    icon: Icon(
-                      Icons.remove_circle_outline,
-                      size: 20,
-                      color: errorColor.withValues(alpha: 0.65),
-                    ),
-                    onPressed: onDelete,
-                    constraints: const BoxConstraints(),
-                    padding: const EdgeInsets.all(8),
-                  ),
-                ],
-              ),
-            ),
-            // Divider
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
-              child: Divider(
-                height: 1,
-                color: Colors.white.withValues(alpha: 0.07),
-              ),
-            ),
-            // Meta row
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 5,
-                        height: 5,
-                        margin: const EdgeInsets.only(right: 8),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: context.colors.accentStrong.withValues(alpha: 0.5),
-                        ),
-                      ),
-                      Text(
-                        '${te.targetSets} sets',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: Colors.white.withValues(alpha: 0.55),
-                        ),
-                      ),
-                      const Spacer(),
-                      _RepsPill(te: te, isTimed: exercise.isTimed),
-                      if (effectiveRir(te.targetRir, te.targetRpe) != null) ...[
-                        const SizedBox(width: 5),
-                        RirPill(rir: effectiveRir(te.targetRir, te.targetRpe)!),
-                      ],
-                    ],
-                  ),
-                  if (te.restBetweenSetsSeconds != null ||
-                      te.restSeconds != null) ...[
-                    const SizedBox(height: 5),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        if (te.restBetweenSetsSeconds != null) ...[
-                          _RestPill(
-                            label:
-                                '${_fmtSec(te.restBetweenSetsSeconds!)} sets',
-                          ),
-                        ],
-                        if (te.restBetweenSetsSeconds != null &&
-                            te.restSeconds != null)
-                          const SizedBox(width: 5),
-                        if (te.restSeconds != null)
-                          _RestPill(
-                            label: te.restSeconds == 0
-                                ? 'no rest after'
-                                : '${_fmtSec(te.restSeconds!)} after',
-                          ),
-                      ],
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ── Circuit block ──────────────────────────────────────────────────────────────
-
-class _CircuitBlock extends StatelessWidget {
-  final _CircuitItem item;
-  final Map<int, Exercise> exerciseMap;
-  final VoidCallback onEditCircuit;
-  final VoidCallback onDeleteCircuit;
-  final VoidCallback onAddExercise;
-  final void Function(WodTemplateExercise, Exercise) onEditExercise;
-  final void Function(WodTemplateExercise) onDeleteExercise;
-
-  const _CircuitBlock({
-    super.key,
-    required this.item,
-    required this.exerciseMap,
-    required this.onEditCircuit,
-    required this.onDeleteCircuit,
-    required this.onAddExercise,
-    required this.onEditExercise,
-    required this.onDeleteExercise,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = Theme.of(context).colorScheme.tertiary;
-    final group = item.group;
-    final restBetweenExLabel = group.restBetweenExercisesSeconds > 0
-        ? '${group.restBetweenExercisesSeconds}s between exercises'
-        : 'No rest between exercises';
-    final restBetweenRoundsLabel =
-        '${group.restBetweenRoundsSeconds}s between rounds';
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Container(
-        decoration: BoxDecoration(
-          color: accent.withValues(alpha: 0.06),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: accent.withValues(alpha: 0.25)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // ── Circuit header ────────────────────────────────────────────
-            Padding(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              child: Row(
-                children: [
-                  Icon(Icons.drag_handle,
-                      color: Colors.white.withValues(alpha: 0.3), size: 20),
-                  const SizedBox(width: 8),
-                  Icon(Icons.loop, size: 16, color: accent),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          group.name != null && group.name!.isNotEmpty
-                              ? group.name!
-                              : 'Circuit',
-                          style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 14,
-                              color: accent),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        Text(
-                          '${group.rounds} rounds  ·  $restBetweenExLabel  ·  $restBetweenRoundsLabel',
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodySmall
-                              ?.copyWith(
-                                  color: Colors.white
-                                      .withValues(alpha: 0.4)),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    icon: Icon(Icons.tune,
-                        size: 18,
-                        color: accent.withValues(alpha: 0.8)),
-                    onPressed: onEditCircuit,
-                    tooltip: 'Edit circuit',
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                  ),
-                  const SizedBox(width: 4),
-                  IconButton(
-                    icon: Icon(Icons.delete_outline,
-                        size: 18,
-                        color: Theme.of(context)
-                            .colorScheme
-                            .error
-                            .withValues(alpha: 0.7)),
-                    onPressed: onDeleteCircuit,
-                    tooltip: 'Delete circuit',
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                  ),
-                ],
-              ),
-            ),
-            Divider(
-                height: 1,
-                color: accent.withValues(alpha: 0.15)),
-            // ── Exercises inside circuit ──────────────────────────────────
-            ...item.exercises.map((te) {
-              final exercise = exerciseMap[te.exerciseId];
-              if (exercise == null) return const SizedBox.shrink();
-              return Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                child: Row(
-                  children: [
-                    Icon(Icons.subdirectory_arrow_right,
-                        size: 16,
-                        color: Colors.white.withValues(alpha: 0.25)),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        exercise.name,
-                        style: const TextStyle(fontSize: 14, color: Colors.white),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    _RepsPill(te: te, isTimed: exercise.isTimed),
-                    if (effectiveRir(te.targetRir, te.targetRpe) != null) ...[
-                      const SizedBox(width: 5),
-                      RirPill(rir: effectiveRir(te.targetRir, te.targetRpe)!),
-                    ],
-                    const SizedBox(width: 4),
-                    IconButton(
-                      icon: Icon(Icons.tune,
-                          size: 18,
-                          color: accent.withValues(alpha: 0.7)),
-                      onPressed: () => onEditExercise(te, exercise),
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
-                    ),
-                    const SizedBox(width: 4),
-                    IconButton(
-                      icon: Icon(Icons.remove_circle_outline,
-                          size: 18,
-                          color: Theme.of(context)
-                              .colorScheme
-                              .error
-                              .withValues(alpha: 0.6)),
-                      onPressed: () => onDeleteExercise(te),
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
-                    ),
-                  ],
-                ),
-              );
-            }),
-            // ── Add exercise to circuit ───────────────────────────────────
-            TextButton.icon(
-              onPressed: onAddExercise,
-              icon: Icon(Icons.add, size: 16, color: accent),
-              label: Text('Add exercise to circuit',
-                  style: TextStyle(color: accent, fontSize: 13)),
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.fromLTRB(20, 6, 12, 10),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ── Rest stepper widget ────────────────────────────────────────────────────────
-
-class _RestStepper extends StatefulWidget {
-  final String label;
+/// A rest in seconds as a [ValueField] with 15 s steppers, from 15 s (or
+/// "None" when [allowZero]) to 10 min.
+class _RestField extends StatelessWidget {
   final int value;
   final bool allowZero;
+  final String semanticLabel;
   final ValueChanged<int> onChanged;
 
-  const _RestStepper({
-    required this.label,
+  const _RestField({
     required this.value,
-    this.allowZero = false,
+    required this.semanticLabel,
     required this.onChanged,
+    this.allowZero = false,
   });
 
   @override
-  State<_RestStepper> createState() => _RestStepperState();
-}
-
-class _RestStepperState extends State<_RestStepper> {
-  late int _value;
-
-  @override
-  void initState() {
-    super.initState();
-    _value = widget.value;
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final min = widget.allowZero ? 0 : 15;
-    return Row(
-      children: [
-        const Icon(Icons.timer_outlined, size: 18),
-        const SizedBox(width: 8),
-        Text(widget.label),
-        const Spacer(),
-        IconButton(
-          icon: const Icon(Icons.remove, size: 16),
-          onPressed: _value > min
-              ? () {
-                  setState(() =>
-                      _value = (_value - 15).clamp(min, 600));
-                  widget.onChanged(_value);
-                }
-              : null,
-          style: IconButton.styleFrom(
-            minimumSize: const Size(32, 32),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-        ),
-        SizedBox(
-          width: 52,
-          child: Text(
-            _value == 0 ? 'None' : '${_value}s',
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-        ),
-        IconButton(
-          icon: const Icon(Icons.add, size: 16),
-          onPressed: _value < 600
-              ? () {
-                  setState(() =>
-                      _value = (_value + 15).clamp(min, 600));
-                  widget.onChanged(_value);
-                }
-              : null,
-          style: IconButton.styleFrom(
-            minimumSize: const Size(32, 32),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-        ),
-      ],
+    final min = allowZero ? 0 : 15;
+    return ValueField(
+      value: value == 0 ? 'None' : formatSeconds(value),
+      semanticLabel: semanticLabel,
+      onDecrement: value > min
+          ? () => onChanged((value - 15).clamp(min, 600))
+          : null,
+      onIncrement: value < 600
+          ? () => onChanged((value + 15).clamp(min, 600))
+          : null,
     );
   }
 }
@@ -1076,11 +678,17 @@ class _RestStepperState extends State<_RestStepper> {
 // ── Exercise picker sheet ──────────────────────────────────────────────────────
 
 class _ExercisePickerSheet extends StatefulWidget {
+  final String title;
   final List<Exercise> exercises;
   final Future<Exercise?> Function(
-      String name, List<ExerciseMuscleSeed> muscles, ExerciseTrackingMode mode) onCreateNew;
+    String name,
+    List<ExerciseMuscleSeed> muscles,
+    ExerciseTrackingMode mode,
+  )
+  onCreateNew;
 
   const _ExercisePickerSheet({
+    required this.title,
     required this.exercises,
     required this.onCreateNew,
   });
@@ -1098,56 +706,63 @@ class _ExercisePickerSheetState extends State<_ExercisePickerSheet> {
         .where((e) => matchesExerciseSearch(e.name, _query))
         .toList();
 
-    final showCreateOption = _query.trim().isNotEmpty &&
-        !filtered
-            .any((e) => e.name.toLowerCase() == _query.trim().toLowerCase());
+    final showCreateOption =
+        _query.trim().isNotEmpty &&
+        !filtered.any(
+          (e) => e.name.toLowerCase() == _query.trim().toLowerCase(),
+        );
 
-    return DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.7,
-      maxChildSize: 0.95,
-      builder: (ctx, scrollCtrl) => Column(
+    return AppSheet(
+      title: widget.title,
+      scrollableChild: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: TextField(
-              autofocus: true,
-              decoration: const InputDecoration(
-                hintText: 'Search or type a new exercise name...',
-                prefixIcon: Icon(Icons.search),
-                border: OutlineInputBorder(),
-                isDense: true,
-              ),
-              onChanged: (v) => setState(() => _query = v),
+          TextField(
+            autofocus: true,
+            style: context.type.body,
+            decoration: const InputDecoration(
+              hintText: 'Search or type a new exercise name',
+              prefixIcon: Icon(Icons.search_rounded, size: 20),
             ),
+            onChanged: (v) => setState(() => _query = v),
           ),
+          const SizedBox(height: AppSpace.sm),
           Expanded(
-            child: ListView(
-              controller: scrollCtrl,
-              children: [
-                if (showCreateOption)
-                  ListTile(
-                    leading: const CircleAvatar(child: Icon(Icons.add)),
-                    title: Text('Create "${_query.trim()}"'),
-                    subtitle: const Text('Add as a new exercise'),
-                    onTap: () => _promptCreateNew(ctx),
+            child: filtered.isEmpty && !showCreateOption
+                ? Align(
+                    alignment: Alignment.topCenter,
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpace.xl),
+                      child: Text(
+                        'No exercises found',
+                        style: context.type.meta,
+                      ),
+                    ),
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.only(bottom: AppSpace.lg),
+                    itemCount: filtered.length + (showCreateOption ? 1 : 0),
+                    itemBuilder: (ctx, i) {
+                      if (showCreateOption && i == 0) {
+                        return ListRow(
+                          icon: Icons.add_rounded,
+                          iconActive: true,
+                          title: 'Create "${_query.trim()}"',
+                          subtitle: 'Add as a new exercise',
+                          chevron: false,
+                          onTap: () => _promptCreateNew(context),
+                        );
+                      }
+                      final e = filtered[i - (showCreateOption ? 1 : 0)];
+                      return ListRow(
+                        title: e.name,
+                        subtitle: e.category,
+                        chevron: false,
+                        onTap: () => Navigator.pop(context, e),
+                      );
+                    },
                   ),
-                if (showCreateOption && filtered.isNotEmpty)
-                  const Divider(),
-                ...filtered.map(
-                  (e) => ListTile(
-                    title: Text(e.name),
-                    subtitle: Text(e.category),
-                    onTap: () => Navigator.pop(ctx, e),
-                  ),
-                ),
-                if (filtered.isEmpty && !showCreateOption)
-                  const Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Center(child: Text('No exercises found')),
-                  ),
-              ],
-            ),
           ),
         ],
       ),
@@ -1159,120 +774,81 @@ class _ExercisePickerSheetState extends State<_ExercisePickerSheet> {
     ExerciseTrackingMode trackingMode = ExerciseTrackingMode.weightedReps;
     final name = _query.trim();
 
-    final confirmed = await showDialog<bool>(
-      context: sheetCtx,
+    final confirmed = await showAppSheet<bool>(
+      sheetCtx,
       builder: (dlgCtx) => StatefulBuilder(
         builder: (ctx, setDlgState) {
+          final t = ctx.type;
           final primarySeed = assignments
               .where((a) => a.role == ExerciseMuscleRole.primary)
               .firstOrNull;
           final secondarySeeds = assignments
               .where((a) => a.role == ExerciseMuscleRole.secondary)
               .toList();
-          return AlertDialog(
-            title: Text('Add "$name"'),
-            content: Column(
+          return AppSheet(
+            title: 'Add "$name"',
+            primary: PrimaryButton(
+              label: 'Create and add',
+              onPressed: primarySeed == null
+                  ? null
+                  : () => Navigator.pop(ctx, true),
+            ),
+            child: Column(
               mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: AppSpace.lg,
               children: [
-                Text(
-                  'MUSCLES WORKED',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1,
-                    color: Colors.white.withValues(alpha: 0.45),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                if (primarySeed == null)
-                  Text(
-                    'Pick 1 primary muscle (required) and optional secondary muscles.',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Colors.white.withValues(alpha: 0.5),
-                    ),
-                  )
-                else
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
+                LabeledField(
+                  label: 'Muscles worked',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: AppSpace.sm,
                     children: [
-                      Chip(
-                        label: Text('${primarySeed.muscle} · Primary',
-                            style: const TextStyle(
-                                fontSize: 11, fontWeight: FontWeight.w700)),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                      for (final s in secondarySeeds)
-                        Chip(
-                          label: Text(s.muscle,
-                              style: const TextStyle(fontSize: 11)),
-                          visualDensity: VisualDensity.compact,
+                      if (primarySeed == null)
+                        Text(
+                          'Pick 1 primary muscle (required) and optional '
+                          'secondary muscles.',
+                          style: t.body.copyWith(color: ctx.colors.textMuted),
+                        )
+                      else
+                        Text(
+                          [
+                            '${primarySeed.muscle} (primary)',
+                            for (final s in secondarySeeds) s.muscle,
+                          ].join(' · '),
+                          style: t.body,
                         ),
-                    ],
-                  ),
-                const SizedBox(height: 10),
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    final result = await showMuscleAssignmentSheet(
-                      ctx,
-                      initial: assignments,
-                    );
-                    if (result != null) {
-                      setDlgState(() => assignments = result);
-                    }
-                  },
-                  icon: const Icon(Icons.tune, size: 16),
-                  label: Text(
-                      assignments.isEmpty ? 'Assign muscles' : 'Edit muscles'),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'TRACKING MODE',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1,
-                    color: Colors.white.withValues(alpha: 0.45),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                SizedBox(
-                  width: double.infinity,
-                  child: SegmentedButton<ExerciseTrackingMode>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(
-                        value: ExerciseTrackingMode.weightedReps,
-                        label: Text('Weighted', style: TextStyle(fontSize: 11)),
-                      ),
-                      ButtonSegment(
-                        value: ExerciseTrackingMode.bodyweightReps,
-                        label: Text('Bodyweight', style: TextStyle(fontSize: 11)),
-                      ),
-                      ButtonSegment(
-                        value: ExerciseTrackingMode.timed,
-                        label: Text('Timed', style: TextStyle(fontSize: 11)),
+                      SecondaryButton(
+                        label: assignments.isEmpty
+                            ? 'Assign muscles'
+                            : 'Edit muscles',
+                        icon: Icons.tune_rounded,
+                        onPressed: () async {
+                          final result = await showMuscleAssignmentSheet(
+                            ctx,
+                            initial: assignments,
+                          );
+                          if (result != null) {
+                            setDlgState(() => assignments = result);
+                          }
+                        },
                       ),
                     ],
-                    selected: {trackingMode},
-                    onSelectionChanged: (sel) =>
-                        setDlgState(() => trackingMode = sel.first),
+                  ),
+                ),
+                LabeledField(
+                  label: 'Tracking mode',
+                  child: Segmented<ExerciseTrackingMode>(
+                    options: [
+                      for (final m in ExerciseTrackingMode.values)
+                        SegmentOption(m, m.shortLabel),
+                    ],
+                    selected: trackingMode,
+                    onChanged: (m) => setDlgState(() => trackingMode = m),
                   ),
                 ),
               ],
             ),
-            actions: [
-              TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text('Cancel')),
-              FilledButton(
-                  onPressed: primarySeed == null
-                      ? null
-                      : () => Navigator.pop(ctx, true),
-                  child: const Text('Create & Add')),
-            ],
           );
         },
       ),
@@ -1286,7 +862,7 @@ class _ExercisePickerSheetState extends State<_ExercisePickerSheet> {
   }
 }
 
-// ── Edit exercise dialog ───────────────────────────────────────────────────────
+// ── Edit exercise sheet ───────────────────────────────────────────────────────
 
 class _ExerciseConfig {
   final int sets;
@@ -1311,45 +887,142 @@ class _ExerciseConfig {
   });
 }
 
-class _EditExerciseDialog extends ConsumerStatefulWidget {
+class _EditExerciseSheet extends ConsumerStatefulWidget {
   final WodTemplateExercise entry;
   final Exercise exercise;
   final bool inCircuit;
-  const _EditExerciseDialog({
+  const _EditExerciseSheet({
     required this.entry,
     required this.exercise,
     this.inCircuit = false,
   });
 
   @override
-  ConsumerState<_EditExerciseDialog> createState() => _EditExerciseDialogState();
+  ConsumerState<_EditExerciseSheet> createState() => _EditExerciseSheetState();
 }
 
-class _EditExerciseDialogState extends ConsumerState<_EditExerciseDialog> {
+class _EditExerciseSheetState extends ConsumerState<_EditExerciseSheet> {
   static const List<int> _steps = [
-    10, 20, 30, 45,
-    60, 90, 120, 150, 180, 210, 240, 270, 300,
-    360, 420, 480, 540, 600,
+    10,
+    20,
+    30,
+    45,
+    60,
+    90,
+    120,
+    150,
+    180,
+    210,
+    240,
+    270,
+    300,
+    360,
+    420,
+    480,
+    540,
+    600,
   ];
 
   static const List<String> _repItems = [
-    '1','2','3','4','5','6','7','8','9','10',
-    '11','12','13','14','15','16','17','18','19','20',
-    '21','22','23','24','25','26','27','28','29','30',
-    '35','40','45','50',
+    '1',
+    '2',
+    '3',
+    '4',
+    '5',
+    '6',
+    '7',
+    '8',
+    '9',
+    '10',
+    '11',
+    '12',
+    '13',
+    '14',
+    '15',
+    '16',
+    '17',
+    '18',
+    '19',
+    '20',
+    '21',
+    '22',
+    '23',
+    '24',
+    '25',
+    '26',
+    '27',
+    '28',
+    '29',
+    '30',
+    '35',
+    '40',
+    '45',
+    '50',
   ];
   static const List<int> _repValues = [
-    1,2,3,4,5,6,7,8,9,10,
-    11,12,13,14,15,16,17,18,19,20,
-    21,22,23,24,25,26,27,28,29,30,
-    35,40,45,50,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    35,
+    40,
+    45,
+    50,
   ];
   // Hardest → easiest, matching the RIR picker sheet's chip ordering.
   static const List<String> _rirItems = [
-    'NONE','0','0.5','1','1.5','2','2.5','3','3.5','4','4.5','5+',
+    'None',
+    '0',
+    '0.5',
+    '1',
+    '1.5',
+    '2',
+    '2.5',
+    '3',
+    '3.5',
+    '4',
+    '4.5',
+    '5+',
   ];
   static const List<double?> _rirValues = [
-    null,0,0.5,1,1.5,2,2.5,3,3.5,4,4.5,5,
+    null,
+    0,
+    0.5,
+    1,
+    1.5,
+    2,
+    2.5,
+    3,
+    3.5,
+    4,
+    4.5,
+    5,
   ];
 
   static int _nearestIdx(int seconds) {
@@ -1381,7 +1054,7 @@ class _EditExerciseDialogState extends ConsumerState<_EditExerciseDialog> {
     _restBetweenSets = widget.entry.restBetweenSetsSeconds ?? 90;
     _restAfterExercise = widget.entry.restSeconds ?? 90;
 
-    if (widget.exercise.isTimed) {
+    if (widget.exercise.isTimedMode) {
       _durationIdx = _nearestIdx(widget.entry.repRangeMin);
     } else {
       _durationIdx = _nearestIdx(30);
@@ -1413,36 +1086,55 @@ class _EditExerciseDialogState extends ConsumerState<_EditExerciseDialog> {
   }
 
   void _onSave() {
-    final repMax = widget.exercise.isTimed ? _steps[_durationIdx] : _repValues[_repMaxIndex];
-    final repMin = widget.exercise.isTimed ? repMax : (repMax * 0.8).round();
-    Navigator.pop(context, _ExerciseConfig(
-      sets: _sets,
-      repMin: repMin,
-      repMax: repMax,
-      notes: _notesCtrl.text,
-      isTimed: widget.exercise.isTimed,
-      restBetweenSetsSeconds: _restBetweenSets == 90 ? null : _restBetweenSets,
-      restAfterExerciseSeconds: _restAfterExercise == 90 ? null : _restAfterExercise,
-      targetRir: _rirValues[_rirIndex],
-      videoUrl: _videoUrlCtrl.text.trim().isEmpty ? null : _videoUrlCtrl.text.trim(),
-    ));
+    final timed = widget.exercise.isTimedMode;
+    final repMax = timed ? _steps[_durationIdx] : _repValues[_repMaxIndex];
+    final repMin = timed ? repMax : (repMax * 0.8).round();
+    Navigator.pop(
+      context,
+      _ExerciseConfig(
+        sets: _sets,
+        repMin: repMin,
+        repMax: repMax,
+        notes: _notesCtrl.text,
+        // Passed through unchanged: the screen only rewrites the exercise's
+        // legacy flag when this differs, which it never does from here.
+        isTimed: widget.exercise.isTimed,
+        restBetweenSetsSeconds: _restBetweenSets == 90
+            ? null
+            : _restBetweenSets,
+        restAfterExerciseSeconds: _restAfterExercise == 90
+            ? null
+            : _restAfterExercise,
+        targetRir: _rirValues[_rirIndex],
+        videoUrl: _videoUrlCtrl.text.trim().isEmpty
+            ? null
+            : _videoUrlCtrl.text.trim(),
+      ),
+    );
   }
 
   Future<Exercise?> _createAndPickVariationExercise(
-      String name, List<ExerciseMuscleSeed> muscles, ExerciseTrackingMode mode) async {
+    String name,
+    List<ExerciseMuscleSeed> muscles,
+    ExerciseTrackingMode mode,
+  ) async {
     final db = ref.read(databaseProvider);
     final primary = muscles
         .where((m) => m.role == ExerciseMuscleRole.primary)
         .map((m) => m.muscle)
         .firstOrNull;
     final category =
-        (primary != null ? regionForMuscle(primary) : null) ?? primary ?? 'Other';
-    final id = await db.exercisesDao.insertExercise(ExercisesCompanion(
-      name: Value(name),
-      category: Value(category),
-      isTimed: Value(mode == ExerciseTrackingMode.timed),
-      trackingMode: Value(mode.dbValue),
-    ));
+        (primary != null ? regionForMuscle(primary) : null) ??
+        primary ??
+        'Other';
+    final id = await db.exercisesDao.insertExercise(
+      ExercisesCompanion(
+        name: Value(name),
+        category: Value(category),
+        isTimed: Value(mode == ExerciseTrackingMode.timed),
+        trackingMode: Value(mode.dbValue),
+      ),
+    );
     await db.exercisesDao.setMusclesForExercise(id, muscles);
     ref.invalidate(exercisesProvider);
     ref.invalidate(exerciseMuscleMapProvider);
@@ -1451,16 +1143,20 @@ class _EditExerciseDialogState extends ConsumerState<_EditExerciseDialog> {
   }
 
   Future<void> _showAddVariationPicker(
-      List<Exercise> allExercises, List<Exercise> variations) async {
+    List<Exercise> allExercises,
+    List<Exercise> variations,
+  ) async {
     final variationIds = variations.map((s) => s.id).toSet();
     final choices = allExercises
-        .where((e) => e.id != widget.exercise.id && !variationIds.contains(e.id))
+        .where(
+          (e) => e.id != widget.exercise.id && !variationIds.contains(e.id),
+        )
         .toList();
     final messenger = ScaffoldMessenger.of(context);
-    final picked = await showModalBottomSheet<Exercise>(
-      context: context,
-      isScrollControlled: true,
+    final picked = await showAppSheet<Exercise>(
+      context,
       builder: (ctx) => _ExercisePickerSheet(
+        title: 'Add variation',
         exercises: choices,
         onCreateNew: _createAndPickVariationExercise,
       ),
@@ -1487,82 +1183,54 @@ class _EditExerciseDialogState extends ConsumerState<_EditExerciseDialog> {
   }
 
   Widget _buildVariationsSection() {
+    final t = context.type;
     final allExercisesAsync = ref.watch(exercisesProvider);
-    final variationsAsync =
-        ref.watch(variationsForExerciseProvider(widget.exercise.id));
+    final variationsAsync = ref.watch(
+      variationsForExerciseProvider(widget.exercise.id),
+    );
     final allExercises = allExercisesAsync.valueOrNull ?? const <Exercise>[];
 
     return variationsAsync.when(
       loading: () => const Padding(
-        padding: EdgeInsets.symmetric(vertical: 8),
+        padding: EdgeInsets.symmetric(vertical: AppSpace.sm),
         child: Center(child: CircularProgressIndicator()),
       ),
       error: (e, _) => Text(
         'Could not load variations: $e',
-        style: TextStyle(color: Theme.of(context).colorScheme.error),
+        style: t.meta.copyWith(color: context.colors.danger),
       ),
       data: (variations) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              const _Label('VARIATIONS'),
-              const Spacer(),
-              TextButton.icon(
+              Expanded(child: Text('Variations', style: t.meta)),
+              TextAction(
+                label: 'Add',
+                icon: Icons.add_rounded,
+                dense: true,
                 onPressed: allExercisesAsync.hasValue
                     ? () => _showAddVariationPicker(allExercises, variations)
                     : null,
-                icon: const Icon(Icons.add, size: 16),
-                label: const Text('Add'),
               ),
             ],
           ),
-          const SizedBox(height: 6),
           if (variations.isEmpty)
             Text(
               'No variations yet.',
-              style: TextStyle(
-                fontSize: 13,
-                color: Colors.white.withValues(alpha: 0.35),
-              ),
+              style: t.body.copyWith(color: context.colors.textMuted),
             )
           else
-            ...variations.map(
-              (variation) => Container(
-                margin: const EdgeInsets.only(bottom: 6),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.04),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.08),
-                  ),
-                ),
-                child: ListTile(
-                  dense: true,
-                  contentPadding: const EdgeInsets.only(left: 12, right: 4),
-                  title: Text(
-                    variation.name,
-                    style: const TextStyle(color: Colors.white),
-                  ),
-                  subtitle: Text(
-                    variation.category,
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.35),
-                    ),
-                  ),
-                  trailing: IconButton(
-                    icon: Icon(
-                      Icons.remove_circle_outline,
-                      color: Theme.of(context)
-                          .colorScheme
-                          .error
-                          .withValues(alpha: 0.75),
-                    ),
-                    onPressed: () => _removeVariation(variation),
-                  ),
+            for (final variation in variations)
+              ListRow(
+                title: variation.name,
+                subtitle: variation.category,
+                trailing: IconAction.bare(
+                  icon: Icons.close_rounded,
+                  tooltip: 'Remove ${variation.name}',
+                  onPressed: () => _removeVariation(variation),
                 ),
               ),
-            ),
         ],
       ),
     );
@@ -1571,498 +1239,169 @@ class _EditExerciseDialogState extends ConsumerState<_EditExerciseDialog> {
   @override
   Widget build(BuildContext context) {
     final exercise = widget.exercise;
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      child: Container(
-        decoration: BoxDecoration(
-          color: context.colors.sheet,
-          borderRadius: BorderRadius.circular(24),
-        ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(22),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Header
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      exercise.name,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 20,
-                        letterSpacing: -0.3,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close,
-                        color: Colors.white38, size: 20),
-                    onPressed: () => Navigator.pop(context),
-                    constraints: const BoxConstraints(),
-                    padding: const EdgeInsets.all(8),
+    final timed = exercise.isTimedMode;
+    return AppSheet(
+      title: exercise.name,
+      subtitle: exercise.category,
+      primary: PrimaryButton(label: 'Save', onPressed: _onSave),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpace.lg,
+        children: [
+          // Sets (circuit exercises follow the circuit's rounds)
+          if (!widget.inCircuit)
+            LabeledField(
+              label: 'Sets',
+              child: ValueField(
+                value: '$_sets',
+                unit: _sets == 1 ? 'set' : 'sets',
+                semanticLabel: 'Sets',
+                onDecrement: _sets > 1 ? () => setState(() => _sets--) : null,
+                onIncrement: _sets < 10 ? () => setState(() => _sets++) : null,
+              ),
+            ),
+
+          // Duration, or target reps and RIR
+          if (timed)
+            LabeledField(
+              label: 'Duration',
+              child: WheelPicker(
+                height: 176,
+                columns: [
+                  WheelColumn(
+                    itemCount: _steps.length,
+                    width: 120,
+                    label: (i) => formatSeconds(_steps[i]),
+                    initialIndex: _durationIdx,
+                    onChanged: (i) => _durationIdx = i,
                   ),
                 ],
               ),
-              const SizedBox(height: 4),
-              Text(
-                exercise.category,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Colors.white.withValues(alpha: 0.3),
-                ),
-              ),
-              const SizedBox(height: 22),
-
-              _buildVariationsSection(),
-              const SizedBox(height: 18),
-              Divider(color: Colors.white.withValues(alpha: 0.08)),
-              const SizedBox(height: 20),
-
-              // SETS (hidden for circuit exercises)
-              if (!widget.inCircuit) ...[
-                const _Label('SETS'),
-                const SizedBox(height: 14),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    _CircleBtn(
-                      icon: Icons.remove,
-                      onTap: () =>
-                          setState(() => _sets = (_sets - 1).clamp(1, 10)),
-                    ),
-                    const SizedBox(width: 36),
-                    Column(
-                      children: [
-                        Text(
-                          '$_sets',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w900,
-                            fontSize: 56,
-                            height: 1,
-                          ),
-                        ),
-                        const Text('sets',
-                            style: TextStyle(
-                                color: Colors.white38, fontSize: 12)),
-                      ],
-                    ),
-                    const SizedBox(width: 36),
-                    _CircleBtn(
-                      icon: Icons.add,
-                      onTap: () =>
-                          setState(() => _sets = (_sets + 1).clamp(1, 10)),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-                Divider(color: Colors.white.withValues(alpha: 0.08)),
-                const SizedBox(height: 20),
-              ],
-
-              // DURATION or REPS + RIR
-              if (exercise.isTimed) ...[
-                const _Label('DURATION'),
-                const SizedBox(height: 12),
-                DrumPicker(
-                  items: _steps.map(_fmtSec).toList(),
-                  selectedIndex: _durationIdx,
-                  onChanged: (i) => setState(() => _durationIdx = i),
-                  accentColor: context.colors.accentStrong,
-                  backgroundColor: context.colors.sheet,
-                  height: 160,
-                  itemExtent: 48,
-                ),
-              ] else ...[
+            )
+          else
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: AppSpace.xs,
+              children: [
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: AppSpace.md,
                   children: [
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const _Label('TARGET REPS'),
-                          const SizedBox(height: 12),
-                          DrumPicker(
-                            items: _repItems,
-                            selectedIndex: _repMaxIndex,
-                            onChanged: (i) => setState(() => _repMaxIndex = i),
-                            accentColor: context.colors.accentStrong,
-                            backgroundColor: context.colors.sheet,
-                            height: 160,
-                            itemExtent: 48,
-                          ),
-                        ],
+                      child: LabeledField(
+                        label: 'Target reps',
+                        child: WheelPicker(
+                          height: 176,
+                          unit: 'reps',
+                          columns: [
+                            WheelColumn(
+                              itemCount: _repItems.length,
+                              width: 64,
+                              label: (i) => _repItems[i],
+                              initialIndex: _repMaxIndex,
+                              onChanged: (i) => _repMaxIndex = i,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 12),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: const [
-                              _Label('TARGET RIR'),
-                              SizedBox(width: 4),
-                              _OptPill(),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Most working sets use 1–3 RIR.',
-                            style: TextStyle(
-                                fontSize: 9,
-                                color: Colors.white.withValues(alpha: 0.35)),
-                          ),
-                          const SizedBox(height: 8),
-                          DrumPicker(
-                            items: _rirItems,
-                            selectedIndex: _rirIndex,
-                            onChanged: (i) => setState(() => _rirIndex = i),
-                            accentColor: _rirValues[_rirIndex] != null
-                                ? rirColor(_rirValues[_rirIndex]!, context.colors)
-                                : context.colors.gold,
-                            backgroundColor: context.colors.sheet,
-                            height: 160,
-                            itemExtent: 48,
-                          ),
-                        ],
+                      child: LabeledField(
+                        label: 'Target RIR',
+                        hint: 'optional',
+                        child: WheelPicker(
+                          height: 176,
+                          columns: [
+                            WheelColumn(
+                              itemCount: _rirItems.length,
+                              width: 88,
+                              label: (i) => _rirItems[i],
+                              initialIndex: _rirIndex,
+                              onChanged: (i) => _rirIndex = i,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ],
                 ),
+                Text(
+                  'Most working sets use 1–3 RIR.',
+                  style: context.type.meta,
+                ),
               ],
+            ),
 
-              const SizedBox(height: 24),
-              Divider(color: Colors.white.withValues(alpha: 0.08)),
-              const SizedBox(height: 12),
-
-              if (!widget.inCircuit) ...[
-                const _Label('REST BETWEEN SETS'),
-                const SizedBox(height: 8),
-                _RestStepper(
-                  label: 'Between sets',
-                  value: _restBetweenSets,
-                  allowZero: false,
-                  onChanged: (v) => setState(() => _restBetweenSets = v),
-                ),
-                const SizedBox(height: 16),
-                const _Label('REST AFTER EXERCISE'),
-                const SizedBox(height: 8),
-                _RestStepper(
-                  label: 'After exercise',
-                  value: _restAfterExercise,
-                  allowZero: true,
-                  onChanged: (v) => setState(() => _restAfterExercise = v),
-                ),
-                const SizedBox(height: 16),
-                Divider(color: Colors.white.withValues(alpha: 0.08)),
-                const SizedBox(height: 12),
-              ],
-
-              // REFERENCE VIDEO
-              const _Label('REFERENCE VIDEO'),
-              const SizedBox(height: 4),
-              const _OptPill(),
-              const SizedBox(height: 8),
-              _VideoUrlField(controller: _videoUrlCtrl),
-
-              const SizedBox(height: 16),
-
-              // COACHING NOTE
-              const _Label('COACHING NOTE'),
-              const SizedBox(height: 4),
-              const _OptPill(),
-              const SizedBox(height: 8),
-              TextField(
-                controller: _notesCtrl,
-                maxLines: 4,
-                minLines: 3,
-                keyboardType: TextInputType.multiline,
-                style: TextStyle(
-                  fontSize: 14,
-                  color: Colors.white.withValues(alpha: 0.65),
-                  height: 1.5,
-                ),
-                decoration: InputDecoration(
-                  hintText: 'e.g. pause 1s at chest…',
-                  hintStyle: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.25),
-                    fontSize: 13,
-                  ),
-                  filled: true,
-                  fillColor: Colors.white.withValues(alpha: 0.04),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide(
-                        color: Colors.white.withValues(alpha: 0.09)),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide(
-                        color: Colors.white.withValues(alpha: 0.09)),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide(
-                      color: context.colors.accentStrong.withValues(alpha: 0.4),
-                      width: 1.5,
+          // Rests (circuit exercises use the circuit's rests)
+          if (!widget.inCircuit)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: AppSpace.md,
+              children: [
+                Expanded(
+                  child: LabeledField(
+                    label: 'Rest between sets',
+                    child: _RestField(
+                      value: _restBetweenSets,
+                      semanticLabel: 'Rest between sets',
+                      onChanged: (v) => setState(() => _restBetweenSets = v),
                     ),
                   ),
-                  contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14, vertical: 12),
                 ),
-              ),
-
-              const SizedBox(height: 22),
-
-              // SAVE button
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: context.colors.accentStrong,
-                    padding: const EdgeInsets.symmetric(vertical: 15),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14)),
-                    textStyle: const TextStyle(
-                        fontSize: 16, fontWeight: FontWeight.w700),
+                Expanded(
+                  child: LabeledField(
+                    label: 'Rest after exercise',
+                    child: _RestField(
+                      value: _restAfterExercise,
+                      allowZero: true,
+                      semanticLabel: 'Rest after exercise',
+                      onChanged: (v) => setState(() => _restAfterExercise = v),
+                    ),
                   ),
-                  onPressed: _onSave,
-                  child: const Text('Save'),
+                ),
+              ],
+            ),
+
+          LabeledField(
+            label: 'Reference video',
+            hint: 'optional',
+            child: TextField(
+              controller: _videoUrlCtrl,
+              keyboardType: TextInputType.url,
+              style: context.type.body,
+              decoration: const InputDecoration(
+                hintText: 'Paste a YouTube URL',
+                prefixIcon: Padding(
+                  padding: EdgeInsets.all(AppSpace.md),
+                  child: YouTubeMark(),
+                ),
+                prefixIconConstraints: BoxConstraints(
+                  minWidth: 44,
+                  minHeight: 44,
                 ),
               ),
-            ],
+            ),
           ),
-        ),
-      ),
-    );
-  }
-}
 
-
-/// Formats seconds as "M:SS" (e.g. 90 → "1:30", 30 → "0:30").
-String _fmtSec(int seconds) {
-  final m = seconds ~/ 60;
-  final s = seconds % 60;
-  return '$m:${s.toString().padLeft(2, '0')}';
-}
-
-// ── Shared helper widgets ──────────────────────────────────────────────────────
-
-class _CircleBtn extends StatelessWidget {
-  final IconData icon;
-  final VoidCallback onTap;
-  const _CircleBtn({required this.icon, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: context.colors.accentStrong.withValues(alpha: 0.15),
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Icon(icon, color: context.colors.accentStrong, size: 22),
-        ),
-      ),
-    );
-  }
-}
-
-class _Label extends StatelessWidget {
-  final String text;
-  const _Label(this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      text,
-      style: const TextStyle(
-        color: Colors.white38,
-        fontWeight: FontWeight.w700,
-        fontSize: 11,
-        letterSpacing: 1.2,
-      ),
-    );
-  }
-}
-
-class _OptPill extends StatelessWidget {
-  const _OptPill();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(5),
-      ),
-      child: const Text(
-        'optional',
-        style: TextStyle(
-          fontSize: 9,
-          fontWeight: FontWeight.w600,
-          color: Colors.white38,
-        ),
-      ),
-    );
-  }
-}
-
-// ── Reps/duration pill ─────────────────────────────────────────────────────────
-
-class _RepsPill extends StatelessWidget {
-  final WodTemplateExercise te;
-  final bool isTimed;
-  const _RepsPill({required this.te, required this.isTimed});
-
-  @override
-  Widget build(BuildContext context) {
-    final label = isTimed
-        ? _fmtSec(te.repRangeMin)
-        : '${te.repRangeMax} reps';
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(7),
-      ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-          color: Colors.white38,
-        ),
-      ),
-    );
-  }
-}
-
-// ── Rest pill ──────────────────────────────────────────────────────────────────
-
-class _RestPill extends StatelessWidget {
-  final String label;
-  const _RestPill({required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      decoration: BoxDecoration(
-        color: context.colors.success.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(7),
-        border: Border.all(
-          color: context.colors.outline(context.colors.success.withValues(alpha: 0.2)),
-        ),
-      ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-          color: Color.fromRGBO(52, 211, 153, 0.7),
-        ),
-      ),
-    );
-  }
-}
-
-// ── Video URL field ────────────────────────────────────────────────────────────
-
-class _VideoUrlField extends StatelessWidget {
-  final TextEditingController controller;
-  const _VideoUrlField({required this.controller});
-
-  @override
-  Widget build(BuildContext context) {
-    return TextField(
-      controller: controller,
-      keyboardType: TextInputType.url,
-      style: TextStyle(
-        fontSize: 13,
-        color: Colors.white.withValues(alpha: 0.65),
-      ),
-      decoration: InputDecoration(
-        hintText: 'Paste a YouTube URL…',
-        hintStyle: TextStyle(
-          color: Colors.white.withValues(alpha: 0.25),
-          fontSize: 13,
-        ),
-        filled: true,
-        fillColor: Colors.white.withValues(alpha: 0.04),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide:
-              BorderSide(color: Colors.white.withValues(alpha: 0.09)),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide:
-              BorderSide(color: Colors.white.withValues(alpha: 0.09)),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(
-            color: context.colors.accentStrong.withValues(alpha: 0.4),
-            width: 1.5,
+          LabeledField(
+            label: 'Coaching note',
+            hint: 'optional',
+            child: TextField(
+              controller: _notesCtrl,
+              maxLines: 4,
+              minLines: 3,
+              keyboardType: TextInputType.multiline,
+              textCapitalization: TextCapitalization.sentences,
+              style: context.type.body,
+              decoration: const InputDecoration(
+                hintText: 'e.g. pause 1 s at chest',
+              ),
+            ),
           ),
-        ),
-        prefixIcon: const Padding(
-          padding: EdgeInsets.all(12),
-          child: _YouTubeIcon(),
-        ),
-        prefixIconConstraints:
-            const BoxConstraints(minWidth: 44, minHeight: 44),
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-        isDense: true,
+
+          _buildVariationsSection(),
+        ],
       ),
     );
   }
-}
-
-class _YouTubeIcon extends StatelessWidget {
-  const _YouTubeIcon();
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 20,
-      height: 14,
-      child: CustomPaint(painter: _YTPainter()),
-    );
-  }
-}
-
-class _YTPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final bgPaint = Paint()..color = const Color(0xFFFF0000);
-    final rrect = RRect.fromRectAndRadius(
-      Rect.fromLTWH(0, 0, size.width, size.height),
-      const Radius.circular(3),
-    );
-    canvas.drawRRect(rrect, bgPaint);
-    final triPaint = Paint()..color = Colors.white;
-    final path = Path()
-      ..moveTo(size.width * 0.38, size.height * 0.22)
-      ..lineTo(size.width * 0.72, size.height * 0.5)
-      ..lineTo(size.width * 0.38, size.height * 0.78)
-      ..close();
-    canvas.drawPath(path, triPaint);
-  }
-
-  @override
-  bool shouldRepaint(_) => false;
 }
