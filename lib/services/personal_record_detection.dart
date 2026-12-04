@@ -1,3 +1,6 @@
+import '../database/app_database.dart';
+import '../models/exercise_tracking_mode.dart';
+
 class PersonalRecordAttemptResult {
   final bool isPersonalRecord;
   final bool isNewTopWeight;
@@ -41,6 +44,16 @@ PersonalRecordAttemptResult evaluateWeightPersonalRecord({
     isMoreRepsAtTopWeight: isMoreRepsAtTopWeight,
   );
 }
+
+/// What [set] is measured by for a PR, by its exercise's [mode]: weight in
+/// kg, reps for bodyweight, seconds for timed. The session PR count in
+/// `SetsDao.getAllSessionStats` uses the same rule in SQL.
+double recordValueOf(WorkoutSet set, ExerciseTrackingMode mode) =>
+    switch (mode) {
+      ExerciseTrackingMode.weightedReps => set.weightKg,
+      ExerciseTrackingMode.bodyweightReps => set.reps.toDouble(),
+      ExerciseTrackingMode.timed => (set.durationSeconds ?? 0).toDouble(),
+    };
 
 bool evaluateDurationPersonalRecord({
   required int? currentTopDurationSeconds,

@@ -102,8 +102,9 @@ void main() {
     expect(find.textContaining('15 reps'), findsOneWidget);
     expect(find.textContaining(RegExp(r'(^|\s)0 kg')), findsNothing);
     expect(find.textContaining('0:45'), findsOneWidget);
-    // The 80 kg set is Bench Press's top weight: the only PR.
-    expect(find.byType(StatusBadge), findsOneWidget);
+    // Each exercise's record, by its tracking mode: 80 kg on Bench Press,
+    // 15 reps of Push Up and the 45 s Plank.
+    expect(find.byType(StatusBadge), findsNWidgets(3));
     expect(tester.takeException(), isNull);
     await unmount(tester);
   });
@@ -129,11 +130,71 @@ void main() {
     );
     await pump(tester, session);
 
-    expect(find.byType(StatusBadge), findsNWidgets(2));
+    // Bench Press, Push Up, Plank and the archived Old Row.
+    expect(find.byType(StatusBadge), findsNWidgets(4));
     expect(
       find.descendant(
         of: find.widgetWithText(StatBlock, 'PRs'),
-        matching: find.text('2'),
+        matching: find.text('4'),
+      ),
+      findsOneWidget,
+    );
+    await unmount(tester);
+  });
+
+  testWidgets('bodyweight and timed PRs count and get badges', (tester) async {
+    // Regression (#32): only weight counted, so a longest hold or most reps
+    // never showed as a PR after the workout.
+    final pushUp = await addExercise('Push Up', 'bodyweight_reps');
+    final plank = await addExercise('Plank', 'timed');
+    Future<int> session(DateTime date) => db.sessionsDao.insertSession(
+      WorkoutSessionsCompanion.insert(date: date, workoutName: 'Core'),
+    );
+    Future<void> set(
+      int sessionId,
+      int exerciseId,
+      int n, {
+      int reps = 0,
+      int? seconds,
+    }) => db.setsDao.insertSet(
+      WorkoutSetsCompanion.insert(
+        sessionId: sessionId,
+        exerciseId: exerciseId,
+        setNumber: n,
+        weightKg: 0,
+        reps: reps,
+        durationSeconds: Value(seconds),
+      ),
+    );
+    final earlier = await session(DateTime(2026, 11, 20, 18));
+    await set(earlier, pushUp, 1, reps: 12);
+    await set(earlier, plank, 1, seconds: 90);
+    final latest = await session(DateTime(2026, 12, 1, 18));
+    await set(latest, pushUp, 1, reps: 20); // new most reps
+    await set(latest, pushUp, 2, reps: 14);
+    await set(latest, plank, 1, seconds: 60); // short of the 90 s record
+
+    final sessions = await db.sessionsDao.getAllSessions();
+    final stats = await db.setsDao.getAllSessionStats();
+    expect(stats[earlier]!.prCount, 1); // the 90 s plank
+    expect(stats[latest]!.prCount, 1); // the 20 push-ups
+
+    await pump(tester, sessions.firstWhere((s) => s.id == latest));
+    expect(find.byType(StatusBadge), findsOneWidget);
+    expect(
+      find.ancestor(
+        of: find.byType(StatusBadge),
+        matching: find.ancestor(
+          of: find.textContaining('20 reps'),
+          matching: find.byType(Row),
+        ),
+      ),
+      findsWidgets,
+    );
+    expect(
+      find.descendant(
+        of: find.widgetWithText(StatBlock, 'PRs'),
+        matching: find.text('1'),
       ),
       findsOneWidget,
     );
@@ -171,8 +232,9 @@ void main() {
     await tester.tap(save);
     await tester.pumpAndSettle();
 
-    final pushUpSet = (await db.setsDao.getSetsForSession(session.id))
-        .firstWhere((s) => s.weightKg == 0 && s.durationSeconds == null);
+    final pushUpSet = (await db.setsDao.getSetsForSession(
+      session.id,
+    )).firstWhere((s) => s.weightKg == 0 && s.durationSeconds == null);
     expect(pushUpSet.reps, 16);
     expect(find.textContaining('16 reps'), findsOneWidget);
     await unmount(tester);

@@ -167,10 +167,11 @@ final setsForSessionProvider =
       .watchSetsForSession(sessionId);
 });
 
-/// Every exercise's all-time top weight, archived ones included: the rule
-/// behind a session's PR count and its PR badges.
-final topWeightByExerciseProvider = StreamProvider<Map<int, double>>((ref) {
-  return ref.watch(databaseProvider).setsDao.watchTopWeightByExercise();
+/// Every exercise's all-time record (top weight, most reps or longest
+/// duration, by tracking mode), archived ones included: the rule behind a
+/// session's PR count and its PR badges.
+final recordByExerciseProvider = StreamProvider<Map<int, double>>((ref) {
+  return ref.watch(databaseProvider).setsDao.watchRecordByExercise();
 });
 
 /// Batch stats (volume, sets, RIR, top weight, PR count) for every session.
