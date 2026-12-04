@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/shell_providers.dart';
-import '../widgets/tab_fade_through.dart';
+import '../widgets/tab_stack.dart';
 import '../widgets/ui/ui.dart';
 import 'home/home_screen.dart';
 import 'records/personal_records_screen.dart';
@@ -9,7 +9,7 @@ import 'settings/settings_screen.dart';
 
 /// The app shell: the three tab roots behind the floating [AppTabBar].
 ///
-/// Tabs switch with a short fade-through ([TabFadeThrough]) and stay alive
+/// Tabs switch instantly, with no transition ([TabStack]), and stay alive
 /// once visited, so each keeps its scroll position.
 class ShellScreen extends ConsumerWidget {
   const ShellScreen({super.key});
@@ -39,7 +39,7 @@ class ShellScreen extends ConsumerWidget {
       },
       child: Scaffold(
         extendBody: true,
-        body: TabFadeThrough(index: selectedIndex, children: _screens),
+        body: TabStack(index: selectedIndex, children: _screens),
         bottomNavigationBar: AppTabBar(
           items: _tabs,
           selectedIndex: selectedIndex,
