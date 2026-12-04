@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../models/exercise_muscle_seed.dart';
 import '../../../utils/constants.dart';
+import '../../../widgets/ui/ui.dart';
 
-import '../../../theme/app_theme.dart';
 /// Muscle + role assignment picker (design.md §5.3). Lets the athlete pick
 /// exactly one primary muscle and any number of secondary muscles from the
 /// 21-muscle taxonomy, grouped by body region and searchable.
@@ -14,24 +14,21 @@ Future<List<ExerciseMuscleSeed>?> showMuscleAssignmentSheet(
   BuildContext context, {
   required List<ExerciseMuscleSeed> initial,
 }) {
-  return showModalBottomSheet<List<ExerciseMuscleSeed>>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Theme.of(context).colorScheme.surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-    ),
+  return showAppSheet<List<ExerciseMuscleSeed>>(
+    context,
     builder: (ctx) => _MuscleAssignmentSheet(initial: initial),
   );
 }
+
+/// Which role a tap on an unselected muscle gives it.
+enum _Role { primary, secondary }
 
 class _MuscleAssignmentSheet extends StatefulWidget {
   final List<ExerciseMuscleSeed> initial;
   const _MuscleAssignmentSheet({required this.initial});
 
   @override
-  State<_MuscleAssignmentSheet> createState() =>
-      _MuscleAssignmentSheetState();
+  State<_MuscleAssignmentSheet> createState() => _MuscleAssignmentSheetState();
 }
 
 class _MuscleAssignmentSheetState extends State<_MuscleAssignmentSheet> {
@@ -39,6 +36,7 @@ class _MuscleAssignmentSheetState extends State<_MuscleAssignmentSheet> {
   final List<String> _secondary = [];
   final _searchController = TextEditingController();
   String _query = '';
+  late _Role _mode;
 
   static const _aliases = <String, List<String>>{
     'delt': ['Front Delts', 'Side Delts', 'Rear Delts'],
@@ -60,6 +58,7 @@ class _MuscleAssignmentSheetState extends State<_MuscleAssignmentSheet> {
         _secondary.add(seed.muscle);
       }
     }
+    _mode = _primary == null ? _Role.primary : _Role.secondary;
     _searchController.addListener(() {
       setState(() => _query = _searchController.text.trim().toLowerCase());
     });
@@ -82,24 +81,38 @@ class _MuscleAssignmentSheetState extends State<_MuscleAssignmentSheet> {
     return false;
   }
 
-  void _tapPrimary(String muscle) {
-    setState(() {
-      final previousPrimary = _primary;
-      _primary = muscle;
-      _secondary.remove(muscle);
-      if (previousPrimary != null &&
-          previousPrimary != muscle &&
-          !_secondary.contains(previousPrimary)) {
-        _secondary.add(previousPrimary);
-      }
-    });
+  /// Makes [muscle] the primary; the previous primary becomes a secondary.
+  void _setPrimary(String muscle) {
+    final previousPrimary = _primary;
+    _primary = muscle;
+    _secondary.remove(muscle);
+    if (previousPrimary != null &&
+        previousPrimary != muscle &&
+        !_secondary.contains(previousPrimary)) {
+      _secondary.add(previousPrimary);
+    }
   }
 
-  void _toggleSecondary(String muscle) {
-    if (_primary == muscle) return;
+  /// One tap on a muscle:
+  /// * the primary → unassigned, and the next tap picks a new primary;
+  /// * a secondary → promoted in "Primary" mode, removed in "Secondary";
+  /// * an unassigned muscle → gets the current mode's role. Picking the
+  ///   primary switches to "Secondary" so the next taps add secondaries.
+  void _tap(String muscle) {
     setState(() {
-      if (_secondary.contains(muscle)) {
-        _secondary.remove(muscle);
+      if (_primary == muscle) {
+        _primary = null;
+        _mode = _Role.primary;
+      } else if (_secondary.contains(muscle)) {
+        if (_mode == _Role.primary) {
+          _setPrimary(muscle);
+          _mode = _Role.secondary;
+        } else {
+          _secondary.remove(muscle);
+        }
+      } else if (_mode == _Role.primary) {
+        _setPrimary(muscle);
+        _mode = _Role.secondary;
       } else {
         _secondary.add(muscle);
       }
@@ -110,6 +123,7 @@ class _MuscleAssignmentSheetState extends State<_MuscleAssignmentSheet> {
     setState(() {
       _primary = null;
       _secondary.clear();
+      _mode = _Role.primary;
     });
   }
 
@@ -123,344 +137,121 @@ class _MuscleAssignmentSheetState extends State<_MuscleAssignmentSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return DraggableScrollableSheet(
-      initialChildSize: 0.82,
-      minChildSize: 0.55,
-      maxChildSize: 0.95,
-      expand: false,
-      builder: (ctx, scrollController) {
-        return Column(
-          children: [
-            const SizedBox(height: 10),
-            Container(
-              width: 36,
-              height: 4,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Assign muscles',
-                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 4),
-                  Text('Primary counts 1 set. Secondary counts 0.5.',
-                      style: TextStyle(
-                          fontSize: 12,
-                          color: cs.onSurface.withValues(alpha: 0.55))),
-                  const SizedBox(height: 12),
-                  _SelectedSummary(
-                    primary: _primary,
-                    secondary: _secondary,
-                    onRemovePrimary: () => setState(() => _primary = null),
-                    onRemoveSecondary: (m) =>
-                        setState(() => _secondary.remove(m)),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _searchController,
-                    decoration: InputDecoration(
-                      hintText: 'Search muscles…',
-                      prefixIcon: const Icon(Icons.search, size: 20),
-                      suffixIcon: _query.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.clear, size: 20),
-                              onPressed: () => _searchController.clear(),
-                            )
-                          : null,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: _buildList(scrollController, cs),
-            ),
-            SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-                child: Row(
-                  children: [
-                    OutlinedButton(
-                      onPressed: _clear,
-                      child: const Text('Clear'),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: FilledButton(
-                        onPressed: _primary == null ? null : _save,
-                        child: const Text('Done'),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildList(ScrollController scrollController, ColorScheme cs) {
+    final c = context.colors;
+    final t = context.type;
     final entries = kMusclesByRegion.entries
         .map((e) => MapEntry(e.key, e.value.where(_matchesQuery).toList()))
         .where((e) => e.value.isNotEmpty)
         .toList();
+    final hasAny = _primary != null || _secondary.isNotEmpty;
 
-    if (entries.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            'No muscle found for "$_query". Try lats, quads, or delts.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: cs.onSurface.withValues(alpha: 0.5)),
-          ),
-        ),
-      );
-    }
-
-    return ListView.builder(
-      controller: scrollController,
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-      itemCount: entries.fold<int>(0, (sum, e) => sum + 1 + e.value.length),
-      itemBuilder: (_, index) {
-        var remaining = index;
-        for (final entry in entries) {
-          if (remaining == 0) {
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
-              child: Text(
-                entry.key.toUpperCase(),
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.1,
-                  color: cs.onSurface.withValues(alpha: 0.4),
-                ),
-              ),
-            );
-          }
-          remaining--;
-          if (remaining < entry.value.length) {
-            final muscle = entry.value[remaining];
-            return _MuscleRow(
-              muscle: muscle,
-              isPrimary: _primary == muscle,
-              isSecondary: _secondary.contains(muscle),
-              onTapPrimary: () => _tapPrimary(muscle),
-              onTapSecondary: () => _toggleSecondary(muscle),
-            );
-          }
-          remaining -= entry.value.length;
-        }
-        return const SizedBox.shrink();
-      },
-    );
-  }
-}
-
-class _SelectedSummary extends StatelessWidget {
-  final String? primary;
-  final List<String> secondary;
-  final VoidCallback onRemovePrimary;
-  final void Function(String) onRemoveSecondary;
-  const _SelectedSummary({
-    required this.primary,
-    required this.secondary,
-    required this.onRemovePrimary,
-    required this.onRemoveSecondary,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        if (primary == null)
-          _DashedPill(label: 'Choose primary')
-        else
-          _RemovablePill(
-            label: 'Primary · $primary',
-            icon: Icons.adjust_rounded,
-            color: context.colors.accentStrong,
-            onRemove: onRemovePrimary,
-          ),
-        if (secondary.isEmpty)
-          Text('Secondary muscles optional',
-              style: TextStyle(
-                  fontSize: 12,
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurface
-                      .withValues(alpha: 0.45)))
-        else
-          for (final m in secondary)
-            _RemovablePill(
-              label: m,
-              icon: Icons.circle_outlined,
-              color: Colors.white.withValues(alpha: 0.7),
-              onRemove: () => onRemoveSecondary(m),
-            ),
-      ],
-    );
-  }
-}
-
-class _DashedPill extends StatelessWidget {
-  final String label;
-  const _DashedPill({required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-            color: Colors.white.withValues(alpha: 0.3), style: BorderStyle.solid),
+    return AppSheet(
+      title: 'Assign muscles',
+      subtitle: 'Primary counts 1 set. Secondary counts 0.5.',
+      trailing: hasAny ? TextAction(label: 'Clear', onPressed: _clear) : null,
+      primary: PrimaryButton(
+        label: 'Done',
+        onPressed: _primary == null ? null : _save,
       ),
-      child: Text(label,
-          style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: Colors.white.withValues(alpha: 0.6))),
-    );
-  }
-}
-
-class _RemovablePill extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final Color color;
-  final VoidCallback onRemove;
-  const _RemovablePill({
-    required this.label,
-    required this.icon,
-    required this.color,
-    required this.onRemove,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: context.colors.outline(color.withValues(alpha: 0.35))),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(icon, size: 13, color: color),
-          const SizedBox(width: 4),
-          Text(label,
-              style: TextStyle(
-                  fontSize: 11, fontWeight: FontWeight.w700, color: color)),
-          const SizedBox(width: 4),
-          GestureDetector(
-            onTap: onRemove,
-            child: Icon(Icons.close_rounded, size: 13, color: color),
+          Segmented<_Role>(
+            options: const [
+              SegmentOption(_Role.primary, 'Primary'),
+              SegmentOption(_Role.secondary, 'Secondary'),
+            ],
+            selected: _mode,
+            onChanged: (m) => setState(() => _mode = m),
           ),
+          const SizedBox(height: AppSpace.sm),
+          _Summary(primary: _primary, secondary: _secondary),
+          const SizedBox(height: AppSpace.md),
+          TextField(
+            controller: _searchController,
+            style: t.body,
+            decoration: InputDecoration(
+              hintText: 'Search muscles',
+              prefixIcon: const Icon(Icons.search_rounded, size: 20),
+              suffixIcon: _query.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(Icons.close_rounded, size: 20),
+                      tooltip: 'Clear search',
+                      onPressed: () => _searchController.clear(),
+                    )
+                  : null,
+            ),
+          ),
+          const SizedBox(height: AppSpace.sm),
+          if (entries.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpace.xl),
+              child: Text(
+                'No muscle found for "$_query". Try lats, quads, or delts.',
+                textAlign: TextAlign.center,
+                style: t.body.copyWith(color: c.textMuted),
+              ),
+            )
+          else
+            for (final entry in entries) ...[
+              GroupLabel.inCard(entry.key),
+              Wrap(
+                spacing: AppSpace.sm,
+                runSpacing: AppSpace.sm,
+                children: [
+                  for (final muscle in entry.value)
+                    Choice(
+                      label: muscle,
+                      selected:
+                          _primary == muscle || _secondary.contains(muscle),
+                      soft: _primary != muscle,
+                      semanticValue: _primary == muscle
+                          ? 'primary'
+                          : (_secondary.contains(muscle) ? 'secondary' : null),
+                      onSelected: (_) => _tap(muscle),
+                    ),
+                ],
+              ),
+              const SizedBox(height: AppSpace.sm),
+            ],
         ],
       ),
     );
   }
 }
 
-class _MuscleRow extends StatelessWidget {
-  final String muscle;
-  final bool isPrimary;
-  final bool isSecondary;
-  final VoidCallback onTapPrimary;
-  final VoidCallback onTapSecondary;
-  const _MuscleRow({
-    required this.muscle,
-    required this.isPrimary,
-    required this.isSecondary,
-    required this.onTapPrimary,
-    required this.onTapSecondary,
-  });
+/// The current pick as one line of text: "Chest primary · Triceps, Front
+/// Delts secondary", or what is still missing.
+class _Summary extends StatelessWidget {
+  final String? primary;
+  final List<String> secondary;
+  const _Summary({required this.primary, required this.secondary});
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: isPrimary || isSecondary ? onTapSecondary : onTapPrimary,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          height: 52,
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(muscle,
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-              ),
-              _RoleButton(
-                label: 'Primary',
-                selected: isPrimary,
-                onTap: onTapPrimary,
-              ),
-              const SizedBox(width: 6),
-              _RoleButton(
-                label: 'Secondary',
-                selected: isSecondary,
-                onTap: isPrimary ? null : onTapSecondary,
-              ),
-            ],
-          ),
-        ),
+    final c = context.colors;
+    final t = context.type;
+    final muted = t.meta;
+    final strong = t.meta.copyWith(color: c.text, fontWeight: FontWeight.w600);
+    return Text.rich(
+      TextSpan(
+        children: [
+          if (primary == null)
+            TextSpan(text: 'Choose a primary muscle', style: strong)
+          else ...[
+            TextSpan(text: primary, style: strong),
+            const TextSpan(text: ' primary'),
+          ],
+          const TextSpan(text: ' · '),
+          if (secondary.isEmpty)
+            const TextSpan(text: 'secondary muscles optional')
+          else ...[
+            TextSpan(text: secondary.join(', '), style: strong),
+            const TextSpan(text: ' secondary'),
+          ],
+        ],
       ),
-    );
-  }
-}
-
-class _RoleButton extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback? onTap;
-  const _RoleButton({required this.label, required this.selected, this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final disabled = onTap == null;
-    final color = selected ? context.colors.accentStrong : Colors.white;
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: selected
-              ? context.colors.accentStrong.withValues(alpha: 0.2)
-              : Colors.white.withValues(alpha: 0.05),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: selected
-                ? context.colors.accentStrong.withValues(alpha: 0.5)
-                : Colors.white.withValues(alpha: 0.12),
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            color: disabled ? color.withValues(alpha: 0.25) : color.withValues(alpha: selected ? 1 : 0.5),
-          ),
-        ),
-      ),
+      style: muted,
     );
   }
 }
