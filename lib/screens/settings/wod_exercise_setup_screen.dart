@@ -172,8 +172,6 @@ class _WodExerciseSetupScreenState
       ),
     );
     await db.exercisesDao.setMusclesForExercise(id, muscles);
-    ref.invalidate(exercisesProvider);
-    ref.invalidate(exerciseMuscleMapProvider);
     final allExercises = await db.exercisesDao.getAllExercises();
     return allExercises.where((e) => e.id == id).firstOrNull;
   }
@@ -272,7 +270,6 @@ class _WodExerciseSetupScreenState
               isTimed: Value(result.isTimed),
             ),
           );
-      ref.invalidate(exercisesProvider);
     }
 
     await ref
@@ -1136,8 +1133,6 @@ class _EditExerciseSheetState extends ConsumerState<_EditExerciseSheet> {
       ),
     );
     await db.exercisesDao.setMusclesForExercise(id, muscles);
-    ref.invalidate(exercisesProvider);
-    ref.invalidate(exerciseMuscleMapProvider);
     final allExercises = await db.exercisesDao.getAllExercises();
     return allExercises.where((e) => e.id == id).firstOrNull;
   }
@@ -1167,7 +1162,6 @@ class _EditExerciseSheetState extends ConsumerState<_EditExerciseSheet> {
         .exerciseVariationsDao
         .addVariation(widget.exercise.id, picked.id);
     if (!mounted) return;
-    ref.invalidate(variationsForExerciseProvider(widget.exercise.id));
     messenger.showSnackBar(
       SnackBar(content: Text('${picked.name} added as a variation')),
     );
@@ -1179,7 +1173,6 @@ class _EditExerciseSheetState extends ConsumerState<_EditExerciseSheet> {
         .exerciseVariationsDao
         .removeVariation(widget.exercise.id, variation.id);
     if (!mounted) return;
-    ref.invalidate(variationsForExerciseProvider(widget.exercise.id));
   }
 
   Widget _buildVariationsSection() {

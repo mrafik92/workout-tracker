@@ -7,6 +7,7 @@ import '../models/weekly_muscle_volume.dart';
 import '../providers/database_provider.dart';
 import '../providers/exercise_providers.dart';
 import '../utils/constants.dart';
+import 'data_changes_provider.dart';
 
 /// Builds the 21-row Weekly Muscle Volume report from raw effective-set
 /// totals: always includes every taxonomy muscle, defaulting missing rows
@@ -41,6 +42,7 @@ final muscleVolumeWindowProvider =
 /// muscle, in region-grouped display order (FR-007, FR-012, FR-014).
 final weeklyMuscleVolumeProvider =
     FutureProvider<List<WeeklyMuscleVolume>>((ref) async {
+  ref.refreshOn(const [DataScope.sessions, DataScope.exercises]);
   final db = ref.watch(databaseProvider);
   final window = ref.watch(muscleVolumeWindowProvider);
   final rows = await db.muscleVolumeDao
@@ -370,7 +372,7 @@ Future<List<WeeklyMuscleVolume>> computePhaseMuscleVolume(
 
 final phaseMuscleVolumeProvider =
     FutureProvider.family<List<WeeklyMuscleVolume>, int>((ref, phaseId) async {
+  ref.refreshOn(const [DataScope.sessions, DataScope.programs, DataScope.exercises]);
   final db = ref.watch(databaseProvider);
-  ref.watch(exerciseMuscleMapProvider);
   return computePhaseMuscleVolume(db, phaseId);
 });

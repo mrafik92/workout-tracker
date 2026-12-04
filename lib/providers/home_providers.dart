@@ -5,8 +5,8 @@ import '../models/weight_history_point.dart';
 import '../models/weekly_progress_data.dart';
 import '../models/weekly_pr_entry.dart';
 import 'database_provider.dart';
-import 'daily_tasks_providers.dart';
 import 'program_providers.dart';
+import 'data_changes_provider.dart';
 
 /// Latest logged body weight entry.
 final latestBodyweightProvider = StreamProvider<BodyweightEntry?>((ref) {
@@ -29,11 +29,10 @@ final allBodyweightsProvider = StreamProvider<List<BodyweightEntry>>((ref) {
 ///   +5  per completed workout session
 ///   +10 per fully completed program week (all WODs done)
 ///
-/// Reacts to task completions automatically; re-runs after sessions change
-/// when [pointsScoreProvider] is invalidated from the session screens.
+/// Re-runs after any task completion, workout or program change.
 final pointsScoreProvider = FutureProvider<int>((ref) async {
-  // Watch completions stream so score updates the moment a task is ticked
-  ref.watch(todayCompletionsProvider);
+  // Update the moment a task is ticked or a workout is logged.
+  ref.refreshOn(const [DataScope.dailyTasks, DataScope.sessions, DataScope.programs]);
 
   final db = ref.read(databaseProvider);
   final program = await ref.read(activeProgramProvider.future);
@@ -60,6 +59,7 @@ final pointsScoreProvider = FutureProvider<int>((ref) async {
 
 /// Consecutive complete weeks (all WODs done) immediately before the current week.
 final workoutStreakProvider = FutureProvider<int>((ref) async {
+  ref.refreshOn(const [DataScope.sessions, DataScope.programs]);
   final program = await ref.watch(activeProgramProvider.future);
   if (program == null) return 0;
 
@@ -101,6 +101,7 @@ final workoutStreakProvider = FutureProvider<int>((ref) async {
 final strengthHistoryProvider =
     FutureProvider.family<List<WeightHistoryPoint>, int>(
         (ref, exerciseId) async {
+  ref.refreshOn(const [DataScope.sessions]);
   return ref
       .watch(databaseProvider)
       .setsDao
@@ -110,6 +111,7 @@ final strengthHistoryProvider =
 /// The exercise to show in the strength chart (user-configurable in a later slice).
 /// For now defaults to the first exercise in the next WOD, if any.
 final chartExerciseProvider = FutureProvider<Exercise?>((ref) async {
+  ref.refreshOn(const [DataScope.exercises]);
   final db = ref.watch(databaseProvider);
   final exercises = await db.exercisesDao.getAllExercises();
   // Default to first Push exercise (likely Bench Press)
@@ -123,6 +125,7 @@ DateTime _weekStart(DateTime day) {
 }
 
 final weeklyProgressProvider = FutureProvider<WeeklyProgressData>((ref) async {
+  ref.refreshOn(const [DataScope.sessions, DataScope.programs, DataScope.exercises]);
   final db = ref.watch(databaseProvider);
   final now = DateTime.now();
   final thisMonday = _weekStart(now);
@@ -173,6 +176,7 @@ final weeklyProgressProvider = FutureProvider<WeeklyProgressData>((ref) async {
 });
 
 final weeklyPRsProvider = FutureProvider<List<WeeklyPREntry>>((ref) async {
+  ref.refreshOn(const [DataScope.sessions, DataScope.exercises]);
   final db = ref.watch(databaseProvider);
   final now = DateTime.now();
   final thisMonday = _weekStart(now);
@@ -241,8 +245,8 @@ String _fmtSec(int sec) {
 
 final progressiveOverloadProvider =
     FutureProvider<ProgressiveOverloadSummary>((ref) async {
+  ref.refreshOn(const [DataScope.sessions, DataScope.programs, DataScope.exercises]);
   final db = ref.watch(databaseProvider);
-  ref.watch(pointsScoreProvider);
   final program = await ref.watch(activeProgramProvider.future);
   if (program == null) {
     return const ProgressiveOverloadSummary(

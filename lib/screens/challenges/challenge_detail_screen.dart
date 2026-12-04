@@ -115,8 +115,6 @@ class ChallengeDetailScreen extends ConsumerWidget {
                                 .read(databaseProvider)
                                 .challengesDao
                                 .deleteAttempt(a.id);
-                            ref.invalidate(activeChallengesProvider);
-                            ref.invalidate(completedChallengesProvider);
                           },
                         ),
                     ],
@@ -177,8 +175,6 @@ class ChallengeDetailScreen extends ConsumerWidget {
           .read(databaseProvider)
           .challengesDao
           .deleteChallenge(challengeId);
-      ref.invalidate(activeChallengesProvider);
-      ref.invalidate(completedChallengesProvider);
       if (context.mounted) Navigator.pop(context);
     }
   }

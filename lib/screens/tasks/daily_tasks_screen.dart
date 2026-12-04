@@ -187,7 +187,6 @@ class DailyTasksScreen extends ConsumerWidget {
     if (confirmed == true) {
       await NotificationService.cancelRecurringReminder(task.id);
       await ref.read(databaseProvider).dailyTasksDao.deleteTask(task.id);
-      ref.invalidate(dailyTasksProvider);
     }
   }
 
@@ -284,7 +283,6 @@ class _TaskSheetState extends ConsumerState<_TaskSheet> {
           reminderDays: Value(days),
         ),
       );
-      ref.invalidate(dailyTasksProvider);
       if (hour != null && minute != null) {
         scheduleErr = await NotificationService.scheduleRecurringReminder(
           baseId: id,
@@ -308,7 +306,6 @@ class _TaskSheetState extends ConsumerState<_TaskSheet> {
           reminderDays: Value(days),
         ),
       );
-      ref.invalidate(dailyTasksProvider);
       await NotificationService.cancelRecurringReminder(task.id);
       if (hour != null && minute != null && task.isEnabled) {
         scheduleErr = await NotificationService.scheduleRecurringReminder(

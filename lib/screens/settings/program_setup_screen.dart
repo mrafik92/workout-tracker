@@ -4,8 +4,6 @@ import 'package:drift/drift.dart' show Value;
 import '../../database/app_database.dart';
 import '../../providers/database_provider.dart';
 import '../../providers/exercise_providers.dart';
-import '../../providers/muscle_volume_provider.dart';
-import '../../providers/next_workout_provider.dart';
 import '../../providers/program_providers.dart';
 import '../../widgets/glass_route.dart';
 import '../../widgets/ui/ui.dart';
@@ -126,10 +124,7 @@ class _ProgramSetupScreenState extends ConsumerState<ProgramSetupScreen> {
             ),
           );
         }
-        ref.invalidate(currentProgramWeekProvider);
       }
-      ref.invalidate(allProgramsProvider);
-      ref.invalidate(activeProgramProvider);
       if (mounted) {
         setState(() => _saving = false);
         Navigator.of(context).pop();
@@ -150,8 +145,6 @@ class _ProgramSetupScreenState extends ConsumerState<ProgramSetupScreen> {
           durationWeeks: Value(weeks),
         ),
       );
-      ref.invalidate(allProgramsProvider);
-      ref.invalidate(activeProgramProvider);
       if (mounted) {
         Navigator.of(
           context,
@@ -180,8 +173,6 @@ class _ProgramSetupScreenState extends ConsumerState<ProgramSetupScreen> {
     }
     await db.programsDao.updateProgramStatus(widget.existingProgram!.id, 0);
 
-    ref.invalidate(allProgramsProvider);
-    ref.invalidate(activeProgramProvider);
 
     if (mounted) Navigator.of(context).pop();
   }
@@ -209,8 +200,6 @@ class _ProgramSetupScreenState extends ConsumerState<ProgramSetupScreen> {
       await db.sessionsDao.deleteSession(session.id);
     }
 
-    ref.invalidate(nextWodProvider);
-    ref.invalidate(activeProgramProvider);
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -390,7 +379,6 @@ class _ProgramSetupScreenState extends ConsumerState<ProgramSetupScreen> {
   }
 
   void _openVolumeReport() {
-    ref.invalidate(phaseMuscleVolumeProvider(_phaseId!));
     Navigator.of(context).push(
       glassRoute(
         WeeklyMuscleReportScreen(
@@ -457,16 +445,10 @@ class _WodListState extends ConsumerState<_WodList> {
       ),
     );
     await _load();
-    ref.invalidate(wodTemplatesForPhaseProvider(widget.phaseId));
-    ref.invalidate(nextWodProvider);
     if (mounted) {
       await Navigator.of(
         context,
       ).push(glassRoute(WodExerciseSetupScreen(wodTemplateId: id)));
-      // The new workout's card read its (empty) exercise list before the
-      // exercises were added: refresh it, as the edit button does.
-      ref.invalidate(wodTemplateExercisesProvider(id));
-      ref.invalidate(wodCircuitGroupsProvider(id));
     }
   }
 
@@ -523,8 +505,6 @@ class _WodListState extends ConsumerState<_WodList> {
         ),
       );
     }
-    ref.invalidate(wodTemplatesForPhaseProvider(widget.phaseId));
-    ref.invalidate(nextWodProvider);
   }
 
   /// While editing, a card swiped to the left asks, then deletes.
@@ -694,16 +674,11 @@ class _WodTileState extends ConsumerState<_WodTile> {
             notes: Value(widget.wod.notes),
           ),
         );
-    ref.invalidate(wodTemplatesForPhaseProvider(widget.phaseId));
   }
 
   void _openExercises() {
     Navigator.of(context)
-        .push(glassRoute(WodExerciseSetupScreen(wodTemplateId: widget.wod.id)))
-        .then((_) {
-          ref.invalidate(wodTemplateExercisesProvider(widget.wod.id));
-          ref.invalidate(wodCircuitGroupsProvider(widget.wod.id));
-        });
+        .push(glassRoute(WodExerciseSetupScreen(wodTemplateId: widget.wod.id)));
   }
 
   @override

@@ -239,8 +239,6 @@ class _ChallengeAttemptSheetState
       );
     }
 
-    ref.invalidate(activeChallengesProvider);
-    ref.invalidate(completedChallengesProvider);
 
     if (!mounted) return;
     final nav = Navigator.of(context);
@@ -291,8 +289,6 @@ class _ChallengeAttemptSheetState
     final db = container.read(databaseProvider);
     if (choice == 'complete') {
       await db.challengesDao.completeChallenge(data.challenge.id);
-      container.invalidate(activeChallengesProvider);
-      container.invalidate(completedChallengesProvider);
     } else if (choice == 'extend' && context.mounted) {
       await showExtendChallengeDialog(context, ref, data);
     }
@@ -605,6 +601,4 @@ Future<void> showExtendChallengeDialog(
         ? double.tryParse(weightCtrl.text.replaceAll(',', '.'))
         : null,
   );
-  container.invalidate(activeChallengesProvider);
-  container.invalidate(completedChallengesProvider);
 }

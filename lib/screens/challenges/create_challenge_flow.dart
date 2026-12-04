@@ -46,8 +46,6 @@ Future<void> showCreateChallengeFlow(
           ),
         );
         await db.exercisesDao.setMusclesForExercise(id, muscles);
-        ref.invalidate(exercisesProvider);
-        ref.invalidate(exerciseMuscleMapProvider);
         final all = await db.exercisesDao.getAllExercises();
         return all.where((e) => e.id == id).firstOrNull;
       },
@@ -186,7 +184,6 @@ Future<void> _promptTargetAndSave(
           : const Value.absent(),
     ),
   );
-  ref.invalidate(activeChallengesProvider);
 }
 
 /// Step 1: search the library or type a new name. Pops the chosen (or

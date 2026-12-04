@@ -66,14 +66,12 @@ class _FlashWorkoutRowState extends ConsumerState<FlashWorkoutRow> {
       await Navigator.of(
         context,
       ).push(glassRoute(WodExerciseSetupScreen(wodTemplateId: widget.wod.id)));
-      ref.invalidate(flashWorkoutResultProvider(widget.wod.id));
       return;
     }
     HapticFeedback.mediumImpact();
     await Navigator.of(context).push(
       glassRoute(ActiveSessionScreen(result: result, autoResume: _hasProgress)),
     );
-    ref.invalidate(flashWorkoutResultProvider(widget.wod.id));
     await _checkProgress();
   }
 
