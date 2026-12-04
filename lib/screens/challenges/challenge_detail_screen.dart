@@ -1,392 +1,179 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../database/app_database.dart';
 import '../../models/exercise_tracking_mode.dart';
 import '../../providers/challenges_providers.dart';
 import '../../providers/database_provider.dart';
-import '../../widgets/glass_background.dart';
-import '../../widgets/liquid_glass_container.dart';
+import '../../widgets/ui/ui.dart';
 import 'challenge_attempt_sheet.dart';
+import 'widgets/challenge_cards.dart';
 
-import '../../theme/app_theme.dart';
+/// One personal challenge: the best attempt against the target, the
+/// targets already conquered and every attempt. "Log attempt" is the
+/// screen's one white button (or "Reopen and extend" once completed).
 class ChallengeDetailScreen extends ConsumerWidget {
   final int challengeId;
-  final Color accentColor;
 
-  const ChallengeDetailScreen({
-    super.key,
-    required this.challengeId,
-    required this.accentColor,
-  });
+  const ChallengeDetailScreen({super.key, required this.challengeId});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.colors;
     final activeList =
         ref.watch(activeChallengesProvider).valueOrNull ?? const [];
     final completedList =
         ref.watch(completedChallengesProvider).valueOrNull ?? const [];
 
-    final data = [...activeList, ...completedList]
-        .where((c) => c.challenge.id == challengeId)
-        .firstOrNull;
+    final data = [
+      ...activeList,
+      ...completedList,
+    ].where((c) => c.challenge.id == challengeId).firstOrNull;
 
     if (data == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Challenge')),
-        body: const Stack(
+        backgroundColor: c.background,
+        body: const Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Positioned.fill(child: GlassBackground()),
-            Center(child: CircularProgressIndicator()),
+            ScreenHeader.pushed(title: 'Challenge'),
+            Expanded(child: Center(child: CircularProgressIndicator())),
           ],
         ),
       );
     }
 
+    final completed = data.challenge.isCompleted;
+    final best = data.bestAttempt;
+
     return Scaffold(
-      appBar: AppBar(
-        title: Text('🏁 ${data.exercise.name}'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.delete_outline_rounded),
-            tooltip: 'Delete Challenge',
-            onPressed: () async {
-              final ok = await showDialog<bool>(
-                context: context,
-                builder: (ctx) => AlertDialog(
-                  title: const Text('Delete Challenge?'),
-                  content: Text(
-                      'Removes "${data.exercise.name}" challenge and all its attempts.'),
-                  actions: [
-                    TextButton(
-                        onPressed: () => Navigator.pop(ctx, false),
-                        child: const Text('Cancel')),
-                    FilledButton(
-                      style: FilledButton.styleFrom(
-                          backgroundColor: Theme.of(ctx).colorScheme.error),
-                      onPressed: () => Navigator.pop(ctx, true),
-                      child: const Text('Delete'),
-                    ),
-                  ],
-                ),
-              );
-              if (ok == true && context.mounted) {
-                await ref
-                    .read(databaseProvider)
-                    .challengesDao
-                    .deleteChallenge(challengeId);
-                ref.invalidate(activeChallengesProvider);
-                ref.invalidate(completedChallengesProvider);
-                if (context.mounted) Navigator.pop(context);
-              }
-            },
-          ),
-        ],
-      ),
-      body: Stack(
+      backgroundColor: c.background,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Positioned.fill(child: GlassBackground()),
-          ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 48),
-            children: [
-              // ── Hero Progress Card ─────────────────────────────────────────
-              LiquidGlassContainer(
-                borderRadius: 20,
-                blurSigma: 10,
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            data.challenge.isCompleted
-                                ? 'COMPLETED CHALLENGE'
-                                : 'CURRENT TARGET',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 1.1,
-                              color: accentColor,
-                            ),
-                          ),
-                        ),
-                        if (data.conqueredCount > 0)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: context.colors.gold
-                                  .withValues(alpha: 0.16),
-                              borderRadius: BorderRadius.circular(99),
-                              border: Border.all(
-                                color: context.colors.gold
-                                    .withValues(alpha: 0.4),
-                              ),
-                            ),
-                            child: Text(
-                              data.conqueredCount == 1
-                                  ? '🏅 1 Target Conquered'
-                                  : '🏅 ×${data.conqueredCount} Conquered',
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w800,
-                                color: context.colors.gold,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'BEST',
-                              style: TextStyle(
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white.withValues(alpha: 0.45),
-                              ),
-                            ),
-                            Text(
-                              data.bestLabel,
-                              style: const TextStyle(
-                                fontSize: 26,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                          ],
-                        ),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Text(
-                              'GOAL',
-                              style: TextStyle(
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.w800,
-                                color: accentColor.withValues(alpha: 0.8),
-                              ),
-                            ),
-                            Text(
-                              data.targetLabel,
-                              style: TextStyle(
-                                fontSize: 26,
-                                fontWeight: FontWeight.w900,
-                                color: accentColor,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(99),
-                      child: LinearProgressIndicator(
-                        value: data.progressFraction,
-                        minHeight: 8,
-                        backgroundColor: Colors.white.withValues(alpha: 0.08),
-                        valueColor: AlwaysStoppedAnimation<Color>(accentColor),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        if (!data.challenge.isCompleted)
-                          Expanded(
-                            child: FilledButton.icon(
-                              onPressed: () =>
-                                  showChallengeAttemptSheet(context, ref, data),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: accentColor,
-                                foregroundColor: context.colors.onSolid,
-                              ),
-                              icon: Icon(
-                                data.mode == ExerciseTrackingMode.timed
-                                    ? Icons.timer_rounded
-                                    : Icons.add_rounded,
-                              ),
-                              label: const Text(
-                                'Log Attempt',
-                                style: TextStyle(fontWeight: FontWeight.w900),
-                              ),
-                            ),
-                          ),
-                        if (!data.challenge.isCompleted)
-                          const SizedBox(width: 10),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: () =>
-                                showExtendChallengeDialog(context, ref, data),
-                            icon: const Icon(Icons.trending_up_rounded, size: 18),
-                            label: Text(
-                              data.challenge.isCompleted
-                                  ? 'Reopen & Extend'
-                                  : 'Extend Target',
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w700),
-                            ),
-                          ),
-                        ),
+          ScreenHeader.pushed(
+            title: data.exercise.name,
+            meta: '${data.mode.shortLabel} challenge',
+            trailing: IconAction.bare(
+              icon: Icons.delete_outline_rounded,
+              tooltip: 'Delete challenge',
+              onPressed: () => _confirmDelete(context, ref, data),
+            ),
+          ),
+          Expanded(
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpace.gutter,
+                  AppSpace.xs,
+                  AppSpace.gutter,
+                  AppSpace.xl,
+                ),
+                children: [
+                  ChallengeSummaryCard(
+                    completed: completed,
+                    bestLabel: data.bestLabel,
+                    targetLabel: data.targetLabel,
+                    progress: data.progressFraction,
+                    conqueredCount: data.conqueredCount,
+                    onExtend: completed
+                        ? null
+                        : () => showExtendChallengeDialog(context, ref, data),
+                  ),
+                  if (data.milestones.isNotEmpty) ...[
+                    const SizedBox(height: AppSpace.cardGap),
+                    ChallengeMilestonesCard(
+                      milestones: [
+                        for (final m in data.milestones)
+                          (_fmtMilestone(data.mode, m), _fmtDate(m.achievedAt)),
                       ],
                     ),
                   ],
-                ),
-              ),
-
-              // ── Conquered Milestones ───────────────────────────────────────
-              if (data.milestones.isNotEmpty) ...[
-                const SizedBox(height: 18),
-                const Text(
-                  'CONQUERED CHECKPOINTS',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.1,
-                    color: Colors.white54,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final m in data.milestones)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 6),
-                        decoration: BoxDecoration(
-                          color:
-                              context.colors.gold.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: context.colors.gold
-                                .withValues(alpha: 0.35),
-                          ),
+                  const SizedBox(height: AppSpace.cardGap),
+                  ChallengeAttemptsCard(
+                    attempts: [
+                      for (final a in data.attempts)
+                        ChallengeAttemptRowData(
+                          label: data.formatAttempt(a),
+                          date: _fmtDate(a.date),
+                          best: best?.id == a.id,
+                          metTarget: data.isTargetMetBy(a),
+                          onDelete: () async {
+                            await ref
+                                .read(databaseProvider)
+                                .challengesDao
+                                .deleteAttempt(a.id);
+                            ref.invalidate(activeChallengesProvider);
+                            ref.invalidate(completedChallengesProvider);
+                          },
                         ),
-                        child: Text(
-                          '🏅 ${_fmtMilestone(data.mode, m)}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                            color: context.colors.gold,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-
-              // ── Attempt Log ────────────────────────────────────────────────
-              const SizedBox(height: 20),
-              Text(
-                'ATTEMPTS (${data.attempts.length})',
-                style: const TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.1,
-                  color: Colors.white54,
-                ),
+                    ],
+                  ),
+                ],
               ),
-              const SizedBox(height: 8),
-              if (data.attempts.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 24),
-                  child: Center(
-                    child: Text(
-                      'No attempts logged yet — tap Log Attempt to start!',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.45),
+            ),
+          ),
+          ColoredBox(
+            color: c.background,
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpace.gutter,
+                  AppSpace.sm,
+                  AppSpace.gutter,
+                  AppSpace.lg,
+                ),
+                child: completed
+                    ? PrimaryButton(
+                        label: 'Reopen and extend',
+                        icon: Icons.trending_up_rounded,
+                        onPressed: () =>
+                            showExtendChallengeDialog(context, ref, data),
+                      )
+                    : PrimaryButton(
+                        label: 'Log attempt',
+                        icon: data.exercise.isTimedMode
+                            ? Icons.timer_outlined
+                            : Icons.add_rounded,
+                        onPressed: () =>
+                            showChallengeAttemptSheet(context, ref, data),
                       ),
-                    ),
-                  ),
-                )
-              else
-                for (final a in data.attempts)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: LiquidGlassContainer(
-                      borderRadius: 14,
-                      blurSigma: 8,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 11),
-                      child: Row(
-                        children: [
-                          if (data.bestAttempt?.id == a.id)
-                            const Padding(
-                              padding: EdgeInsets.only(right: 8),
-                              child: Text('🏆', style: TextStyle(fontSize: 15)),
-                            ),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  data.formatAttempt(a),
-                                  style: const TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                Text(
-                                  _fmtDate(a.date),
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color:
-                                        Colors.white.withValues(alpha: 0.48),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (data.isTargetMetBy(a))
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: context.colors.success
-                                    .withValues(alpha: 0.16),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                'Target ✓',
-                                style: TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: context.colors.success,
-                                ),
-                              ),
-                            ),
-                          IconButton(
-                            icon: Icon(Icons.delete_outline,
-                                size: 18,
-                                color: Colors.white.withValues(alpha: 0.35)),
-                            visualDensity: VisualDensity.compact,
-                            onPressed: () async {
-                              await ref
-                                  .read(databaseProvider)
-                                  .challengesDao
-                                  .deleteAttempt(a.id);
-                              ref.invalidate(activeChallengesProvider);
-                              ref.invalidate(completedChallengesProvider);
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-            ],
+              ),
+            ),
           ),
         ],
       ),
     );
   }
 
-  String _fmtMilestone(ExerciseTrackingMode mode, dynamic m) {
+  Future<void> _confirmDelete(
+    BuildContext context,
+    WidgetRef ref,
+    ChallengeViewData data,
+  ) async {
+    final ok = await showAppConfirm(
+      context,
+      title: 'Delete challenge?',
+      message:
+          'Removes the "${data.exercise.name}" challenge and all its attempts.',
+      confirmLabel: 'Delete',
+      destructive: true,
+    );
+    if (ok == true && context.mounted) {
+      await ref
+          .read(databaseProvider)
+          .challengesDao
+          .deleteChallenge(challengeId);
+      ref.invalidate(activeChallengesProvider);
+      ref.invalidate(completedChallengesProvider);
+      if (context.mounted) Navigator.pop(context);
+    }
+  }
+
+  String _fmtMilestone(ExerciseTrackingMode mode, ChallengeMilestone m) {
     switch (mode) {
       case ExerciseTrackingMode.timed:
         return fmtChallengeSec(m.targetDurationSeconds ?? 0);
@@ -401,8 +188,18 @@ class ChallengeDetailScreen extends ConsumerWidget {
 
   String _fmtDate(DateTime d) {
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
     ];
     return '${d.day} ${months[d.month - 1]} ${d.year}';
   }

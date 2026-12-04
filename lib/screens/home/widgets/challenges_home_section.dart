@@ -96,10 +96,7 @@ class ChallengesHomeSection extends ConsumerWidget {
                   Navigator.pop(ctx);
                   Navigator.of(context).push(
                     glassRoute(
-                      ChallengeDetailScreen(
-                        challengeId: c.challenge.id,
-                        accentColor: context.colors.success,
-                      ),
+                      ChallengeDetailScreen(challengeId: c.challenge.id),
                     ),
                   );
                 },
@@ -140,14 +137,9 @@ class ChallengeRow extends ConsumerWidget {
       ),
       title: data.exercise.name,
       subtitle: subtitle,
-      onTap: () => Navigator.of(context).push(
-        glassRoute(
-          ChallengeDetailScreen(
-            challengeId: data.challenge.id,
-            accentColor: c.accent,
-          ),
-        ),
-      ),
+      onTap: () => Navigator.of(
+        context,
+      ).push(glassRoute(ChallengeDetailScreen(challengeId: data.challenge.id))),
       trailing: TextAction(
         label: 'Attempt',
         onPressed: () => showChallengeAttemptSheet(context, ref, data),
