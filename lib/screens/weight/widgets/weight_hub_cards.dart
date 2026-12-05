@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../../database/app_database.dart';
+import '../../../models/fasting.dart';
 import '../../../utils/weight_goal_calculations.dart';
 import '../../../utils/weight_goal_ui.dart';
 import '../../../widgets/ui/ui.dart';
@@ -24,6 +25,116 @@ class WeightVerdictText extends StatelessWidget {
         color: style.color,
         fontWeight: FontWeight.w600,
       ),
+    );
+  }
+}
+
+/// A fasted weigh-in's metadata (fasting spec §5.2, §6.5): "Fasted 22 h"
+/// after a timed fast, otherwise the reason in a few words. [auto] is the
+/// rule's own verdict, for the fast's length when [check] came from the
+/// user's override.
+String fastedWeighInLabel(
+  FastedWeighInCheck check, {
+  FastedWeighInCheck? auto,
+}) {
+  final length = check.fastLength ?? auto?.fastLength;
+  final reason = check.reason == FastedWeighInReason.override
+      ? auto?.reason ?? FastedWeighInReason.override
+      : check.reason;
+  return switch (reason) {
+    FastedWeighInReason.timedFast when length != null =>
+      'Fasted ${length.inHours} h',
+    FastedWeighInReason.fastDay => 'Fast day',
+    FastedWeighInReason.morningAfterFastDay => 'Morning after a fast day',
+    FastedWeighInReason.timeRestrictedDay => 'Late on a time-restricted day',
+    _ => 'Fasted',
+  };
+}
+
+/// "2,600 kcal".
+String _kcal(double kcal) =>
+    '${NumberFormat('#,##0').format(kcal.round())} kcal';
+
+/// The goal card's fasting lines (fasting spec §5.1, §6.5): today's calorie
+/// target, then the plan week's seven targets as a row of small values.
+/// Today's value is in `text`, the other days in `textMuted`, and fast days
+/// in `accent`.
+class FastingWeekTargets extends StatelessWidget {
+  const FastingWeekTargets({
+    super.key,
+    required this.today,
+    required this.week,
+  });
+
+  /// Today's entry of [week].
+  final DayTarget today;
+
+  /// The plan week, Monday to Sunday.
+  final List<DayTarget> week;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final t = context.type;
+    bool isToday(DayTarget d) => _day(d.day) == _day(today.day);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppSpace.sm,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Expanded(
+              child: Text(
+                today.isFastDay ? 'Today · fast day' : 'Today',
+                style: t.body,
+              ),
+            ),
+            Text(
+              _kcal(today.kcal),
+              style: t.body.copyWith(
+                color: today.isFastDay ? c.accent : c.text,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+        Row(
+          children: [
+            for (final d in week)
+              Expanded(
+                child: MergeSemantics(
+                  child: Column(
+                    spacing: 2,
+                    children: [
+                      Text(
+                        DateFormat('EEE').format(d.day),
+                        maxLines: 1,
+                        style: isToday(d)
+                            ? t.axis.copyWith(color: c.text)
+                            : t.axis,
+                      ),
+                      Text(
+                        NumberFormat('#,##0').format(d.kcal.round()),
+                        maxLines: 1,
+                        style: t.meta.copyWith(
+                          color: d.isFastDay
+                              ? c.accent
+                              : isToday(d)
+                              ? c.text
+                              : c.textMuted,
+                          fontWeight: isToday(d) ? FontWeight.w600 : null,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -55,6 +166,8 @@ class WeightTrendCard extends StatefulWidget {
     required this.weighIns,
     required this.chartPoints,
     required this.higherIsBetter,
+    this.fastedEntryIds = const {},
+    this.fastDays = const [],
     this.now,
   });
 
@@ -67,6 +180,15 @@ class WeightTrendCard extends StatefulWidget {
 
   /// Colours the [Delta]: see [Delta.of].
   final bool? higherIsBetter;
+
+  /// Weigh-ins the trend leaves out as fasted (fasting spec §5.2), drawn as
+  /// hollow points in the 1M and 3M ranges. The plan range reads
+  /// [WeightChartPoint.fasted]. Empty while fasting is off.
+  final Set<int> fastedEntryIds;
+
+  /// Fast days, drawn as small ticks on the x axis (fasting spec §5.3).
+  /// Empty while fasting is off.
+  final List<DateTime> fastDays;
 
   /// Today, for tests.
   final DateTime? now;
@@ -180,6 +302,11 @@ class _WeightTrendCardState extends State<WeightTrendCard> {
             if (p.actualKg != null) FlSpot(x(p.date), p.actualKg!),
         ],
         plan: [for (final p in points) FlSpot(x(p.date), p.projectedKg)],
+        fastedX: {
+          for (final p in points)
+            if (p.actualKg != null && p.fasted) x(p.date),
+        },
+        fastDayX: [for (final d in widget.fastDays) x(d)],
       );
     }
 
@@ -189,18 +316,19 @@ class _WeightTrendCardState extends State<WeightTrendCard> {
     double x(DateTime d) => _day(d).difference(origin).inDays.toDouble();
 
     // One reading per day (the last logged wins), oldest first.
-    final byDay = <DateTime, double>{};
+    final byDay = <DateTime, BodyweightEntry>{};
     final asc = [...widget.weighIns]..sort((a, b) => a.date.compareTo(b.date));
     for (final e in asc) {
-      byDay[_day(e.date)] = e.weightKg;
+      byDay[_day(e.date)] = e;
     }
     final inside = byDay.entries.where((e) => !e.key.isBefore(origin)).toList();
     if (inside.isEmpty) return null;
     // The last reading before the window carries the line in from the edge.
     final before = byDay.entries.where((e) => e.key.isBefore(origin)).toList();
     final actual = [
-      if (before.isNotEmpty) FlSpot(x(before.last.key), before.last.value),
-      for (final e in inside) FlSpot(x(e.key), e.value),
+      if (before.isNotEmpty)
+        FlSpot(x(before.last.key), before.last.value.weightKg),
+      for (final e in inside) FlSpot(x(e.key), e.value.weightKg),
     ];
     return _Series(
       origin: origin,
@@ -208,6 +336,11 @@ class _WeightTrendCardState extends State<WeightTrendCard> {
       clipped: true,
       actual: actual,
       plan: [for (final p in points) FlSpot(x(p.date), p.projectedKg)],
+      fastedX: {
+        for (final e in inside)
+          if (widget.fastedEntryIds.contains(e.value.id)) x(e.key),
+      },
+      fastDayX: [for (final d in widget.fastDays) x(d)],
     );
   }
 }
@@ -221,6 +354,8 @@ class _Series {
     required this.actual,
     required this.plan,
     this.clipped = false,
+    this.fastedX = const {},
+    this.fastDayX = const [],
   });
 
   /// Whether lines run past the window and need clipping.
@@ -230,6 +365,18 @@ class _Series {
   final double maxX;
   final List<FlSpot> actual;
   final List<FlSpot> plan;
+
+  /// x of the [actual] readings the trend leaves out as fasted: hollow.
+  final Set<double> fastedX;
+
+  /// x of every fast day; only those inside the window are drawn.
+  final List<double> fastDayX;
+
+  /// The fast days inside the window, as ticks.
+  List<double> get visibleFastDayX => [
+    for (final x in fastDayX)
+      if (x >= 0 && x <= maxX) x,
+  ];
 
   /// Whether a stretch of the planned line falls inside the window.
   bool get showsPlan =>
@@ -278,6 +425,53 @@ class _WeightLineChart extends StatelessWidget {
     final last = maxX.round();
     final labelled = {0, last ~/ 2, last};
     DateTime dateAt(double x) => series.origin.add(Duration(days: x.round()));
+    final minY = lo - pad;
+
+    // A fasted reading is a hollow point; the others draw no dot (a lone
+    // reading gets a filled one so it shows at all).
+    final fasted = series.fastedX;
+    final hollow = FlDotCirclePainter(
+      radius: 3.5,
+      color: s.colors.surface,
+      strokeColor: s.data,
+      strokeWidth: 2,
+    );
+    final single = series.actual.length == 1;
+    final actualLine = s
+        .line(series.actual)
+        .copyWith(
+          dotData: FlDotData(
+            show: single || fasted.isNotEmpty,
+            checkToShowDot: (spot, bar) => single || fasted.contains(spot.x),
+            getDotPainter: (spot, percent, bar, index) =>
+                fasted.contains(spot.x)
+                ? hollow
+                : FlDotCirclePainter(radius: 4, color: s.data, strokeWidth: 0),
+          ),
+        );
+
+    // Fast days are ticks on the x axis: lone points (null spots between
+    // them, so no line joins them) drawn by [_FastDayTick].
+    final ticks = series.visibleFastDayX;
+    final tickLine = ticks.isEmpty
+        ? null
+        : LineChartBarData(
+            spots: [
+              for (final (i, x) in ticks.indexed) ...[
+                if (i > 0) FlSpot.nullSpot,
+                FlSpot(x, minY),
+              ],
+            ],
+            color: s.colors.accent,
+            barWidth: 1,
+            dotData: FlDotData(
+              getDotPainter: (spot, percent, bar, index) =>
+                  _FastDayTick(s.colors.accent),
+            ),
+            belowBarData: BarAreaData(show: false),
+          );
+    final planIndex = series.showsPlan ? 0 : -1;
+    final tickIndex = tickLine == null ? -1 : (series.showsPlan ? 2 : 1);
 
     return SizedBox(
       height: 160,
@@ -285,7 +479,7 @@ class _WeightLineChart extends StatelessWidget {
         LineChartData(
           minX: 0,
           maxX: maxX,
-          minY: lo - pad,
+          minY: minY,
           maxY: hi + pad,
           // Lines that start before the window are cut at its edges; the
           // plan view fits everything, so nothing (an end dot) is cut.
@@ -294,21 +488,8 @@ class _WeightLineChart extends StatelessWidget {
               : const FlClipData.none(),
           lineBarsData: [
             if (series.showsPlan) s.guideLine(series.plan),
-            if (series.actual.length == 1)
-              s
-                  .line(series.actual)
-                  .copyWith(
-                    dotData: FlDotData(
-                      getDotPainter: (spot, percent, bar, index) =>
-                          FlDotCirclePainter(
-                            radius: 4,
-                            color: s.data,
-                            strokeWidth: 0,
-                          ),
-                    ),
-                  )
-            else
-              s.line(series.actual),
+            actualLine,
+            ?tickLine,
           ],
           titlesData: s.titles(
             bottom: (i) => labelled.contains(i) && i >= 0 && i <= last
@@ -320,9 +501,12 @@ class _WeightLineChart extends StatelessWidget {
           lineTouchData: s.lineTouch((spot) {
             final kg = '${spot.y.toStringAsFixed(1)} kg';
             final date = DateFormat('MMM d').format(dateAt(spot.x));
-            final isPlan =
-                series.showsPlan && spot is LineBarSpot && spot.barIndex == 0;
-            return isPlan ? 'Plan $kg' : '$kg · $date';
+            final bar = spot is LineBarSpot ? spot.barIndex : null;
+            if (bar == tickIndex) return 'Fast day · $date';
+            if (bar == planIndex) return 'Plan $kg';
+            return fasted.contains(spot.x)
+                ? '$kg · $date · fasted'
+                : '$kg · $date';
           }),
         ),
         duration: const Duration(milliseconds: 250),
@@ -331,8 +515,45 @@ class _WeightLineChart extends StatelessWidget {
   }
 }
 
+/// A fast day's mark on the chart's x axis: a short upright tick standing
+/// on the axis.
+class _FastDayTick extends FlDotPainter {
+  const _FastDayTick(this.color);
+
+  final Color color;
+
+  static const double _height = 6;
+  static const double _width = 2;
+
+  @override
+  void draw(Canvas canvas, FlSpot spot, Offset offsetInCanvas) {
+    canvas.drawLine(
+      offsetInCanvas,
+      offsetInCanvas.translate(0, -_height),
+      Paint()
+        ..color = color
+        ..strokeWidth = _width
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  Size getSize(FlSpot spot) => const Size(_width, _height);
+
+  @override
+  Color get mainColor => color;
+
+  @override
+  FlDotPainter lerp(FlDotPainter a, FlDotPainter b, double t) =>
+      t < 0.5 ? a : b;
+
+  @override
+  List<Object?> get props => [color];
+}
+
 /// One weigh-in in the hub's log: the date (and note), the change since the
-/// previous reading, the weight, and a delete action.
+/// previous reading, the weight, and a delete action. A fasted weigh-in says
+/// so first in its metadata ("Fasted 22 h", fasting spec §6.5).
 class WeighInRow extends StatelessWidget {
   const WeighInRow({
     super.key,
@@ -340,9 +561,14 @@ class WeighInRow extends StatelessWidget {
     required this.previous,
     required this.higherIsBetter,
     required this.onDelete,
+    this.fastedLabel,
   });
 
   final BodyweightEntry entry;
+
+  /// "Fasted 22 h" when the trend leaves this weigh-in out; null otherwise
+  /// and while fasting is off.
+  final String? fastedLabel;
 
   /// The reading before this one, for the change; null for the first.
   final BodyweightEntry? previous;
@@ -354,9 +580,10 @@ class WeighInRow extends StatelessWidget {
     final t = context.type;
     final note = entry.notes;
     final prev = previous;
+    final meta = [?fastedLabel, if (note != null && note.isNotEmpty) note];
     return ListRow(
       title: DateFormat('EEE, d MMM y').format(entry.date),
-      subtitle: note != null && note.isNotEmpty ? note : null,
+      subtitle: meta.isEmpty ? null : meta.join(' · '),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         spacing: AppSpace.md,
