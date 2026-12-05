@@ -62,7 +62,13 @@ class SettingsScreen extends ConsumerWidget {
       AppCard.rows(
         children: [
           ListRow(
-            leading: const IconTile(icon: Icons.person_rounded, circle: true),
+            // Flies to the top right of the bar as the row scrolls away,
+            // so the profile stays one tap away down the page.
+            leading: MorphingAction.avatar(
+              label: 'Profile',
+              onPressed: () => push(const ProfileScreen()),
+              child: const IconTile(icon: Icons.person_rounded, circle: true),
+            ),
             title: profile?.name.isNotEmpty == true
                 ? profile!.name
                 : 'Set up your profile',
