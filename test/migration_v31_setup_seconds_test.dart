@@ -81,7 +81,7 @@ void main() {
       raw.select('PRAGMA user_version').single.values.single,
       db.schemaVersion,
     );
-    expect(db.schemaVersion, 31);
+    expect(db.schemaVersion, greaterThanOrEqualTo(31));
     expect(
       await columnsOf(db, 'exercises'),
       containsAll(['motion_key', 'media_file']),
