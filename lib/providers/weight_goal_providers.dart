@@ -202,17 +202,23 @@ class WeightGoalActions {
     await rescheduleReminder();
   }
 
-  /// Logs a new weigh-in and rolls the reminder forward.
+  /// Logs a new weigh-in and rolls the reminder forward. [fastedOverride]
+  /// is the user's call on whether the trend leaves it out as fasted
+  /// (fasting spec §5.2); null lets the rule decide.
   Future<void> logWeighIn({
     required double weightKg,
     required DateTime date,
     String? notes,
+    bool? fastedOverride,
   }) async {
     await _db.bodyweightDao.insertBodyweight(
       BodyweightEntriesCompanion(
         date: Value(date),
         weightKg: Value(weightKg),
         notes: Value(notes),
+        fastedOverride: fastedOverride == null
+            ? const Value.absent()
+            : Value(fastedOverride),
       ),
     );
     await rescheduleReminder();

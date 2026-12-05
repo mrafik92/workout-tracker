@@ -7,6 +7,7 @@ import '../../models/weight_goal_plan.dart';
 import '../../providers/home_providers.dart';
 import '../../providers/user_profile_provider.dart';
 import '../../providers/weight_goal_providers.dart';
+import '../../utils/fasting_calculations.dart';
 import '../../utils/weight_goal_calculations.dart';
 import '../../utils/weight_goal_ui.dart';
 import '../../widgets/glass_route.dart';
@@ -114,6 +115,28 @@ class _HubContent extends ConsumerWidget {
     final latest = sorted.isNotEmpty ? sorted.first : null;
     final higherIsBetter = higherWeightIsBetter(plan.goalDirection);
 
+    // Fasted weigh-ins (fasting spec §5.2, §6.5). The context is null while
+    // the fasting flag is off, so nothing below changes then.
+    final fasting = ref.watch(weightGoalFastingContextProvider);
+    final fastedLabels = <int, String>{};
+    if (fasting != null) {
+      for (final e in sorted) {
+        final check = fasting.checkWeighIn(e);
+        if (!check.fasted) continue;
+        fastedLabels[e.id] = fastedWeighInLabel(
+          check,
+          auto: check.overridden
+              ? FastingCalculations.checkWeighIn(
+                  e.date,
+                  fasting.spans,
+                  fasting.days,
+                  fasting.schedule,
+                )
+              : null,
+        );
+      }
+    }
+
     return MediaQuery.removePadding(
       context: context,
       removeTop: true,
@@ -129,12 +152,21 @@ class _HubContent extends ConsumerWidget {
             weighIns: sorted,
             chartPoints: progress.chartPoints,
             higherIsBetter: higherIsBetter,
+            fastedEntryIds: fastedLabels.keys.toSet(),
+            fastDays: [
+              if (fasting != null)
+                for (final d in progress.fastDayMarkers) d.day,
+            ],
           ),
           const SizedBox(height: AppSpace.cardGap),
           _GoalCard(plan: plan, progress: progress, latest: latest),
           const SizedBox(height: AppSpace.md),
           const GroupLabel('Log'),
-          _LogCard(entries: sorted, higherIsBetter: higherIsBetter),
+          _LogCard(
+            entries: sorted,
+            higherIsBetter: higherIsBetter,
+            fastedLabels: fastedLabels,
+          ),
         ],
       ),
     );
@@ -159,6 +191,13 @@ class _GoalCard extends StatelessWidget {
     final toGo = (plan.targetWeightKg - current).abs();
 
     final verdict = WeightVerdictText(progress.verdict);
+    // Fasting (spec §6.5): today's target and the week's seven. Null while
+    // the fasting flag is off or nothing is fasted.
+    final week = progress.weekTargets;
+    final todayTarget = progress.todayTarget;
+    final fastingTargets = week == null || todayTarget == null
+        ? null
+        : FastingWeekTargets(today: todayTarget, week: week);
 
     if (plan.isMaintenance) {
       return AppCard(
@@ -173,6 +212,7 @@ class _GoalCard extends StatelessWidget {
               unit: 'kg',
               small: true,
             ),
+            ?fastingTargets,
             Text(progress.message, style: t.body),
           ],
         ),
@@ -229,8 +269,11 @@ class _GoalCard extends StatelessWidget {
                 ].join(' · '),
                 style: t.meta,
               ),
+              if (progress.projectedGoalDate case final projected?)
+                Text('At this pace: ${_shortDate(projected)}', style: t.meta),
             ],
           ),
+          ?fastingTargets,
           Text(progress.message, style: t.body),
         ],
       ),
@@ -238,13 +281,24 @@ class _GoalCard extends StatelessWidget {
   }
 }
 
+/// "14 Mar", with the year only when it is not this year.
+String _shortDate(DateTime d) =>
+    DateFormat(d.year == DateTime.now().year ? 'd MMM' : 'd MMM y').format(d);
+
 /// Every weigh-in, newest first: date (and note), the change since the
 /// previous one, the weight, and a delete action.
 class _LogCard extends ConsumerWidget {
-  const _LogCard({required this.entries, required this.higherIsBetter});
+  const _LogCard({
+    required this.entries,
+    required this.higherIsBetter,
+    this.fastedLabels = const {},
+  });
 
   final List<BodyweightEntry> entries;
   final bool? higherIsBetter;
+
+  /// "Fasted 22 h" by weigh-in id, for the fasted ones.
+  final Map<int, String> fastedLabels;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -265,6 +319,7 @@ class _LogCard extends ConsumerWidget {
             entry: entries[i],
             previous: i + 1 < entries.length ? entries[i + 1] : null,
             higherIsBetter: higherIsBetter,
+            fastedLabel: fastedLabels[entries[i].id],
             onDelete: () async {
               final confirmed = await showAppConfirm(
                 context,
