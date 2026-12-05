@@ -3,6 +3,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/screens/fasting/widgets/fasted_vs_fed_tile.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workout_tracker/database/app_database.dart';
 import 'package:workout_tracker/models/fasting.dart';
@@ -185,7 +186,8 @@ void main() {
         expect(ring.complete, isFalse);
         expect(ring.progress, closeTo(860 / 960, 0.001));
         expect(find.text('Schedule'), findsOneWidget);
-        expect(find.text('Not enough sessions yet'), findsOneWidget);
+        // F7's tile in the stats row, with no sessions logged.
+        expect(find.text(FastedVsFedTile.notEnoughText), findsOneWidget);
         await unmount(tester);
       });
 

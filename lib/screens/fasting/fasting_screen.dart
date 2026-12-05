@@ -3,12 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../database/daos/fasting_dao.dart';
 import '../../models/fasting.dart';
+import '../../providers/fasted_training_providers.dart';
 import '../../providers/fasting_actions.dart';
 import '../../providers/fasting_providers.dart';
 import '../../utils/fasting_calculations.dart';
 import '../../widgets/ui/ui.dart';
 import 'fasting_plan_basis.dart';
 import 'widgets/end_fast_sheet.dart';
+import 'widgets/fasted_vs_fed_tile.dart';
 import 'widgets/fast_edit_sheet.dart';
 import 'widgets/fasting_hero_card.dart';
 import 'widgets/fasting_history_list.dart';
@@ -258,8 +260,9 @@ class _FastingContent extends ConsumerWidget {
         FastingStatsRow(
           streak: FastingCalculations.streak(spans, logs, schedule, now),
           stats: FastingCalculations.stats(spans, now),
-          // F7 (training context) fills the fasted-vs-fed tile here.
-          fastedVsFedTile: null,
+          fastedVsFedTile: FastedVsFedTile(
+            result: ref.watch(fastedVsFedProvider).valueOrNull,
+          ),
         ),
         const SizedBox(height: AppSpace.xl),
         const GroupLabel('History'),
