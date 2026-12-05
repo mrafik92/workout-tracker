@@ -58,6 +58,7 @@ class WeightGoalTile extends StatelessWidget {
     if (!vm.hasPlan) {
       return StatTile(
         icon: Icons.monitor_weight_outlined,
+        title: 'Bodyweight',
         value: '—',
         unit: 'kg',
         label: missingAboutYou
@@ -70,10 +71,11 @@ class WeightGoalTile extends StatelessWidget {
     final p = plan;
     return StatTile(
       icon: Icons.monitor_weight_outlined,
+      title: 'Bodyweight',
       value: current != null ? current.toStringAsFixed(1) : '—',
       unit: 'kg',
-      label: p != null ? 'Goal ${_kg(p.targetWeightKg)} kg' : 'Bodyweight',
-      trailing: WeightVerdictText(vm.verdict),
+      label: p != null ? 'Goal ${_kg(p.targetWeightKg)} kg' : 'Latest weigh-in',
+      status: WeightVerdictText(vm.verdict),
       onTap: onTap,
     );
   }
