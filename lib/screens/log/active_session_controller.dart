@@ -1,12 +1,16 @@
+import 'dart:math' show max;
+
 import 'package:drift/drift.dart' show Value;
 
 import '../../database/app_database.dart';
 import '../../models/exercise_tracking_mode.dart';
 import '../../models/next_wod_result.dart';
+import '../../models/weight_suggestion.dart';
 import '../../models/wod_item.dart';
 import '../../models/workout_progress.dart';
 import '../../utils/rir_conversion.dart';
 import 'models/session_models.dart';
+import 'session_formatters.dart';
 
 /// Snapshot of session progress used by the Review & Finish flow and the
 /// incomplete-finish warning. Derived from the actual planned item structure
@@ -130,6 +134,33 @@ class UpcomingSet {
 /// between exercises (spec §3 "Circuits").
 const int kCircuitStationSetupSeconds = 15;
 
+/// Work time the Ready estimate counts for one set that is not timed
+/// (spec 2026-12-05 §3 "Minutes").
+const int kEstimatedSecondsPerSet = 45;
+
+/// How a Ready row's change marker is drawn: [accent] for an increase,
+/// [muted] for everything else (spec 2026-12-05 §3).
+enum ReadyMarkerTone { accent, muted }
+
+/// What a Ready row says the suggestion asks for today: "+2.5 kg", "+1 rep",
+/// "+5 s", "Same", "New", "−2.5 kg".
+class ReadyMarker {
+  final String text;
+  final ReadyMarkerTone tone;
+
+  const ReadyMarker(this.text, this.tone);
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReadyMarker && other.text == text && other.tone == tone;
+
+  @override
+  int get hashCode => Object.hash(text, tone);
+
+  @override
+  String toString() => 'ReadyMarker($text, ${tone.name})';
+}
+
 /// The live workout's state and rules, without any UI (#44).
 ///
 /// Owns the session items, the logged set values and the progress cursors,
@@ -161,8 +192,24 @@ class ActiveSessionController {
   // ── Stage ────────────────────────────────────────────────────────────────
 
   /// The session-loop stage on screen. Saved with the progress; the screen
-  /// moves it with [enterStage].
-  SessionStage stage = SessionStage.lift;
+  /// moves it with [enterStage]. A new session begins in Ready and [start]
+  /// leaves it; [applyProgress] puts a resumed session straight into the
+  /// stage it was saved in.
+  SessionStage stage = SessionStage.ready;
+
+  /// When Start was pressed, in ms since epoch; null before Start, and after
+  /// resuming progress that was saved without it. Saved with the progress.
+  int? startedAtMs;
+
+  /// Starts the workout: leaves Ready for Lift and records the start time
+  /// ([nowMs], default now). Returns false and changes nothing when the
+  /// session is not in Ready, so a second tap cannot start it twice.
+  bool start({int? nowMs}) {
+    if (stage != SessionStage.ready) return false;
+    startedAtMs = nowMs ?? DateTime.now().millisecondsSinceEpoch;
+    enterStage(SessionStage.lift);
+    return true;
+  }
 
   /// When the current stage's timer ends, in ms since epoch; null for a
   /// stage without a timer (Lift, Finish).
@@ -177,13 +224,15 @@ class ActiveSessionController {
   /// The stage to resume [saved] into at [nowMs]: the saved stage while its
   /// timer is still running, Lift when it has no stage, no end time, an
   /// unknown stage, or an end time that has passed (spec §5 "Resume").
+  /// Never Ready: a saved session has been started.
   static SessionStage resumeStage(WorkoutProgress saved, {required int nowMs}) {
     final name = saved.stage;
     final endsAt = saved.stageEndsAtMs;
     if (name == null || endsAt == null || endsAt <= nowMs) {
       return SessionStage.lift;
     }
-    return SessionStage.values.asNameMap()[name] ?? SessionStage.lift;
+    final stage = SessionStage.values.asNameMap()[name] ?? SessionStage.lift;
+    return stage == SessionStage.ready ? SessionStage.lift : stage;
   }
 
   int _nextItemId = 0;
@@ -642,6 +691,7 @@ class ActiveSessionController {
         savedAtMs: savedAtMs,
         stage: stage.name,
         stageEndsAtMs: stageEndsAtMs,
+        startedAtMs: startedAtMs,
       );
 
   static SavedSlot _savedSlot(WodExerciseEntry e) => SavedSlot(
@@ -661,6 +711,7 @@ class ActiveSessionController {
       resumed,
       endsAtMs: resumed == SessionStage.lift ? null : saved.stageEndsAtMs,
     );
+    startedAtMs = saved.startedAtMs;
     for (final entry in _savedSetsBySlot(saved).entries) {
       setData[entry.key] = [
         for (final s in entry.value)
@@ -824,4 +875,262 @@ class ActiveSessionController {
       }
     }
   }
+  // ── Ready ────────────────────────────────────────────────────────────────
+  //
+  // The rules behind the Ready stage (spec 2026-12-05 §3). The screen feeds
+  // their results to the Ready view; none of them changes the session.
+
+  /// Every exercise slot that is not skipped, in plan order; a circuit gives
+  /// each of its exercises.
+  Iterable<WodExerciseEntry> get plannedEntries sync* {
+    for (final si in items) {
+      if (si.skipped) continue;
+      switch (si.wodItem) {
+        case StandaloneWodExercise(:final entry):
+          yield entry;
+        case WodCircuit(:final exercises):
+          yield* exercises;
+      }
+    }
+  }
+
+  /// The focus line for suggestions of [types], one per exercise (spec §3
+  /// table, first match wins). Null for a workout with no exercises.
+  static String? focusLine(List<SuggestionType> types) {
+    if (types.isEmpty) return null;
+    final m = types.length;
+    if (types.every((t) => t == SuggestionType.noHistory)) {
+      return 'First run. Find your working weights.';
+    }
+    final heavier = types.where((t) => t == SuggestionType.increase).length;
+    if (heavier > 0) return 'Add weight on $heavier of $m lifts today';
+    final moreReps =
+        types.where((t) => t == SuggestionType.increaseReps).length;
+    if (moreReps > 0) return 'Add reps on $moreReps of $m lifts today';
+    if (types.contains(SuggestionType.decrease)) {
+      return 'Lighter today. Own every rep.';
+    }
+    return 'Match last time, cleaner.';
+  }
+
+  /// [focusLine] for this workout's exercises.
+  String? get readyFocusLine =>
+      focusLine([for (final e in plannedEntries) e.suggestion.type]);
+
+  /// The change a Ready row shows for an exercise (spec §3): today's first
+  /// set ([today]) against the last session's first set ([last]), in the
+  /// unit the suggestion moves. "New" for no history, "Same" for maintain.
+  ///
+  /// A weighted exercise shows kg for [SuggestionType.increase] and
+  /// [SuggestionType.decrease] and reps for [SuggestionType.increaseReps];
+  /// a bodyweight one shows reps; a timed one seconds. When the values do
+  /// not show the change (missing, equal, or moved the other way, e.g. an
+  /// increase whose new weight is not set yet) it says so in words: "Add
+  /// weight", "Add reps", "Add time", "Lighter", "Fewer reps", "Shorter".
+  static ReadyMarker changeMarker({
+    required ExerciseTrackingMode mode,
+    required SuggestionType type,
+    SetData? last,
+    SetData? today,
+  }) {
+    switch (type) {
+      case SuggestionType.noHistory:
+        return const ReadyMarker('New', ReadyMarkerTone.muted);
+      case SuggestionType.maintain:
+        return const ReadyMarker('Same', ReadyMarkerTone.muted);
+      case SuggestionType.increase:
+      case SuggestionType.increaseReps:
+      case SuggestionType.decrease:
+        break;
+    }
+    final up = type != SuggestionType.decrease;
+    final tone = up ? ReadyMarkerTone.accent : ReadyMarkerTone.muted;
+    final byReps = mode == ExerciseTrackingMode.bodyweightReps ||
+        (mode == ExerciseTrackingMode.weightedReps &&
+            type == SuggestionType.increaseReps);
+
+    String? delta;
+    if (last != null && today != null) {
+      if (mode == ExerciseTrackingMode.timed) {
+        delta = _signed(today.durationSeconds - last.durationSeconds, up,
+            (v) => '${fmtW(v)} s');
+      } else if (byReps) {
+        delta = _signed(today.reps - last.reps, up,
+            (v) => v == 1 ? '1 rep' : '${fmtW(v)} reps');
+      } else {
+        final kg = ((today.weightKg - last.weightKg) * 100).round() / 100;
+        delta = _signed(kg, up, (v) => '${fmtW(v)} kg');
+      }
+    }
+    if (delta != null) return ReadyMarker(delta, tone);
+
+    final words = switch (mode) {
+      ExerciseTrackingMode.timed => up ? 'Add time' : 'Shorter',
+      _ when byReps => up ? 'Add reps' : 'Fewer reps',
+      _ => up ? 'Add weight' : 'Lighter',
+    };
+    return ReadyMarker(words, tone);
+  }
+
+  /// "+2.5 kg" / "−1 rep" for a change [d] in the direction [up]; null when
+  /// [d] is zero or goes the other way.
+  static String? _signed(num d, bool up, String Function(double) unit) {
+    if (d == 0 || (d > 0) != up) return null;
+    return '${d > 0 ? '+' : '−'}${unit(d.abs().toDouble())}';
+  }
+
+  /// [changeMarker] for [entry], with today's first set taken from this
+  /// session's values. [lastFirstSet] is the last session's first set.
+  ReadyMarker markerFor(WodExerciseEntry entry, {SetData? lastFirstSet}) {
+    final sets = setData[entry.templateExercise.id];
+    return changeMarker(
+      mode: entry.exercise.mode,
+      type: entry.suggestion.type,
+      last: lastFirstSet,
+      today: sets == null || sets.isEmpty ? null : sets.first,
+    );
+  }
+
+  /// A Ready row's line under the name: "3 × 8–12 · 82.5 kg" (sets, rep
+  /// range or hold time, and the first set's load when it has one). [sets]
+  /// overrides the planned sets, e.g. with a circuit's rounds.
+  static String exerciseSummary(
+    WodExerciseEntry entry, {
+    int? sets,
+    SetData? first,
+  }) {
+    final te = entry.templateExercise;
+    final lo = te.repRangeMin;
+    final hi = te.repRangeMax;
+    final String? range;
+    if (entry.exercise.isTimedMode) {
+      range = lo <= 0
+          ? null
+          : hi > lo
+              ? '${fmtSec(lo)}–${fmtSec(hi)}'
+              : fmtSec(lo);
+    } else {
+      range = lo <= 0 && hi <= 0
+          ? null
+          : hi > lo
+              ? '$lo–$hi'
+              : '${max(lo, hi)}';
+    }
+    final n = sets ?? te.targetSets;
+    final load = entry.exercise.isWeightedReps &&
+            first != null &&
+            first.weightKg > 0
+        ? '${fmtW(first.weightKg)} kg'
+        : null;
+    return [
+      range == null ? '$n ${n == 1 ? 'set' : 'sets'}' : '$n × $range',
+      ?load,
+    ].join(' · ');
+  }
+
+  /// [exerciseSummary] for [entry], with its first set from this session.
+  String readySummary(WodExerciseEntry entry, {int? sets}) {
+    final values = setData[entry.templateExercise.id];
+    return exerciseSummary(
+      entry,
+      sets: sets,
+      first: values == null || values.isEmpty ? null : values.first,
+    );
+  }
+
+  /// A set's values as Ready shows them: "50 kg × 8", "12 reps", "0:45";
+  /// null when the set has none yet.
+  static String? setValues(ExerciseTrackingMode mode, SetData? d) {
+    if (d == null) return null;
+    return switch (mode) {
+      ExerciseTrackingMode.weightedReps =>
+        d.reps > 0 ? '${fmtW(d.weightKg)} kg × ${d.reps}' : null,
+      ExerciseTrackingMode.bodyweightReps =>
+        d.reps > 0 ? '${d.reps} reps' : null,
+      ExerciseTrackingMode.timed =>
+        d.durationSeconds > 0 ? fmtSec(d.durationSeconds) : null,
+    };
+  }
+
+  /// The line under Start: "First: Overhead Press · 50 kg × 8" (the values
+  /// left out when the set has none). Null when there is nothing to do.
+  String? get readyFirstLine {
+    final next = upcomingSet;
+    if (next == null) return null;
+    final values = setValues(next.entry.exercise.mode, next.values);
+    return [
+      'First: ${next.entry.exercise.name}',
+      ?values,
+    ].join(' · ');
+  }
+
+  /// The line under Resume: "Incline DB Bench Press · set 1 of 3" ("round"
+  /// in a circuit). Null when nothing is left to do.
+  String? get resumeLine {
+    final next = upcomingSet;
+    if (next == null) return null;
+    final unit = next.circuitExerciseIdx == null ? 'set' : 'round';
+    return '${next.entry.exercise.name} · $unit ${next.setNumber} of '
+        '${next.totalSets}';
+  }
+
+  /// "Minutes, about" (spec §3): for every set that is not skipped,
+  /// [kEstimatedSecondsPerSet] of work (a timed set: its target), plus the
+  /// rest that follows it and the set-up at every exercise change, by the
+  /// same rules as [advanceAfterDoneSet]; rounded by [roundEstimate].
+  /// [defaultRestSeconds] and [setupSeconds] are the workout's.
+  int estimateMinutes({
+    required int defaultRestSeconds,
+    int setupSeconds = 0,
+  }) {
+    // Walk a copy, so the real cursors don't move.
+    final walk = ActiveSessionController();
+    for (final si in items) {
+      walk.items.add(SessionItem(
+        id: si.id,
+        wodItem: si.wodItem,
+        skipped: si.skipped,
+        isAdHoc: si.isAdHoc,
+      )..skippedSets.addAll(si.skippedSets));
+    }
+    final first = walk._nextUnskippedItem(0);
+    if (first >= walk.items.length) return roundEstimate(0);
+    walk.activateItemAt(first);
+
+    var seconds = 0;
+    // Each pass logs one set; the bound only guards against a malformed plan.
+    for (var guard = 0; guard < 10000; guard++) {
+      final item = walk.items[walk.currentItemIdx];
+      final setIdx = walk.currentSetIdx;
+      final skipped =
+          item.wodItem is StandaloneWodExercise && item.skippedSets.contains(setIdx);
+      if (!skipped && _totalSets(item) > 0) {
+        final entry = walk.currentEntry;
+        seconds += entry.exercise.isTimedMode
+            ? _targetSeconds(entry, setIdx)
+            : kEstimatedSecondsPerSet;
+      }
+      final outcome = walk.advanceAfterDoneSet(
+        defaultRestSeconds: defaultRestSeconds,
+        setupSeconds: setupSeconds,
+      );
+      seconds += outcome.restStageSeconds + outcome.setupSeconds;
+      if (outcome.workoutDone) break;
+    }
+    return roundEstimate(seconds);
+  }
+
+  /// A timed set's target: its prefilled time, else the low end of the range.
+  int _targetSeconds(WodExerciseEntry entry, int setIdx) {
+    final sets = setData[entry.templateExercise.id];
+    final planned = sets != null && setIdx < sets.length
+        ? sets[setIdx].durationSeconds
+        : 0;
+    if (planned > 0) return planned;
+    return max(0, entry.templateExercise.repRangeMin);
+  }
+
+  /// [seconds] in minutes, rounded to the nearest 5 and never below 5.
+  static int roundEstimate(int seconds) =>
+      max(5, (seconds / 60 / 5).round() * 5);
 }

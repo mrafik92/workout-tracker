@@ -310,6 +310,9 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
 
     // Build mutable session items from the original result
     _s.addPlannedItems(widget.result);
+    // Until the Ready stage is wired (plan R6) the session starts at once,
+    // as before; a resume below replaces the stage with the saved one.
+    _s.start();
 
     final saved =
         await WorkoutProgressStore.load(widget.result.wodTemplate.id);
@@ -510,6 +513,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
         _startSetUp(outcome.setupSeconds, followsSet: true);
       case SessionStage.finish:
         _enterFinish(followsSet: true);
+      case SessionStage.ready:
       case SessionStage.lift:
       case SessionStage.hold:
         _enterLift();

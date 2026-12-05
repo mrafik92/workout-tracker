@@ -11,7 +11,8 @@ class WorkoutProgress {
   /// - 2: [sets] keyed by the slot's template-exercise id (#41), so the same
   ///   exercise twice in one workout keeps separate sets. The optional
   ///   [stage] / [stageEndsAtMs] fields came later without a bump: readers
-  ///   that don't know them ignore them, and their absence means Lift.
+  ///   that don't know them ignore them, and their absence means Lift. So
+  ///   did [startedAtMs]: its absence means the start is unknown.
   static const int currentVersion = 2;
 
   /// The format version this blob was decoded from.
@@ -39,6 +40,12 @@ class WorkoutProgress {
   final String? stage;
   final int? stageEndsAtMs;
 
+  /// When the workout was started (Start on the Ready stage), in ms since
+  /// epoch (local clock), so the elapsed time survives a resume. Optional:
+  /// blobs written before it have none, and the clock then counts from the
+  /// resume.
+  final int? startedAtMs;
+
   const WorkoutProgress({
     this.version = currentVersion,
     required this.itemIdx,
@@ -49,6 +56,7 @@ class WorkoutProgress {
     this.savedAtMs,
     this.stage,
     this.stageEndsAtMs,
+    this.startedAtMs,
   });
 
   Map<String, dynamic> toJson() => {
@@ -64,6 +72,7 @@ class WorkoutProgress {
         if (savedAtMs != null) 'savedAt': savedAtMs,
         if (stage != null) 'stage': stage,
         if (stageEndsAtMs != null) 'stageEndsAt': stageEndsAtMs,
+        if (startedAtMs != null) 'startedAt': startedAtMs,
       };
 
   /// Decodes [json]. Throws [FormatException] when it isn't a progress blob.
@@ -90,6 +99,7 @@ class WorkoutProgress {
         savedAtMs: (json['savedAt'] as num?)?.toInt(),
         stage: json['stage'] as String?,
         stageEndsAtMs: (json['stageEndsAt'] as num?)?.toInt(),
+        startedAtMs: (json['startedAt'] as num?)?.toInt(),
       );
     } on FormatException {
       rethrow;
