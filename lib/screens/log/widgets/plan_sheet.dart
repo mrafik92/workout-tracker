@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../widgets/ui/ui.dart';
+import 'session_top_bar.dart';
 
 // ─── View model ─────────────────────────────────────────────────────────────
 //
@@ -380,12 +381,11 @@ class _PlanItemTile extends StatelessWidget {
       final ex = item.exercise!;
       final open = expanded.contains(itemKey);
       children.add(
-        _PlanRow(
+        PlanRow(
           name: ex.name,
           summary: ex.summary,
           thumbnail: ex.thumbnail,
           state: state,
-          expanded: open,
           onTap: _tapFor(ex, itemKey),
           onActions: state == PlanItemState.done
               ? null
@@ -406,12 +406,11 @@ class _PlanItemTile extends StatelessWidget {
       }
     } else {
       children.add(
-        _PlanRow(
+        PlanRow(
           name: item.circuitName!,
           summary: item.circuitSummary!,
           thumbnail: const Icon(Icons.repeat_rounded),
           state: state,
-          expanded: false,
           onTap: state == PlanItemState.todo && onJump != null
               ? () => onJump!(index)
               : null,
@@ -428,13 +427,12 @@ class _PlanItemTile extends StatelessWidget {
         children.add(
           Padding(
             padding: const EdgeInsets.only(left: AppSpace.xl),
-            child: _PlanRow(
+            child: PlanRow(
               name: ex.name,
               summary: ex.summary,
               thumbnail: ex.thumbnail,
               state: state,
               compact: true,
-              expanded: open,
               onTap: ex.loggedSets.isEmpty ? null : () => onToggle(key),
               onActions: state == PlanItemState.done
                   ? null
@@ -479,123 +477,172 @@ class _PlanItemTile extends StatelessWidget {
   }
 }
 
-/// One line of the plan: thumbnail, name, summary, then a check (done), the
-/// dots and the drag handle.
-class _PlanRow extends StatelessWidget {
-  const _PlanRow({
+/// One line of the plan: thumbnail, name, summary, then a check (done), an
+/// optional [trailing] widget, the dots and the drag handle. The plan sheet
+/// and the Ready view (`ready_view.dart`) both draw their rows with it.
+///
+/// Colours come from the nearest [SessionInk] when there is one (a stage
+/// view inside a `StateFlood`), else from the theme (the plan sheet).
+class PlanRow extends StatelessWidget {
+  const PlanRow({
+    super.key,
     required this.name,
     required this.summary,
-    required this.thumbnail,
-    required this.state,
-    required this.expanded,
-    required this.onTap,
-    required this.onActions,
-    required this.dragIndex,
+    this.thumbnail,
+    this.state = PlanItemState.todo,
+    this.onTap,
+    this.onActions,
+    this.dragIndex,
     this.compact = false,
     this.actionsLabel,
+    this.trailing,
+    this.height,
+    this.thumbnailSize,
+    this.padding = const EdgeInsets.symmetric(horizontal: AppSpace.sm),
+    this.divider = false,
   });
 
   final String name;
   final String summary;
+
+  /// The figure or icon, clipped to a rounded inset tile.
   final Widget? thumbnail;
   final PlanItemState state;
-  final bool expanded;
   final VoidCallback? onTap;
+
+  /// The dots; none when null.
   final VoidCallback? onActions;
+
+  /// The index `ReorderableDragStartListener` gets; no handle when null.
   final int? dragIndex;
+
+  /// A circuit's exercise: a shorter row and a smaller tile.
   final bool compact;
   final String? actionsLabel;
+
+  /// Shown after the name and summary (the Ready view's change marker).
+  final Widget? trailing;
+
+  /// Overrides the row's height (68, or 56 when [compact]).
+  final double? height;
+
+  /// Overrides the tile's side (48, or 40 when [compact]).
+  final double? thumbnailSize;
+
+  /// Space at the row's left and right.
+  final EdgeInsetsGeometry padding;
+
+  /// A hairline above the row.
+  final bool divider;
+
+  /// The tile's side and the row's height at full size and compact.
+  static const double thumbSize = 48;
+  static const double compactThumbSize = 40;
+  static const double rowHeight = 68;
+  static const double compactRowHeight = 56;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     final t = context.type;
+    final ink = SessionInk.maybeOf(context);
+    final text = ink?.text ?? c.text;
+    final muted = ink?.muted ?? c.textMuted;
+    final tile = ink?.raised(context) ?? c.surfaceHigh;
+    final success = ink?.success(context) ?? c.success;
     final current = state == PlanItemState.current;
     final finished =
         state == PlanItemState.done || state == PlanItemState.skipped;
-    final thumb = compact ? 40.0 : 48.0;
+    final thumb = thumbnailSize ?? (compact ? compactThumbSize : thumbSize);
 
     final nameStyle = t.body.copyWith(
       fontWeight: current ? FontWeight.w700 : FontWeight.w600,
-      color: finished ? c.textMuted : c.text,
+      color: finished ? muted : text,
     );
 
-    Widget row = SizedBox(
-      height: compact ? 56 : 68,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
-        child: Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadius.control),
-              child: Container(
-                width: thumb,
-                height: thumb,
-                color: c.surfaceHigh,
-                alignment: Alignment.center,
-                child: IconTheme.merge(
-                  data: IconThemeData(color: c.textMuted, size: 20),
-                  child: thumbnail ?? const SizedBox.shrink(),
-                ),
+    Widget row = Container(
+      height: height ?? (compact ? compactRowHeight : rowHeight),
+      padding: padding,
+      decoration: divider
+          ? BoxDecoration(
+              border: Border(top: BorderSide(color: c.divider)),
+            )
+          : null,
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.control),
+            child: Container(
+              width: thumb,
+              height: thumb,
+              color: tile,
+              alignment: Alignment.center,
+              child: IconTheme.merge(
+                data: IconThemeData(color: muted, size: 20),
+                child: thumbnail ?? const SizedBox.shrink(),
               ),
             ),
-            const SizedBox(width: AppSpace.md),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    name,
-                    style: nameStyle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    summary,
-                    style: t.meta,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
+          ),
+          const SizedBox(width: AppSpace.md),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  style: nameStyle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  summary,
+                  style: t.meta.copyWith(color: muted),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          if (state == PlanItemState.done && !compact)
+            Padding(
+              padding: const EdgeInsets.only(
+                left: AppSpace.sm,
+                right: AppSpace.md,
+              ),
+              child: Semantics(
+                label: 'Done',
+                child: Icon(Icons.check_rounded, size: 20, color: success),
               ),
             ),
-            if (state == PlanItemState.done && !compact)
-              Padding(
-                padding: const EdgeInsets.only(
-                  left: AppSpace.sm,
-                  right: AppSpace.md,
-                ),
-                child: Semantics(
-                  label: 'Done',
-                  child: Icon(Icons.check_rounded, size: 20, color: c.success),
-                ),
-              ),
-            if (onActions != null)
-              IconAction.bare(
-                icon: Icons.more_horiz_rounded,
-                tooltip: actionsLabel ?? '$name actions',
-                onPressed: onActions,
-              ),
-            if (dragIndex != null)
-              ReorderableDragStartListener(
-                index: dragIndex!,
-                child: Semantics(
-                  label: 'Drag to reorder $name',
-                  child: SizedBox(
-                    width: 32,
-                    height: 44,
-                    child: Icon(
-                      Icons.drag_handle_rounded,
-                      size: 20,
-                      color: c.textMuted,
-                    ),
-                  ),
-                ),
-              ),
+          if (trailing != null) ...[
+            const SizedBox(width: AppSpace.sm),
+            trailing!,
           ],
-        ),
+          if (onActions != null)
+            IconAction.bare(
+              icon: Icons.more_horiz_rounded,
+              tooltip: actionsLabel ?? '$name actions',
+              onPressed: onActions,
+            ),
+          if (dragIndex != null)
+            ReorderableDragStartListener(
+              index: dragIndex!,
+              child: Semantics(
+                label: 'Drag to reorder $name',
+                child: SizedBox(
+                  width: 32,
+                  height: 44,
+                  child: Icon(
+                    Icons.drag_handle_rounded,
+                    size: 20,
+                    color: muted,
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
 
@@ -603,7 +650,7 @@ class _PlanRow extends StatelessWidget {
       row = InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(AppRadius.button),
-        highlightColor: c.pressedOverlay,
+        highlightColor: ink?.pressedOverlay ?? c.pressedOverlay,
         splashColor: Colors.transparent,
         child: row,
       );
@@ -634,7 +681,7 @@ class _LoggedSetRow extends StatelessWidget {
           child: Padding(
             // Lines up with the name: row padding + thumbnail + gap.
             padding: const EdgeInsets.fromLTRB(
-              AppSpace.sm + 48 + AppSpace.md,
+              AppSpace.sm + PlanRow.thumbSize + AppSpace.md,
               0,
               AppSpace.sm,
               0,
