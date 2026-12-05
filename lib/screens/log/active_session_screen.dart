@@ -38,6 +38,7 @@ import 'widgets/rest_view.dart';
 import 'widgets/rir_row.dart';
 import 'widgets/session_top_bar.dart';
 import 'widgets/set_up_view.dart';
+import 'widgets/stage_motion.dart';
 import 'widgets/ready_view.dart';
 import 'widgets/countdown_overlay.dart';
 import 'widgets/coaching_note_popover.dart';
@@ -75,7 +76,7 @@ class ActiveSessionScreen extends ConsumerStatefulWidget {
 }
 
 class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
-    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+    with WidgetsBindingObserver, TickerProviderStateMixin {
   // ── Data maps ─────────────────────────────────────────────────────────────────
   /// Session items, logged values, cursors and the rules that move them.
   /// Replaced by a fresh one on "Start over".
@@ -94,6 +95,32 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   /// over the target. One controller, so only the flood's clip repaints
   /// between the once-a-second rebuilds.
   late final AnimationController _level = AnimationController(vsync: this);
+
+  /// How long the rise at the start of the current Rest or Set up lasts
+  /// (motion spec §5): the level runs [RiseThenDrain] and is still rising
+  /// while its elapsed time is under this. Null when the level only drains.
+  Duration? _riseLength;
+
+  // ── Stage motion (motion spec §5) ──────────────────────────────────────────────
+  /// The stage views fade in over [AppMotion.quick] on a stage change. One
+  /// controller, so both copies under the flood show the same frame.
+  late final AnimationController _viewFade =
+      AnimationController(vsync: this, value: 1);
+
+  /// The chalk over Ready after Start or Resume: rises to 1, then drains
+  /// back to 0 from the first stage.
+  late final AnimationController _reveal = AnimationController(vsync: this);
+
+  /// True while the chalk is on screen (rising or draining).
+  bool _revealing = false;
+
+  /// True while the chalk rises: input is ignored, for this part only.
+  bool _revealRising = false;
+
+  /// The last Ready view built, and the one held on screen under the rising
+  /// chalk (the session has already started; the view swaps at full).
+  Widget? _lastReady;
+  Widget? _heldReady;
 
   /// The set the Rest stage reports on ("Set 2 logged", "New best"), and
   /// the one its RIR row writes to. Null after a resume into a rest.
@@ -134,8 +161,26 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
 
   @override
   void setState(VoidCallback fn) {
+    final before = _shownStage;
     super.setState(fn);
     _planRevision.value++;
+    final after = _shownStage;
+    if (before != after) _fadeInStage(before, after);
+  }
+
+  /// Fades the new stage's view in (motion spec §5, `quick`). Leaving or
+  /// arriving on Ready does not fade: Ready has its own arrival, and Start
+  /// swaps under the chalk. A set change inside Lift is no stage change.
+  void _fadeInStage(SessionStage before, SessionStage after) {
+    if (_loading ||
+        before == SessionStage.ready ||
+        after == SessionStage.ready ||
+        AppMotion.reduced(context)) {
+      _viewFade.value = 1;
+      return;
+    }
+    _viewFade.duration = AppMotion.quick;
+    _viewFade.forward(from: 0);
   }
 
   // ── Stage timer (Rest and Set up) ──────────────────────────────────────────────
@@ -209,6 +254,8 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     _countdownTimer?.cancel();
     _doneGuardTimer?.cancel();
     _level.dispose();
+    _viewFade.dispose();
+    _reveal.dispose();
     _planRevision.dispose();
     _sound.dispose();
     NotificationService.cancelRestTimerAlert();
@@ -493,6 +540,8 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     if (_loading || _s.items.isEmpty || _s.allExercisesDone) return;
     if (_doneGuard) return;
     _armDoneGuard();
+    // Hold → Rest (or Set up): the flood rises from where the hold left it.
+    final riseFrom = _s.stage == SessionStage.hold ? _level.value : 0.0;
     final entry = _s.currentEntry;
     final slotId = entry.templateExercise.id;
     final setIdx = _s.currentSetIdx;
@@ -524,10 +573,10 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     _setupAfterRest = outcome.setupSeconds;
     switch (outcome.nextStage) {
       case SessionStage.rest:
-        _startRest(outcome.restStageSeconds);
+        _startRest(outcome.restStageSeconds, riseFrom: riseFrom);
       case SessionStage.setUp:
         _setupAfterRest = 0;
-        _startSetUp(outcome.setupSeconds, followsSet: true);
+        _startSetUp(outcome.setupSeconds, followsSet: true, riseFrom: riseFrom);
       case SessionStage.finish:
         _enterFinish(followsSet: true);
       case SessionStage.ready:
@@ -624,7 +673,15 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   /// Starts the Set up stage for the set at the cursor: [seconds] to go,
   /// out of [total] (default [seconds]). The white level drains like a
   /// rest's; at zero the go sound plays and Lift follows (spec §3, §5).
-  void _startSetUp(int seconds, {int? total, bool followsSet = false}) {
+  ///
+  /// The chalk rises from [riseFrom] to full first (motion spec §5); the
+  /// rise is taken out of the drain, so the set-up ends when it always did.
+  void _startSetUp(
+    int seconds, {
+    int? total,
+    bool followsSet = false,
+    double riseFrom = 0,
+  }) {
     _stageTimer?.cancel();
     final endsAt = DateTime.now().add(Duration(seconds: seconds));
     _stageEndsAt = endsAt;
@@ -634,7 +691,8 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       _setUpFollowsSet = followsSet;
       _s.enterStage(SessionStage.setUp, endsAtMs: endsAt.millisecondsSinceEpoch);
     });
-    _drainLevel(seconds);
+    _level.value = riseFrom;
+    _drainLevel(seconds, rise: AppMotion.of(context, AppMotion.rise));
     unawaited(_saveProgress());
     _updateNotification();
     final next = _s.upcomingSet;
@@ -701,7 +759,11 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
 
   // ── Rest timer ────────────────────────────────────────────────────────────────
 
-  void _startRest(int seconds) {
+  /// Starts the Rest stage: [seconds] to go. The flood rises from
+  /// [riseFrom] (0 from Lift, the hold's level from Hold) to full, then
+  /// drains linearly for the time left (motion spec §5); the rest still
+  /// ends [seconds] from now.
+  void _startRest(int seconds, {double riseFrom = 0}) {
     _stageTimer?.cancel();
     final endsAt = DateTime.now().add(Duration(seconds: seconds));
     _stageEndsAt = endsAt;
@@ -710,7 +772,8 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       _stageSecondsLeft = seconds;
       _s.enterStage(SessionStage.rest, endsAtMs: endsAt.millisecondsSinceEpoch);
     });
-    _drainLevel(seconds);
+    _level.value = riseFrom;
+    _drainLevel(seconds, rise: AppMotion.of(context, AppMotion.rise));
     unawaited(_saveProgress());
     _updateNotification();
     NotificationService.scheduleRestTimerAlert(
@@ -745,17 +808,40 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     });
   }
 
-  /// Drains the flood from the share of the rest still left to empty over
-  /// [seconds].
-  void _drainLevel(int seconds) {
+  /// Drains the flood from the share of the stage still left to empty over
+  /// [seconds]. With a [rise], the level first rises from where it is to
+  /// that share (`weight`) and drains over what is left of [seconds], so it
+  /// is empty at the same moment either way (motion spec §4 "Timers stay
+  /// honest"). Without one, it jumps to the share.
+  void _drainLevel(int seconds, {Duration rise = Duration.zero}) {
     _level.stop();
+    _riseLength = null;
     if (_stageTotalSeconds <= 0 || seconds <= 0) {
       _level.value = 0;
       return;
     }
-    _level.value = (seconds / _stageTotalSeconds).clamp(0.0, 1.0);
-    _level.animateTo(0,
-        duration: Duration(seconds: seconds), curve: Curves.linear);
+    final peak = (seconds / _stageTotalSeconds).clamp(0.0, 1.0);
+    final total = Duration(seconds: seconds);
+    if (rise <= Duration.zero || rise >= total) {
+      _level.value = peak;
+      _level.animateTo(0, duration: total, curve: Curves.linear);
+      return;
+    }
+    _riseLength = rise;
+    _level.animateWith(RiseThenDrain(
+      from: _level.value,
+      peak: peak,
+      rise: rise,
+      total: total,
+    ));
+  }
+
+  /// What is left of the rise the level is in, or zero when it has risen.
+  Duration _riseLeft() {
+    final length = _riseLength;
+    if (length == null || !_level.isAnimating) return Duration.zero;
+    final elapsed = _level.lastElapsedDuration ?? Duration.zero;
+    return elapsed < length ? length - elapsed : Duration.zero;
   }
 
   /// −15 / +15 on the rest or the set-up. The total grows when the stage
@@ -780,7 +866,9 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       if (left > _stageTotalSeconds) _stageTotalSeconds = left;
       _s.enterStage(stage, endsAtMs: endsAt.millisecondsSinceEpoch);
     });
-    _drainLevel(left);
+    // During the rise, the level keeps rising (now to the new share) for
+    // what is left of it, then drains to the new end.
+    _drainLevel(left, rise: _riseLeft());
     unawaited(_saveProgress());
     _updateNotification();
     if (stage != SessionStage.rest) return;
@@ -993,8 +1081,12 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   void _startWorkout() {
     if (_loading || _resumeForm) return;
     var started = false;
-    setState(() => started = _s.start());
+    setState(() {
+      started = _s.start();
+      if (started) _holdReadyForReveal();
+    });
     if (!started) return; // A second tap.
+    _playReveal();
     _armDoneGuard();
     unawaited(HapticFeedback.heavyImpact());
     unawaited(_sound.playGoSound());
@@ -1008,13 +1100,52 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   Future<void> _resumeWorkout() async {
     if (_loading || !_resumeForm) return;
     _s.startedAtMs ??= DateTime.now().millisecondsSinceEpoch;
-    setState(() => _resumeForm = false);
+    setState(() {
+      _holdReadyForReveal();
+      _resumeForm = false;
+    });
+    _playReveal();
     _armDoneGuard();
     unawaited(HapticFeedback.heavyImpact());
     unawaited(_sound.playGoSound());
     _restoreStage();
     // The session's logged sets count towards the bests from here on.
     await _refreshAllPrBaselines();
+  }
+
+  /// Keeps the Ready view on screen while the chalk rises over it (motion
+  /// spec §5 "Start"): the session starts on the press, the view swaps when
+  /// the chalk is full. Under reduced motion it swaps at once. Call inside
+  /// the [setState] that starts the session.
+  void _holdReadyForReveal() {
+    if (_revealing || AppMotion.reduced(context)) return;
+    _heldReady = _lastReady;
+  }
+
+  /// Plays the chalk after Start or Resume: it rises over Ready (`rise`,
+  /// `weight`), with input ignored; at full the first stage takes Ready's
+  /// place; then the chalk drains away (`settle`, `drain`).
+  void _playReveal() {
+    if (_heldReady == null || _revealing) return;
+    setState(() {
+      _revealing = true;
+      _revealRising = true;
+    });
+    _reveal.value = 0;
+    _reveal
+        .animateTo(1, duration: AppMotion.rise, curve: AppMotion.weight)
+        .then((_) {
+      if (!mounted) return;
+      setState(() {
+        _heldReady = null;
+        _revealRising = false;
+      });
+      _reveal
+          .animateTo(0, duration: AppMotion.settle, curve: AppMotion.drain)
+          .then((_) {
+        if (mounted) setState(() => _revealing = false);
+      });
+    });
   }
 
   /// Picks the stage back up after a resume: a rest or set-up whose timer
@@ -2228,7 +2359,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   /// to lift, so that is Finish whatever the saved stage says; a Set up with
   /// nothing left to set up shows as Lift.
   SessionStage get _shownStage {
-    if (_onReady) return SessionStage.ready;
+    if (_onReady || _heldReady != null) return SessionStage.ready;
     if (_s.items.isNotEmpty && _s.allExercisesDone) return SessionStage.finish;
     return switch (_s.stage) {
       SessionStage.rest => SessionStage.rest,
@@ -2265,28 +2396,36 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
 
     return Scaffold(
       backgroundColor: floods.ground.flood,
-      body: Stack(
-        children: [
-          Positioned.fill(
-            // Built twice by the flood: nothing below holds a GlobalKey.
-            child: StateFlood(
-              flood: flood,
-              level: _level,
-              child: SafeArea(
-                child: _loading
-                    ? const Center(child: CircularProgressIndicator())
-                    : _stageLayout(context, stage),
+      // Input is ignored while the chalk rises after Start, and only then.
+      body: AbsorbPointer(
+        absorbing: _revealRising,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              // Built twice by the flood: nothing below holds a GlobalKey.
+              child: StateFlood(
+                flood: flood,
+                level: _level,
+                child: SafeArea(
+                  child: _loading
+                      ? const Center(child: CircularProgressIndicator())
+                      : _stageLayout(context, stage),
+                ),
               ),
             ),
-          ),
-          if (_countingDown && !_loading && _s.items.isNotEmpty)
-            CountdownOverlay(
-              secondsLeft: _countdownLeft,
-              exerciseName: _s.currentEntry.exercise.name,
-              setLabel: _s.circuitContext ?? 'Set ${_s.currentSetIdx + 1} / ${_s.currentEntry.templateExercise.targetSets}',
-              circuitNextLabel: _s.circuitNextLabel,
-            ),
-        ],
+            if (_countingDown && !_loading && _s.items.isNotEmpty)
+              CountdownOverlay(
+                secondsLeft: _countdownLeft,
+                exerciseName: _s.currentEntry.exercise.name,
+                setLabel: _s.circuitContext ?? 'Set ${_s.currentSetIdx + 1} / ${_s.currentEntry.templateExercise.targetSets}',
+                circuitNextLabel: _s.circuitNextLabel,
+              ),
+            if (_revealing)
+              Positioned.fill(
+                child: RevealCurtain(level: _reveal, color: floods.setUp.flood),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -2298,15 +2437,20 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
           child: child,
         );
     // Ready stands alone, placed like Lift, so Start lands where Done is.
+    // After Start, the Ready view is held under the rising chalk.
     if (stage == SessionStage.ready) {
+      final ready = _heldReady ?? (_lastReady = _readyView(context));
       return Padding(
         padding: const EdgeInsets.only(bottom: AppSpace.lg),
-        child: margins(_readyView(context)),
+        child: margins(ready),
       );
     }
+    // The stage views fade in on a stage change, both flood copies on the
+    // one controller.
+    Widget fade(Widget child) => FadeTransition(opacity: _viewFade, child: child);
     // Finish stands alone: no top bar, the summary is the whole screen.
     if (stage == SessionStage.finish && _s.items.isNotEmpty) {
-      return _finishView(context);
+      return fade(_finishView(context));
     }
     final Widget view;
     if (_s.items.isEmpty) {
@@ -2326,7 +2470,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
         children: [
           margins(_topBar(context)),
           const SizedBox(height: AppSpace.lg),
-          Expanded(child: view),
+          Expanded(child: fade(view)),
         ],
       ),
     );
@@ -3295,6 +3439,8 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     return RestView(
       logged: loggedLine,
       isNewBest: logged?.isNewBest ?? false,
+      // The swell waits for the rising flood to fill (motion spec §5).
+      newBestSwellDelay: AppMotion.of(context, AppMotion.rise),
       beats: logged?.beats,
       onEditLogged: logged == null
           ? null

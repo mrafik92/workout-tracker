@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart' show Value, Variable;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_local_notifications_platform_interface/flutter_local_notifications_platform_interface.dart'
     show FlutterLocalNotificationsPlatform;
@@ -28,6 +29,7 @@ import 'package:workout_tracker/screens/log/widgets/rir_row.dart';
 import 'package:workout_tracker/screens/log/widgets/session_common.dart';
 import 'package:workout_tracker/screens/log/widgets/session_top_bar.dart';
 import 'package:workout_tracker/screens/log/widgets/set_up_view.dart';
+import 'package:workout_tracker/screens/log/widgets/stage_motion.dart';
 import 'package:workout_tracker/services/notification_service.dart';
 import 'package:workout_tracker/services/screen_wake_lock.dart';
 import 'package:workout_tracker/widgets/ui/ui.dart';
@@ -167,6 +169,396 @@ void main() {
     });
   });
 
+  // ── Stage motion (spec 2026-12-05 §5) ─────────────────────────────────────
+
+  group('stage motion', () {
+    /// The chalk over Ready after Start, or null when it is gone.
+    double? curtain(WidgetTester tester) {
+      final f = find.byType(RevealCurtain);
+      if (f.evaluate().isEmpty) return null;
+      return tester.widget<RevealCurtain>(f).level.value;
+    }
+
+    /// The opacity the stage view [type] fades in with. Both flood copies
+    /// must share it.
+    Animation<double> viewFade(WidgetTester tester, Type type) {
+      final fades = [
+        for (final view in find.byType(type).evaluate())
+          tester
+              .widget<FadeTransition>(
+                find
+                    .ancestor(
+                      of: find.byWidget(view.widget),
+                      matching: find.byType(FadeTransition),
+                    )
+                    .first,
+              )
+              .opacity,
+      ];
+      expect(fades, isNotEmpty);
+      for (final f in fades) {
+        expect(identical(f, fades.first), isTrue);
+      }
+      return fades.first;
+    }
+
+    testWidgets(
+      'Start: the chalk rises over Ready, Lift takes its place at full and '
+      'the chalk drains away',
+      (tester) async {
+        await _pumpActiveSession(
+          tester,
+          start: false,
+          configure: (builder) async {
+            await builder.addStandalone('Back Squat', sets: 2);
+            return null;
+          },
+        );
+        expect(curtain(tester), isNull);
+        await tester.tap(_readyPrimary('Start'));
+        await tester.pump();
+        // Clock, notification and save happen on the press.
+        expect(_notifications.workoutStatus!.title, 'Back Squat');
+
+        await tester.pump(AppMotion.rise ~/ 2);
+        expect(find.byType(ReadyView), findsOneWidget);
+        expect(curtain(tester), inExclusiveRange(0, 1));
+
+        await _pastRise(tester);
+        expect(find.byType(ReadyView), findsNothing);
+        expect(find.byType(LiftView), findsWidgets);
+        expect(curtain(tester), closeTo(1, 0.01));
+
+        await tester.pump(AppMotion.settle ~/ 2);
+        expect(curtain(tester), inExclusiveRange(0, 1));
+        await tester.pump(AppMotion.settle);
+        await tester.pump();
+        expect(curtain(tester), isNull);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('a double tap on Start starts once', (tester) async {
+      var haptics = 0;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'HapticFeedback.vibrate') haptics++;
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await _pumpActiveSession(
+        tester,
+        start: false,
+        configure: (builder) async {
+          await builder.addStandalone('Back Squat', sets: 2);
+          return null;
+        },
+      );
+      await tester.tap(_readyPrimary('Start'));
+      await tester.pump();
+      final once = haptics;
+      expect(once, greaterThan(0));
+      await tester.pump(const Duration(milliseconds: 80));
+      // Ready is still up under the rising chalk; the second tap is ignored.
+      await tester.tap(_readyPrimary('Start'), warnIfMissed: false);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(haptics, once);
+      expect(find.byType(LiftView), findsWidgets);
+      expect(find.text('Set 1 of 2'), findsOneWidget);
+    });
+
+    testWidgets('Resume: the chalk rises, the saved rest is there at full', (
+      tester,
+    ) async {
+      await _pumpActiveSession(
+        tester,
+        autoResume: false,
+        restSeconds: 90,
+        configure: (builder) async {
+          final squat = await builder.addStandalone('Back Squat', sets: 2);
+          return _SavedProgress(
+            wodId: builder.wodId,
+            itemIdx: 0,
+            setIdx: 1,
+            circuitExIdx: 0,
+            sets: {
+              '${squat.exercise.id}': [
+                _setJson(weight: 100, reps: 5),
+                _setJson(weight: 100, reps: 5),
+              ],
+            },
+            items: [_standaloneItemJson(squat)],
+            stage: 'rest',
+            stageEndsAtMs: DateTime.now()
+                .add(const Duration(seconds: 60))
+                .millisecondsSinceEpoch,
+          );
+        },
+      );
+      await tester.tap(_readyPrimary('Resume'));
+      await tester.pump();
+      await tester.pump(AppMotion.rise ~/ 2);
+      expect(find.byType(ReadyView), findsOneWidget);
+      // Ready shows no flood while it is held.
+      expect(_flood(tester), isNull);
+      await _pastRise(tester);
+      expect(find.byType(ReadyView), findsNothing);
+      expect(find.byType(RestView), findsWidgets);
+      expect(_flood(tester), FloodColors.rest);
+      expect(_level(tester), closeTo(1, 0.02));
+    });
+
+    for (final reduce in [false, true]) {
+      final label = reduce ? 'under reduced motion' : 'with the rise';
+      testWidgets('the rest ends at the same second $label', (tester) async {
+        await _pumpActiveSession(
+          tester,
+          restSeconds: 10,
+          reduceMotion: reduce,
+          configure: (builder) async {
+            await builder.addStandalone('Back Squat', sets: 2, restSeconds: null);
+            return null;
+          },
+        );
+        await tester.tap(find.text('Done'));
+        await tester.pump();
+        expect(find.byType(RestView), findsWidgets);
+        if (reduce) {
+          // A cut: full at once, and the view does not fade.
+          expect(_level(tester), 1);
+          expect(viewFade(tester, RestView).value, 1);
+        } else {
+          expect(_level(tester), 0);
+          await tester.pump(AppMotion.rise ~/ 2);
+          expect(_level(tester), inExclusiveRange(0.3, 1));
+          await tester.pump(AppMotion.rise ~/ 2);
+          expect(_level(tester), closeTo(1, 0.01));
+        }
+        // Up to 9.9 s after Done: still resting, the level nearly empty.
+        final shown = reduce ? Duration.zero : AppMotion.rise;
+        await tester.pump(const Duration(milliseconds: 9900) - shown);
+        expect(find.byType(RestView), findsWidgets);
+        expect(_level(tester), inExclusiveRange(0, 0.02));
+        // At 10 s the rest ends and the level is empty.
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pump();
+        expect(find.byType(RestView), findsNothing);
+        expect(find.text('Set 2 of 2'), findsOneWidget);
+        expect(_level(tester), 0);
+        await tester.pump(const Duration(milliseconds: 500));
+      });
+    }
+
+    testWidgets('±15 during the rise moves the end; the drain picks it up', (
+      tester,
+    ) async {
+      await _pumpActiveSession(
+        tester,
+        restSeconds: 60,
+        configure: (builder) async {
+          await builder.addStandalone('Back Squat', sets: 2, restSeconds: null);
+          return null;
+        },
+      );
+      await tester.tap(find.text('Done'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      final mid = _level(tester);
+      expect(mid, inExclusiveRange(0, 1));
+
+      await tester.tap(find.text('+15').first, warnIfMissed: false);
+      await tester.pump();
+      expect(find.text('1:15').first, findsOneWidget);
+      expect(find.text('of 1:15').first, findsOneWidget);
+      // Still rising from where it was, not snapped.
+      expect(_level(tester), closeTo(mid, 0.05));
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(_level(tester), greaterThan(mid));
+      await tester.pump(AppMotion.rise);
+      expect(_level(tester), closeTo(1, 0.01));
+
+      // The drain runs to the new end: 45 of 75 s left after 30 s.
+      await _waitSeconds(tester, 30);
+      expect(_level(tester), closeTo(45 / 75, 0.03));
+
+      // It ends 75 s after Done.
+      await _waitSeconds(tester, 44);
+      expect(find.byType(RestView), findsWidgets);
+      await _waitSeconds(tester, 1);
+      expect(find.byType(RestView), findsNothing);
+      await _tapDone(tester);
+      expect(find.byType(FinishView), findsOneWidget);
+    });
+
+    testWidgets('−15 during the rise ends the rest at the new time', (
+      tester,
+    ) async {
+      await _pumpActiveSession(
+        tester,
+        restSeconds: 60,
+        configure: (builder) async {
+          await builder.addStandalone('Back Squat', sets: 2, restSeconds: null);
+          return null;
+        },
+      );
+      await tester.tap(find.text('Done'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.tap(find.text('−15').first, warnIfMissed: false);
+      await tester.tap(find.text('−15').first, warnIfMissed: false);
+      await tester.pump();
+      expect(find.text('0:30').first, findsOneWidget);
+      await tester.pump(AppMotion.rise);
+      // The level rose to the new share: 30 of 60 s.
+      expect(_level(tester), closeTo(0.5, 0.02));
+      await _waitSeconds(tester, 29);
+      expect(find.byType(RestView), findsWidgets);
+      expect(_level(tester), lessThan(0.03));
+      await _waitSeconds(tester, 1);
+      await tester.pump();
+      expect(find.byType(RestView), findsNothing);
+      expect(find.text('Set 2 of 2'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 500));
+    });
+
+    testWidgets(
+      'Hold → Rest: the flood rises from the hold, and the new best swells '
+      'after the rise',
+      (tester) async {
+        await _pumpActiveSession(
+          tester,
+          restSeconds: 30,
+          configure: (builder) async {
+            await builder.addStandalone(
+              'Plank',
+              mode: 'timed',
+              sets: 2,
+              repRangeMin: 45,
+              repRangeMax: 60,
+              restSeconds: null,
+            );
+            return null;
+          },
+        );
+        await tester.tap(find.text('Start'));
+        await tester.pump();
+        await _waitSeconds(tester, 9);
+        final held = _level(tester);
+        expect(held, closeTo(9 / 45, 0.02));
+        await tester.tapAt(tester.getCenter(find.byType(HoldView).first));
+        await tester.pump(const Duration(milliseconds: 700));
+        await tester.pump();
+        expect(find.byType(RestView), findsWidgets);
+        expect(_flood(tester), FloodColors.best);
+        expect(_level(tester), closeTo(held, 0.02));
+        await tester.pump(AppMotion.rise ~/ 2);
+        expect(_level(tester), inExclusiveRange(held, 1));
+        await tester.pump(AppMotion.rise ~/ 2);
+        expect(_level(tester), closeTo(1, 0.01));
+        expect(
+          tester.widget<RestView>(find.byType(RestView).first).newBestSwellDelay,
+          AppMotion.rise,
+        );
+      },
+    );
+
+    testWidgets(
+      'stage views fade in on a stage change, both copies on one clock; a '
+      'set change in Lift does not fade',
+      (tester) async {
+        await _pumpActiveSession(
+          tester,
+          restSeconds: 30,
+          configure: (builder) async {
+            await builder.addStandalone('Back Squat', sets: 3, restSeconds: 0);
+            await builder.addStandalone('Bench Press', sets: 1, restSeconds: null);
+            return null;
+          },
+        );
+        // Lift → Lift (no rest): no fade.
+        await tester.tap(find.text('Done'));
+        await tester.pump();
+        expect(find.text('Set 2 of 3'), findsOneWidget);
+        expect(viewFade(tester, LiftView).value, 1);
+
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.tap(find.text('Done'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        // Set 3 logs into the Set up of Bench Press: a stage change.
+        await tester.tap(find.text('Done'));
+        await tester.pump();
+        expect(find.byType(SetUpView), findsWidgets);
+        await tester.pump(AppMotion.quick ~/ 2);
+        // Two copies under the flood, one opacity.
+        expect(find.byType(SetUpView), findsNWidgets(2));
+        expect(viewFade(tester, SetUpView).value, inExclusiveRange(0, 1));
+        await tester.pump(AppMotion.quick);
+        expect(viewFade(tester, SetUpView).value, 1);
+      },
+    );
+
+    testWidgets('under reduced motion Start and Resume cut', (tester) async {
+      await _pumpActiveSession(
+        tester,
+        start: false,
+        reduceMotion: true,
+        configure: (builder) async {
+          await builder.addStandalone('Back Squat', sets: 2);
+          return null;
+        },
+      );
+      await tester.tap(_readyPrimary('Start'));
+      await tester.pump();
+      expect(find.byType(ReadyView), findsNothing);
+      expect(find.byType(LiftView), findsWidgets);
+      expect(curtain(tester), isNull);
+      expect(viewFade(tester, LiftView).value, 1);
+    });
+
+    testWidgets(
+      'under reduced motion a new best does not wait for a rise to swell',
+      (tester) async {
+        await _pumpActiveSession(
+          tester,
+          restSeconds: 30,
+          reduceMotion: true,
+          configure: (builder) async {
+            await builder.addStandalone(
+              'Plank',
+              mode: 'timed',
+              sets: 2,
+              repRangeMin: 45,
+              repRangeMax: 60,
+              restSeconds: null,
+            );
+            return null;
+          },
+        );
+        await tester.tap(find.text('Start'));
+        await tester.pump();
+        await _waitSeconds(tester, 5);
+        await tester.tapAt(tester.getCenter(find.byType(HoldView).first));
+        await tester.pump(const Duration(milliseconds: 700));
+        await tester.pump();
+        expect(_flood(tester), FloodColors.best);
+        expect(_level(tester), 1);
+        expect(
+          tester.widget<RestView>(find.byType(RestView).first).newBestSwellDelay,
+          Duration.zero,
+        );
+      },
+    );
+  });
+
   // ── Ready (spec 2026-12-05 §3) ────────────────────────────────────────────
 
   group('Ready', () {
@@ -248,6 +640,8 @@ void main() {
       );
       await tester.tap(_readyPrimary('Start'));
       await tester.pump();
+      // Lift takes Ready's place when the chalk is full (motion spec §5).
+      await _pastRise(tester);
       // Done sits where Start was.
       await tester.tap(find.text('Done'));
       await tester.pump(const Duration(milliseconds: 500));
@@ -2809,6 +3203,7 @@ Future<_Harness> _pumpActiveSession(
   Size size = const Size(1200, 1600),
   bool start = true,
   bool pushed = false,
+  bool reduceMotion = false,
 }) async {
   await tester.binding.setSurfaceSize(size);
   final db = AppDatabase.forTesting(NativeDatabase.memory());
@@ -2833,6 +3228,12 @@ Future<_Harness> _pumpActiveSession(
       ],
       child: MaterialApp(
         theme: ThemeData.light(useMaterial3: true),
+        builder: reduceMotion
+            ? (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(disableAnimations: true),
+                child: child!,
+              )
+            : null,
         home: pushed
             ? Builder(
                 builder: (context) => Scaffold(
@@ -2896,6 +3297,13 @@ Future<void> _pressStart(WidgetTester tester, {String label = 'Start'}) async {
   await tester.tap(_readyPrimary(label).first);
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 500));
+}
+
+/// Pumps past the chalk's rise after Start or Resume (an animation is done
+/// only once its time has passed), and the frame that swaps the view.
+Future<void> _pastRise(WidgetTester tester) async {
+  await tester.pump(AppMotion.rise + const Duration(milliseconds: 16));
+  await tester.pump();
 }
 
 /// The top bar's elapsed time (the flood may build the bar twice).
