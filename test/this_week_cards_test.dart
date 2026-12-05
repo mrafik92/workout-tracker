@@ -90,6 +90,48 @@ void main() {
     expect(status.left, moreOrLessEquals(caption.left));
   });
 
+  testWidgets('one logged week already shows a column', (tester) async {
+    await tester.pumpWidget(
+      host(
+        ProgressiveOverloadBody(
+          summary: summary(
+            firstTime: 3,
+            weekBars: const [(week: 1, pctGain: 0)],
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(MiniBars), findsOneWidget);
+    expect(find.text('W1'), findsOneWidget);
+    await tester.pumpAndSettle();
+    // A real column, not an empty stub.
+    final bar = find.descendant(
+      of: find.byType(MiniBars),
+      matching: find.byType(Container),
+    );
+    expect(tester.getSize(bar.first).height, greaterThan(40));
+  });
+
+  testWidgets('a few percent reads as a clear step between weeks', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      host(
+        const WeekStrengthBars(
+          bars: [(week: 1, pctGain: 0), (week: 2, pctGain: 5)],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final bars = find.descendant(
+      of: find.byType(MiniBars),
+      matching: find.byType(Container),
+    );
+    final w1 = tester.getSize(bars.at(0)).height;
+    final w2 = tester.getSize(bars.at(1)).height;
+    expect(w2, greaterThan(w1 * 1.4));
+  });
+
   test('the breakdown leaves out zeros', () {
     expect(
       ProgressiveOverloadBody.breakdown(summary(up: 3, held: 1)),

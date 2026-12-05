@@ -7,7 +7,8 @@ import '../../reports/progressive_overload_detail_screen.dart';
 
 /// Today's progressive-overload card in "This week": how many of this
 /// week's lifts beat their previous session, how (weight up, reps up, held,
-/// dropped), the change against week 1, and each week's gain as bars. The
+/// dropped), the change against week 1, and each week's strength as bars
+/// (week 1 is the reference, so one workout already shows a column). The
 /// whole card opens the detail report with every lift.
 class ProgressiveOverloadCard extends ConsumerWidget {
   const ProgressiveOverloadCard({super.key});
@@ -101,21 +102,39 @@ class ProgressiveOverloadBody extends StatelessWidget {
                 ],
               ),
             ),
-            if (bars.length >= 2) ...[
+            if (bars.isNotEmpty) ...[
               const SizedBox(width: AppSpace.md),
               SizedBox(
-                width: (bars.length * 26 - 6).clamp(46, 120).toDouble(),
-                child: MiniBars(
-                  values: [for (final b in bars) b.pctGain],
-                  dimmed: {for (var i = 0; i < bars.length - 1; i++) i},
-                  labels: [for (final b in bars) 'W${b.week}'],
-                  height: 52,
-                ),
+                width: (bars.length * 26 - 6).clamp(20, 120).toDouble(),
+                child: WeekStrengthBars(bars: bars),
               ),
             ],
           ],
         ),
       ],
+    );
+  }
+}
+
+/// Each logged week's strength as a bar, against week 1: an index where
+/// the baseline week is 100 and +12% is 112. The bars rise from just under
+/// the lowest week, so a few percent reads as a clear step; a single week
+/// is one full column. The latest week is bright, earlier ones dimmed.
+class WeekStrengthBars extends StatelessWidget {
+  const WeekStrengthBars({super.key, required this.bars});
+
+  final List<({int week, double pctGain})> bars;
+
+  @override
+  Widget build(BuildContext context) {
+    final index = [for (final b in bars) 100 + b.pctGain];
+    final lowest = index.reduce((a, b) => a < b ? a : b);
+    return MiniBars(
+      values: index,
+      floor: lowest * 0.9,
+      dimmed: {for (var i = 0; i < bars.length - 1; i++) i},
+      labels: [for (final b in bars) 'W${b.week}'],
+      height: 52,
     );
   }
 }

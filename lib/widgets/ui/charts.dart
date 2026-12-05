@@ -181,7 +181,9 @@ class AppChartStyle {
 /// Bars with a null or zero value draw as `surfaceHigh` stubs. [dimmed]
 /// indices are shown at reduced emphasis (earlier weeks beside the current
 /// one). Optional [labels] ("W1"…) sit under the bars in `axis`; the label
-/// of a bar that isn't dimmed is drawn in `accent`.
+/// of a bar that isn't dimmed is drawn in `accent`. Bars rise from [floor]
+/// (0 by default): a higher floor makes small differences between large
+/// values visible.
 class MiniBars extends StatelessWidget {
   const MiniBars({
     super.key,
@@ -189,12 +191,14 @@ class MiniBars extends StatelessWidget {
     this.height = 48,
     this.dimmed = const {},
     this.labels,
+    this.floor = 0,
   }) : assert(labels == null || labels.length == values.length);
 
   final List<double?> values;
   final double height;
   final Set<int> dimmed;
   final List<String>? labels;
+  final double floor;
 
   @override
   Widget build(BuildContext context) {
@@ -241,9 +245,9 @@ class MiniBars extends StatelessWidget {
             Expanded(
               child: TweenAnimationBuilder<double>(
                 tween: Tween(
-                  end: (values[i] ?? 0) <= 0 || max == 0
+                  end: (values[i] ?? 0) <= floor || max <= floor
                       ? 0
-                      : (values[i]! / max),
+                      : (values[i]! - floor) / (max - floor),
                 ),
                 duration: const Duration(milliseconds: 400),
                 curve: Curves.easeOutCubic,
