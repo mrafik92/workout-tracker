@@ -719,7 +719,9 @@ class LargeTitleTabView extends StatefulWidget {
     required this.tabs,
     required this.pages,
     this.initialIndex = 0,
-  }) : assert(tabs.length == pages.length);
+    this.controller,
+  }) : assert(tabs.length == pages.length),
+       assert(controller == null || controller.length == tabs.length);
 
   final String title;
   final String? meta;
@@ -735,6 +737,10 @@ class LargeTitleTabView extends StatefulWidget {
   final List<List<Widget>> pages;
   final int initialIndex;
 
+  /// Drives the pages from outside (Progress opens on a page asked for
+  /// elsewhere). Owned by the caller; [initialIndex] is then ignored.
+  final TabController? controller;
+
   @override
   State<LargeTitleTabView> createState() => _LargeTitleTabViewState();
 }
@@ -744,11 +750,8 @@ class _LargeTitleTabViewState extends State<LargeTitleTabView>
   /// Space between the large title and the top of the tab strip.
   static const _titleGap = AppSpace.lg;
 
-  late final TabController _tabs = TabController(
-    length: widget.tabs.length,
-    vsync: this,
-    initialIndex: widget.initialIndex,
-  );
+  TabController? _own;
+  TabController get _tabs => widget.controller ?? _own!;
   final _outer = ScrollController();
 
   /// The header's scroll offset, and whether the tabs are stuck at the top.
@@ -758,6 +761,13 @@ class _LargeTitleTabViewState extends State<LargeTitleTabView>
   @override
   void initState() {
     super.initState();
+    if (widget.controller == null) {
+      _own = TabController(
+        length: widget.tabs.length,
+        vsync: this,
+        initialIndex: widget.initialIndex,
+      );
+    }
     _outer.addListener(() {
       _offset.value = _outer.offset;
       _stuck.value = _outer.offset >= _outer.position.maxScrollExtent - 0.5;
@@ -766,7 +776,7 @@ class _LargeTitleTabViewState extends State<LargeTitleTabView>
 
   @override
   void dispose() {
-    _tabs.dispose();
+    _own?.dispose();
     _outer.dispose();
     _offset.dispose();
     _stuck.dispose();

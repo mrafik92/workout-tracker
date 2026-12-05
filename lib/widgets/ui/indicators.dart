@@ -458,3 +458,58 @@ class _RingPainter extends CustomPainter {
   bool shouldRepaint(_RingPainter old) =>
       old.progress != progress || old.track != track || old.fill != fill;
 }
+
+/// The last seven days as small dots over day letters, oldest first and
+/// today last: a `success` dot for a day it was done, a `surfaceHigh` one
+/// otherwise. Today's letter is in `text`, the rest in `axis`. Sits under
+/// a row's subtitle (a flash workout's week).
+class DayDots extends StatelessWidget {
+  const DayDots({super.key, required this.days, this.today})
+    : assert(days.length == 7);
+
+  /// Seven flags, today last.
+  final List<bool> days;
+
+  /// Today's date, for the letters; now when null.
+  final DateTime? today;
+
+  static const _letters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final t = context.type;
+    final now = today ?? DateTime.now();
+    final done = days.where((d) => d).length;
+    return Semantics(
+      label: '$done of the last 7 days',
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < 7; i++) ...[
+            if (i > 0) const SizedBox(width: AppSpace.sm),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: days[i] ? c.success : c.surfaceHigh,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  _letters[now.subtract(Duration(days: 6 - i)).weekday - 1],
+                  style: i == 6 ? t.axis.copyWith(color: c.text) : t.axis,
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

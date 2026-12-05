@@ -4,12 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../database/app_database.dart';
 import '../../models/exercise_tracking_mode.dart';
 import '../../models/personal_record_entry.dart';
+import '../../models/weekly_pr_entry.dart';
 import '../../models/weight_history_point.dart';
 import '../../providers/database_provider.dart';
 import '../../providers/exercise_providers.dart';
 import '../../providers/home_providers.dart';
 import '../../providers/muscle_volume_provider.dart';
 import '../../providers/session_providers.dart';
+import '../../providers/shell_providers.dart';
 import '../../providers/user_profile_provider.dart';
 import '../../utils/constants.dart';
 import '../../widgets/glass_route.dart';
@@ -21,6 +23,7 @@ import 'widgets/lift_picker_sheet.dart';
 import 'widgets/lift_record_row.dart';
 import 'widgets/milestone_card.dart';
 import 'widgets/records_format.dart';
+import 'widgets/weekly_pr_list.dart';
 
 class PersonalRecordsScreen extends ConsumerStatefulWidget {
   const PersonalRecordsScreen({super.key});
@@ -30,7 +33,21 @@ class PersonalRecordsScreen extends ConsumerStatefulWidget {
       _PersonalRecordsScreenState();
 }
 
-class _PersonalRecordsScreenState extends ConsumerState<PersonalRecordsScreen> {
+class _PersonalRecordsScreenState extends ConsumerState<PersonalRecordsScreen>
+    with SingleTickerProviderStateMixin {
+  /// The page shown; Today asks for one through [progressPageRequestProvider].
+  late final TabController _pages = TabController(
+    length: 3,
+    vsync: this,
+    initialIndex: ref.read(progressPageRequestProvider).page,
+  );
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
   String _selectedRegion = 'All';
   String _searchQuery = '';
 
@@ -327,6 +344,10 @@ class _PersonalRecordsScreenState extends ConsumerState<PersonalRecordsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(progressPageRequestProvider, (previous, next) {
+      if (previous?.serial != next.serial) _pages.animateTo(next.page);
+    });
+    final weeklyPrs = ref.watch(weeklyPRsProvider).valueOrNull ?? const [];
     final prAsync = ref.watch(personalRecordsProvider);
     final goalsAsync = ref.watch(exerciseGoalsProvider);
     final milestonePrefsAsync = ref.watch(milestonePrefsProvider);
@@ -360,6 +381,7 @@ class _PersonalRecordsScreenState extends ConsumerState<PersonalRecordsScreen> {
       // Three pages under one title, switched by Instagram-style icon tabs
       // or by swiping. The session log lives in Hub → History.
       body: LargeTitleTabView(
+        controller: _pages,
         title: 'Progress',
         tabs: const [
           AppTabItem(
@@ -382,6 +404,7 @@ class _PersonalRecordsScreenState extends ConsumerState<PersonalRecordsScreen> {
           [
             _buildGoalsTab(
               context,
+              weeklyPrs: weeklyPrs,
               records: records,
               prMap: prMap,
               goalsMap: goalsMap,
@@ -424,6 +447,7 @@ class _PersonalRecordsScreenState extends ConsumerState<PersonalRecordsScreen> {
 
   Widget _buildGoalsTab(
     BuildContext context, {
+    required List<WeeklyPREntry> weeklyPrs,
     required List<PersonalRecordEntry> records,
     required Map<int, PersonalRecordEntry> prMap,
     required Map<int, ExerciseLiftGoal> goalsMap,
@@ -467,6 +491,12 @@ class _PersonalRecordsScreenState extends ConsumerState<PersonalRecordsScreen> {
       padding: _gutters,
       sliver: SliverList.list(
         children: [
+          // This week's PRs lead the page; Today links here.
+          if (weeklyPrs.isNotEmpty) ...[
+            const GroupLabel('Personal records this week'),
+            AppCard(child: WeeklyPRList(prs: weeklyPrs, showHeader: false)),
+            const SizedBox(height: AppSpace.lg),
+          ],
           GroupLabel(
             'Lift goals',
             trailing: TextAction(

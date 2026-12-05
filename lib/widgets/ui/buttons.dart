@@ -267,3 +267,77 @@ class DenseActions extends InheritedWidget {
   @override
   bool updateShouldNotify(DenseActions oldWidget) => false;
 }
+
+/// What a [RoundAction] shows.
+enum RoundActionState {
+  /// Not done today: `surfaceHigh` with a `textMuted` icon, so an idle
+  /// check never reads as ticked.
+  idle,
+
+  /// Under way (a workout saved halfway): an `accent` wash and icon.
+  active,
+
+  /// Done today: solid `success` with a check. Tapping does it again.
+  done,
+}
+
+/// The one action at the end of a row on Today (spec 3.5): a 40 circle
+/// whose icon says what it does, a check to take a supplement, a play to
+/// start a flash workout or attempt a challenge. Rows that track a day turn
+/// it into a green check once done, so every list reads the same way.
+class RoundAction extends StatelessWidget {
+  const RoundAction({
+    super.key,
+    required this.icon,
+    required this.label,
+    this.state = RoundActionState.idle,
+    this.onPressed,
+  });
+
+  final IconData icon;
+
+  /// What it does, for screen readers and the long-press tooltip
+  /// ("Take Creatine", "Start Quick Abs").
+  final String label;
+  final RoundActionState state;
+  final VoidCallback? onPressed;
+
+  static const double size = 40;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final (Color fill, Color ink, IconData shown) = switch (state) {
+      RoundActionState.idle => (c.surfaceHigh, c.textMuted, icon),
+      RoundActionState.active => (c.wash(c.accent, 0.18), c.accent, icon),
+      RoundActionState.done => (c.success, c.onSolid, Icons.check_rounded),
+    };
+    return Semantics(
+      button: true,
+      checked: state == RoundActionState.done ? true : null,
+      label: label,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: label,
+        excludeFromSemantics: true,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkResponse(
+            onTap: onPressed,
+            radius: size / 2 + 4,
+            highlightColor: c.pressedOverlay,
+            splashColor: c.pressedOverlay,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              curve: Curves.easeOut,
+              width: size,
+              height: size,
+              decoration: BoxDecoration(color: fill, shape: BoxShape.circle),
+              child: Icon(shown, size: 22, color: ink),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
