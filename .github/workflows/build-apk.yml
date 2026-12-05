@@ -74,7 +74,7 @@ jobs:
           {
             echo "name=$VERSION"
             echo "tag=apk-$VERSION-${{ github.run_number }}"
-            echo "file=workout-tracker-$VERSION-${{ github.run_number }}.apk"
+            echo "file=overload-$VERSION-${{ github.run_number }}.apk"
           } >> "$GITHUB_OUTPUT"
 
       - name: Build release APK
@@ -100,7 +100,7 @@ jobs:
           tag_name: ${{ steps.version.outputs.tag }}
           target_commitish: ${{ github.sha }}
           name: >-
-            Workout Tracker ${{ steps.version.outputs.name }} (build ${{ github.run_number }})${{ env.HAS_KEYSTORE != 'true' && ' — debug-signed' || '' }}
+            Overload ${{ steps.version.outputs.name }} (build ${{ github.run_number }})${{ env.HAS_KEYSTORE != 'true' && ' — debug-signed' || '' }}
           prerelease: ${{ env.HAS_KEYSTORE != 'true' }}
           body: |
             Automated APK from `${{ github.ref_name }}` @ ${{ github.sha }}.

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Overload mark: plates loaded on a sleeve, each heavier than the last.
+     Source: assets/branding/icon.svg (1024 grid), scaled (mark at 1.18x) into the 72dp visible
+     area of the 108dp adaptive-icon canvas. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:translateX="11.5168"
+        android:translateY="11.5168"
+        android:scaleX="0.0829688"
+        android:scaleY="0.0829688">
+        <path android:fillColor="#FFEEEEF1" android:pathData="M260,488h504a24,24 0 0 1 24,24v0a24,24 0 0 1 -24,24h-504a24,24 0 0 1 -24,-24v-0a24,24 0 0 1 24,-24z" />
+        <path android:fillColor="#FFEEEEF1" android:pathData="M352,420h24a34,34 0 0 1 34,34v116a34,34 0 0 1 -34,34h-24a34,34 0 0 1 -34,-34v-116a34,34 0 0 1 34,-34z" />
+        <path android:fillColor="#FFEEEEF1" android:pathData="M474,360h24a38,38 0 0 1 38,38v228a38,38 0 0 1 -38,38h-24a38,38 0 0 1 -38,-38v-228a38,38 0 0 1 38,-38z" />
+        <path android:fillColor="#FF7FBCF0" android:pathData="M604,292h32a42,42 0 0 1 42,42v356a42,42 0 0 1 -42,42h-32a42,42 0 0 1 -42,-42v-356a42,42 0 0 1 42,-42z" />
+    </group>
+</vector>

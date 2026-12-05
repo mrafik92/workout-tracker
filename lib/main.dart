@@ -203,7 +203,7 @@ class WorkoutTrackerApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final themeState = ref.watch(themeProvider);
     return MaterialApp(
-      title: 'Workout Tracker',
+      title: 'Overload',
       debugShowCheckedModeBanner: false,
       theme: AppThemeData.light(themeState.accent),
       darkTheme: AppThemeData.dark(themeState.accent, themeState.background),
@@ -269,7 +269,7 @@ class _AppStartupState extends ConsumerState<_AppStartup> {
                 const Icon(Icons.error_outline, size: 48),
                 const SizedBox(height: 16),
                 const Text(
-                  'Workout Tracker couldn\'t start.',
+                  'Overload couldn\'t start.',
                   style: TextStyle(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
