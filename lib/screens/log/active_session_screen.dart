@@ -17,6 +17,7 @@ import '../../providers/database_provider.dart';
 import '../../providers/next_workout_provider.dart';
 import '../../utils/rir_conversion.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/exercise_media.dart';
 import '../../widgets/ui/ui.dart';
 import 'active_session_controller.dart';
 import 'models/session_models.dart';
@@ -2424,6 +2425,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
           state: state,
           exercise: PlanExercise(
             name: entry.exercise.name,
+            thumbnail: _planThumbnail(entry.exercise),
             summary: summary,
             loggedSets: [
               for (final k in logged)
@@ -2469,6 +2471,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     ];
     return PlanExercise(
       name: entry.exercise.name,
+      thumbnail: _planThumbnail(entry.exercise),
       summary: logged.isEmpty
           ? _targetLine(entry)
           : _valuesSummary(mode, [for (final r in logged) sets[r]]),
@@ -2735,6 +2738,33 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
         : 'Last time $values · RIR ${fmtRir(rir)}';
   }
 
+  /// [exercise]'s figure (drawn motion or attached picture) for a stage
+  /// view's figure slot, or null when it has nothing to show, so the view
+  /// keeps its layout without a figure. The stage view is built twice by
+  /// the flood; both copies start their loop in the same frame, so they stay
+  /// in step. A tap shows it large, except on Hold, where any tap stops the
+  /// set ([tappable] false).
+  Widget? _figureFor(Exercise exercise, {bool tappable = true}) {
+    if (!exerciseHasMedia(exercise)) return null;
+    final media = ExerciseMedia(exercise: exercise, radius: AppRadius.card);
+    if (!tappable) return ExcludeSemantics(child: media);
+    return Semantics(
+      button: true,
+      label: 'Show how ${exercise.name} moves',
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: () => unawaited(showExerciseMediaSheet(context, exercise)),
+        child: media,
+      ),
+    );
+  }
+
+  /// A still thumbnail for a plan row, or null (the row's empty tile).
+  static Widget? _planThumbnail(Exercise exercise) =>
+      exerciseHasMedia(exercise)
+          ? ExcludeSemantics(child: ExerciseMedia.thumbnail(exercise: exercise))
+          : null;
+
   Widget _liftView(BuildContext context) {
     final itemIdx = _s.currentItemIdx;
     final entry = _s.currentEntry;
@@ -2760,6 +2790,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     if (then != null) doneSub = '$doneSub · then $then';
 
     return LiftView(
+      figure: _figureFor(entry.exercise),
       title: entry.exercise.name,
       subtitle: subtitle,
       mode: mode,
@@ -3012,6 +3043,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
           ? ''
           : _fmtValues(next.entry.exercise.mode, nextValues),
       nextExercise: newExercise ? next.entry.exercise.name : null,
+      nextFigure: newExercise ? _figureFor(next.entry.exercise) : null,
       nextDetail: newExercise
           ? '${nextUnit == 'round' ? 'Round' : 'Set'} ${next.setNumber} of ${next.totalSets}'
           : null,
@@ -3063,6 +3095,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     final timed = next.entry.exercise.isTimedMode;
     final note = _setUpNote;
     return SetUpView(
+      figure: _figureFor(next.entry.exercise),
       name: next.entry.exercise.name,
       plan: _planLine(next),
       countdown: fmtSec(_stageSecondsLeft),
@@ -3085,6 +3118,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     final circuit = _s.currentCircuit;
     final best = _prDurationData[te.exerciseId];
     return HoldView(
+      figure: _figureFor(entry.exercise, tappable: false),
       name: entry.exercise.name,
       subtitle: '${circuit != null ? 'Round' : 'Set'} ${_s.currentSetIdx + 1} of '
           '${circuit?.rounds ?? te.targetSets} · hold',
