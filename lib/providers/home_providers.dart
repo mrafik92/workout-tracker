@@ -381,13 +381,13 @@ final progressiveOverloadProvider =
     vsWeek1Pct = pctGains.reduce((a, b) => a + b) / pctGains.length;
   }
 
+  // Every logged week gets a bar, the baseline week too (at 0%), so the
+  // card has a column to show from the first workout on.
   final sortedWeeks = weekGainsMap.keys.toList()..sort();
-  if (sortedWeeks.any((w) => w > 1)) {
-    for (final w in sortedWeeks.reversed.take(5).toList().reversed) {
-      final list = weekGainsMap[w]!;
-      final avg = list.reduce((a, b) => a + b) / list.length;
-      weekBars.add((week: w, pctGain: avg));
-    }
+  for (final w in sortedWeeks.reversed.take(5).toList().reversed) {
+    final list = weekGainsMap[w]!;
+    final avg = list.reduce((a, b) => a + b) / list.length;
+    weekBars.add((week: w, pctGain: avg));
   }
 
   int weightUp = 0;
