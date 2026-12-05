@@ -46,7 +46,7 @@ class LargeTitleScrollView extends StatefulWidget {
   /// tall as the status bar plus the top row.
   final Widget? background;
 
-  /// One `meta` line above the large title (the date on Train).
+  /// One optional `meta` line above the large title.
   final String? meta;
 
   /// A round [IconAction] at the start of the top row.

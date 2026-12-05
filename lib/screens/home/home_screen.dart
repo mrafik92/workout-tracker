@@ -33,9 +33,8 @@ class HomeScreen extends ConsumerWidget {
         themeState.background == BackgroundStyle.black;
 
     final screen = LargeTitleScrollView(
-      meta: _todayLabel(DateTime.now()),
       title: 'Train',
-      // The art scrolls away with the header; its bars end above the date.
+      // The art scrolls away with the header.
       background: backdrop ? const AccentBackdrop() : null,
       leading: IconAction(
         icon: Icons.person_rounded,
@@ -164,33 +163,3 @@ class HomeScreen extends ConsumerWidget {
     ];
   }
 }
-
-// ─── The date above the title ────────────────────────────────────────────────
-
-const _days = [
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-  'Sunday',
-];
-const _months = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-
-/// "Thursday, 3 December".
-String _todayLabel(DateTime now) =>
-    '${_days[now.weekday - 1]}, ${now.day} ${_months[now.month - 1]}';
