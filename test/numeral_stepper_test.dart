@@ -4,6 +4,12 @@ import 'package:workout_tracker/theme/app_theme.dart';
 import 'package:workout_tracker/widgets/ui/ui.dart';
 
 void main() {
+  /// A digit sliding inside the stepper's numeral.
+  final rolling = find.descendant(
+    of: find.byType(RollingNumeral),
+    matching: find.byType(FractionalTranslation),
+  );
+
   Future<void> pumpStepper(
     WidgetTester tester, {
     required String value,
@@ -146,5 +152,30 @@ void main() {
         .where((m) => m.shape is CircleBorder)
         .map((m) => m.color);
     expect(fills, everyElement(FloodColors.best.inset));
+  });
+
+  testWidgets('a new value rolls its changed digits, without a size jump', (
+    tester,
+  ) async {
+    await pumpStepper(tester, value: '82.5', onIncrement: () {});
+    await pumpStepper(tester, value: '85', onIncrement: () {});
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(rolling, findsWidgets);
+    final during = tester.getSize(find.byType(NumeralStepper));
+    await tester.pumpAndSettle();
+    expect(rolling, findsNothing);
+    // The numeral has the size of the new value from the roll's first frame.
+    expect(tester.getSize(find.byType(NumeralStepper)), during);
+    expect(find.text('85'), findsOneWidget);
+  });
+
+  testWidgets('reduced motion: a new value is a cut', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await pumpStepper(tester, value: '82.5', onIncrement: () {});
+    await pumpStepper(tester, value: '85', onIncrement: () {});
+    expect(rolling, findsNothing);
+    expect(find.text('85'), findsOneWidget);
   });
 }

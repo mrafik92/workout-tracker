@@ -1323,6 +1323,16 @@ class _GalleryBodyState extends State<_GalleryBody> {
                 ),
               ),
             ),
+            ListRow(
+              icon: Icons.animation_rounded,
+              title: 'Session motion',
+              subtitle: 'Each movement of the session, played on demand',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const SessionMotionPage(),
+                ),
+              ),
+            ),
           ],
         ),
       ],
@@ -2166,6 +2176,194 @@ class _SessionStagesPage extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+}
+
+/// The session's motion (docs/specs/2026-12-05-session-ready-and-motion.md
+/// §5), one item per movement, each with a button that plays it again. The
+/// page is in the session theme. Under reduced motion every item is a cut.
+///
+/// To add a movement, add a [SessionMotionItem] to [items].
+class SessionMotionPage extends StatelessWidget {
+  const SessionMotionPage({super.key});
+
+  /// Every movement that exists so far, in the order of spec §5.
+  static final List<SessionMotionItem> items = [
+    SessionMotionItem(
+      title: 'Digit roll',
+      detail: 'Only the changed digits roll: up for more, down for less',
+      action: 'Next value',
+      builder: (context, run) => _DigitRollDemo(run: run),
+    ),
+    SessionMotionItem(
+      title: 'Count-up',
+      detail: 'Finish: time, sets and volume count up once',
+      action: 'Count again',
+      builder: (context, run) => _CountUpDemo(key: ValueKey(run)),
+    ),
+    SessionMotionItem(
+      title: 'Figure plays once',
+      detail: 'A Ready row lands: one rep, then the still',
+      action: 'Play again',
+      builder: (context, run) => _PlayOnceDemo(key: ValueKey(run)),
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Theme(
+      data: AppThemeData.session(),
+      child: Builder(
+        builder: (context) => Scaffold(
+          backgroundColor: context.colors.background,
+          body: Column(
+            children: [
+              const ScreenHeader.pushed(
+                title: 'Session motion',
+                meta: 'Spec §5 · tap to play',
+              ),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpace.gutter,
+                    AppSpace.xs,
+                    AppSpace.gutter,
+                    AppSpace.xl,
+                  ),
+                  children: [
+                    for (final item in items) ...[
+                      _SessionMotionTile(item: item),
+                      const SizedBox(height: AppSpace.cardGap),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One movement on the [SessionMotionPage]: a title, a line on what it is,
+/// a demo built for each [run] (0, then +1 per press of the [action]
+/// button), and the button.
+class SessionMotionItem {
+  const SessionMotionItem({
+    required this.title,
+    required this.detail,
+    required this.builder,
+    this.action = 'Play',
+  });
+
+  final String title;
+  final String detail;
+  final String action;
+
+  /// Builds the demo for run number `run`. Key it on `run` to restart a
+  /// one-shot animation; read `run` to step a demo that reacts to change.
+  final Widget Function(BuildContext context, int run) builder;
+}
+
+class _SessionMotionTile extends StatefulWidget {
+  const _SessionMotionTile({required this.item});
+
+  final SessionMotionItem item;
+
+  @override
+  State<_SessionMotionTile> createState() => _SessionMotionTileState();
+}
+
+class _SessionMotionTileState extends State<_SessionMotionTile> {
+  int _run = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpace.md,
+        children: [
+          CardHeader(label: item.title),
+          Text(item.detail, style: context.type.meta),
+          Center(child: item.builder(context, _run)),
+          SecondaryButton(
+            label: item.action,
+            onPressed: () => setState(() => _run++),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Steps through weights that roll up and down, carries included.
+class _DigitRollDemo extends StatelessWidget {
+  const _DigitRollDemo({required this.run});
+
+  final int run;
+
+  static const _values = ['82.5', '85', '87.5', '100', '97.5', '9', '10', '8'];
+
+  @override
+  Widget build(BuildContext context) {
+    final value = _values[run % _values.length];
+    return RollingNumeral(
+      value,
+      style: context.type.sessionStat.copyWith(color: context.colors.text),
+    );
+  }
+}
+
+/// The Finish numerals counting up from zero.
+class _CountUpDemo extends StatelessWidget {
+  const _CountUpDemo({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final style = context.type.sessionStat.copyWith(color: context.colors.text);
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        spacing: AppSpace.xl,
+        children: [
+          CountUp(
+            value: 52 * 60 + 40,
+            format: (v) {
+              final s = v.round();
+              return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+            },
+            style: style,
+          ),
+          CountUp(value: 15, format: (v) => '${v.round()}', style: style),
+          CountUp(
+            value: 4.9,
+            format: (v) => '${v.toStringAsFixed(1)} t',
+            style: style,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Ready's row figures: one rep each, then the still; the first loops.
+class _PlayOnceDemo extends StatelessWidget {
+  const _PlayOnceDemo({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      spacing: AppSpace.sm,
+      children: [
+        MotionFigure(motion: motionForKey('bench_press')!, size: 64),
+        for (final key in const ['back_squats', 'pull_ups', 'deadlifts'])
+          MotionFigure(motion: motionForKey(key)!, size: 64, plays: 1),
+      ],
     );
   }
 }
