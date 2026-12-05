@@ -4,7 +4,9 @@ import '../../database/daos/sessions_dao.dart';
 import '../../database/daos/sets_dao.dart';
 import '../../providers/challenges_providers.dart';
 import '../../providers/database_provider.dart';
+import '../../providers/fasted_training_providers.dart';
 import '../../providers/session_providers.dart';
+import '../../services/feature_flags.dart';
 import '../../utils/rir_conversion.dart';
 import '../../widgets/glass_route.dart';
 import '../../widgets/ui/ui.dart';
@@ -268,8 +270,11 @@ class _SessionRow extends ConsumerWidget {
     }
   }
 
-  String _meta() {
+  /// [showFasted]: the fasting flag is on, so a fasted session adds
+  /// "Fasted 16 h" (fasting spec §5.4).
+  String _meta({required bool showFasted}) {
     final session = entry.session;
+    final fasted = showFasted ? session.fastedMinutes : null;
     final stats = this.stats;
     final week = session.weekNumber;
     return [
@@ -285,6 +290,7 @@ class _SessionRow extends ConsumerWidget {
         '${fmtThousands(stats.totalVolume)} kg',
         if (stats.avgRir != null) 'RIR ${fmtRir(stats.avgRir!)}',
       ],
+      if (fasted != null) fastedLabel(fasted),
     ].join(' · ');
   }
 
@@ -314,7 +320,9 @@ class _SessionRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = entry.session;
-    final meta = _meta();
+    final meta = _meta(
+      showFasted: ref.watch(featureEnabledProvider(AppFeature.fasting)),
+    );
 
     return Dismissible(
       key: ValueKey(session.id),
