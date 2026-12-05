@@ -104,6 +104,52 @@ void main() {
     expect(loaded.items.single.exerciseId, 7);
   });
 
+  test('an old blob without a stage loads with none', () async {
+    SharedPreferences.setMockInitialValues({
+      'workout_progress_6': jsonEncode({
+        'v': 2,
+        'itemIdx': 1,
+        'setIdx': 0,
+        'circuitExIdx': 0,
+        'sets': {},
+        'items': [],
+        'savedAt': 1764800000000,
+      }),
+    });
+
+    final loaded = (await WorkoutProgressStore.load(6))!;
+    expect(loaded.itemIdx, 1);
+    expect(loaded.stage, isNull);
+    expect(loaded.stageEndsAtMs, isNull);
+  });
+
+  test('the stage and its end time round-trip', () async {
+    const withStage = WorkoutProgress(
+      itemIdx: 0,
+      setIdx: 1,
+      circuitExIdx: 0,
+      sets: {},
+      items: [],
+      savedAtMs: 1764800000000,
+      stage: 'setUp',
+      stageEndsAtMs: 1764800060000,
+    );
+    await WorkoutProgressStore.save(42, withStage);
+
+    final loaded = (await WorkoutProgressStore.load(42))!;
+    expect(loaded.stage, 'setUp');
+    expect(loaded.stageEndsAtMs, 1764800060000);
+    expect(loaded.setIdx, 1);
+
+    // A blob without a stage writes no stage keys, so older builds see the
+    // exact format they wrote.
+    await WorkoutProgressStore.save(43, progress);
+    final prefs = await SharedPreferences.getInstance();
+    final raw = jsonDecode(prefs.getString('workout_progress_43')!) as Map;
+    expect(raw.containsKey('stage'), isFalse);
+    expect(raw.containsKey('stageEndsAt'), isFalse);
+  });
+
   test('clear removes the progress', () async {
     await WorkoutProgressStore.save(42, progress);
     await WorkoutProgressStore.clear(42);

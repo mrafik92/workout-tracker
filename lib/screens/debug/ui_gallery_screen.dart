@@ -5,7 +5,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/exercise_motions.dart';
 import '../../providers/theme_provider.dart';
 import '../../theme/app_theme.dart';
+import '../../models/exercise_tracking_mode.dart';
 import '../../widgets/ui/ui.dart';
+import '../log/widgets/circuit_strip.dart';
+import '../log/widgets/finish_view.dart';
+import '../log/widgets/hold_view.dart';
+import '../log/widgets/lift_view.dart';
+import '../log/widgets/plan_sheet.dart';
+import '../log/widgets/rest_view.dart';
+import '../log/widgets/rir_row.dart';
+import '../log/widgets/session_top_bar.dart';
+import '../log/widgets/set_up_view.dart';
 
 /// Debug-only catalogue of the UI kit (`lib/widgets/ui/`): every component
 /// in every state, with realistic content, so it can be judged on a device.
@@ -1247,6 +1257,30 @@ class _GalleryBodyState extends State<_GalleryBody> {
             ],
           ),
         ),
+
+        // ── Active session (always the session theme) ─────────────────────
+        const GroupLabel('Session floods'),
+        const _SessionFloodsDemo(),
+        gap,
+        const GroupLabel('Numeral stepper'),
+        const _NumeralStepperDemo(),
+        gap,
+        const GroupLabel('Session stages'),
+        AppCard.rows(
+          children: [
+            ListRow(
+              icon: Icons.fitness_center_rounded,
+              title: 'Session stages',
+              subtitle: 'Every stage view under its flood, at phone size',
+              chevron: true,
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const _SessionStagesPage(),
+                ),
+              ),
+            ),
+          ],
+        ),
       ],
     );
   }
@@ -1397,6 +1431,243 @@ class _Swatch extends StatelessWidget {
   }
 }
 
+/// The four session floods ([StateFlood]) draining on a loop (Hold rises),
+/// in the session theme whatever the gallery's brightness. Tap to pause.
+class _SessionFloodsDemo extends StatefulWidget {
+  const _SessionFloodsDemo();
+
+  @override
+  State<_SessionFloodsDemo> createState() => _SessionFloodsDemoState();
+}
+
+class _SessionFloodsDemoState extends State<_SessionFloodsDemo>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _drain = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 8),
+    value: 1,
+  )..reverse(from: 1);
+
+  @override
+  void initState() {
+    super.initState();
+    _drain.addStatusListener((status) {
+      if (status == AnimationStatus.dismissed) _drain.reverse(from: 1);
+    });
+  }
+
+  @override
+  void dispose() {
+    _drain.dispose();
+    super.dispose();
+  }
+
+  void _toggle() {
+    if (_drain.isAnimating) {
+      _drain.stop();
+    } else {
+      _drain.reverse();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Theme(
+      data: AppThemeData.session(),
+      child: Builder(
+        builder: (context) {
+          final floods = context.floods;
+          final rise = ReverseAnimation(_drain);
+          Widget tile(String name, FloodColors flood, Animation<double> level,
+                  String time, String action) =>
+              Expanded(
+                child: SizedBox(
+                  height: 220,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadius.card),
+                    child: StateFlood(
+                      flood: flood,
+                      level: level,
+                      child: _FloodSample(
+                        stage: name,
+                        time: time,
+                        action: action,
+                      ),
+                    ),
+                  ),
+                ),
+              );
+          return GestureDetector(
+            onTap: _toggle,
+            child: Column(
+              spacing: AppSpace.sm,
+              children: [
+                Row(
+                  spacing: AppSpace.sm,
+                  children: [
+                    tile('Rest', floods.rest, _drain, '1:12', 'Start set 3'),
+                    tile('New best', floods.best, _drain, '1:12', 'Start'),
+                  ],
+                ),
+                Row(
+                  spacing: AppSpace.sm,
+                  children: [
+                    tile('Set up', floods.setUp, _drain, '0:48', "I'm ready"),
+                    tile('Hold', floods.hold, rise, '0:27', 'Stop'),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// A small stage for the flood demo: every colour from [SessionInk].
+class _FloodSample extends StatelessWidget {
+  const _FloodSample({
+    required this.stage,
+    required this.time,
+    required this.action,
+  });
+
+  final String stage;
+  final String time;
+  final String action;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = SessionInk.of(context);
+    final t = context.type;
+    return Padding(
+      padding: const EdgeInsets.all(AppSpace.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(stage, style: t.meta.copyWith(color: ink.muted)),
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(time, style: t.sessionStat.copyWith(color: ink.text)),
+            ),
+          ),
+          Row(
+            spacing: AppSpace.xs,
+            children: [
+              Container(
+                height: 36,
+                width: 36,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: ink.inset,
+                  borderRadius: BorderRadius.circular(AppRadius.tile),
+                ),
+                child: Text('+15', style: t.badge.copyWith(color: ink.text)),
+              ),
+              Expanded(
+                child: Container(
+                  height: 36,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: ink.primary,
+                    borderRadius: BorderRadius.circular(AppRadius.tile),
+                  ),
+                  child: Text(
+                    action,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: t.badge.copyWith(color: ink.onPrimary),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Weight and reps as [NumeralStepper]s on the session ground: plus and
+/// minus step 2.5 kg and 1 rep, a vertical drag steps too, a tap on a
+/// numeral shows a snack bar where the screen opens the keypad.
+class _NumeralStepperDemo extends StatefulWidget {
+  const _NumeralStepperDemo();
+
+  @override
+  State<_NumeralStepperDemo> createState() => _NumeralStepperDemoState();
+}
+
+class _NumeralStepperDemoState extends State<_NumeralStepperDemo> {
+  double _kg = 82.5;
+  int _reps = 8;
+
+  String get _kgText =>
+      _kg == _kg.roundToDouble() ? _kg.toStringAsFixed(0) : '$_kg';
+
+  void _keypad(String what) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text('Keypad for $what')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Theme(
+      data: AppThemeData.session(),
+      child: Builder(
+        builder: (context) => ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          child: ColoredBox(
+            color: context.colors.background,
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpace.card),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: AppSpace.md,
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: NumeralStepper(
+                      value: _kgText,
+                      label: 'kg',
+                      valueSemantics: 'Weight $_kgText kilograms, tap to type',
+                      decrementSemantics: 'Less weight',
+                      incrementSemantics: 'More weight',
+                      onDecrement: _kg <= 0
+                          ? null
+                          : () => setState(() => _kg -= 2.5),
+                      onIncrement: () => setState(() => _kg += 2.5),
+                      onTapValue: () => _keypad('weight'),
+                    ),
+                  ),
+                  Expanded(
+                    flex: 2,
+                    child: NumeralStepper(
+                      value: '$_reps',
+                      label: 'reps',
+                      valueSemantics: '$_reps reps, tap to type',
+                      decrementSemantics: 'Fewer reps',
+                      incrementSemantics: 'More reps',
+                      onDecrement: _reps <= 1
+                          ? null
+                          : () => setState(() => _reps--),
+                      onIncrement: () => setState(() => _reps++),
+                      onTapValue: () => _keypad('reps'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Shows a header sample on the screen background, clipped like a screen
 /// top (no status-bar inset).
 class _Framed extends StatelessWidget {
@@ -1472,3 +1743,489 @@ class _AxisBarChart extends StatelessWidget {
     );
   }
 }
+
+// ─── Session stages ───────────────────────────────────────────────────────────
+
+/// Every session stage view (session plan S9) at phone size, under its
+/// flood at a fixed level, with sample content. The plan sheet opens from
+/// the header. Callbacks do nothing.
+class _SessionStagesPage extends StatelessWidget {
+  const _SessionStagesPage();
+
+  /// The designs' phone (session spec §6): 390 × 844 with its insets.
+  static const Size _phone = Size(390, 844);
+  static const EdgeInsets _insets = EdgeInsets.only(top: 44, bottom: 34);
+
+  static void _none() {}
+  static void _noneInt(int _) {}
+
+  static const _chips = [
+    LiftSetChip(label: 'Set 1', state: LiftSetState.done, value: '80 × 8'),
+    LiftSetChip(label: 'Set 2', state: LiftSetState.done, value: '82.5 × 7'),
+    LiftSetChip(label: 'Set 3', state: LiftSetState.current),
+  ];
+
+  Widget _lift({
+    required String title,
+    required String subtitle,
+    required LiftMode mode,
+    String? weight,
+    String? reps,
+    String? time,
+    List<LiftSetChip> sets = _chips,
+    Widget? circuitStrip,
+    String doneLabel = 'Done',
+    required String doneSubLabel,
+  }) => LiftView(
+    title: title,
+    subtitle: subtitle,
+    mode: mode,
+    weight: weight,
+    reps: reps,
+    time: time,
+    historyLine: 'Last time 80 kg × 8 · RIR 2',
+    adviceLine: 'Suggested: 82.5 kg × 8 · add weight',
+    sets: sets,
+    circuitStrip: circuitStrip,
+    doneLabel: doneLabel,
+    doneSubLabel: doneSubLabel,
+    onStep: (_, _) {},
+    onTapValue: (_) {},
+    onChipTap: _noneInt,
+    onDone: _none,
+  );
+
+  Widget _rest({
+    required String logged,
+    bool isNewBest = false,
+    String? beats,
+    String nextLabel = 'Next · set 3 of 3',
+    String? setUpHint,
+    String nextValue = '82.5 kg × 8',
+    String? nextExercise,
+    String? nextDetail,
+    String? nextHistory,
+    String primaryLabel = 'Start set 3',
+  }) => RestView(
+    logged: logged,
+    isNewBest: isNewBest,
+    beats: beats,
+    onEditLogged: _none,
+    countdown: '1:12',
+    total: 'of 2:00',
+    rir: RirRow(value: 2, onSelected: _noneInt, target: 2),
+    nextLabel: nextLabel,
+    setUpHint: setUpHint,
+    nextValue: nextValue,
+    nextExercise: nextExercise,
+    nextDetail: nextDetail,
+    nextHistory: nextHistory,
+    onAdjust: _noneInt,
+    primaryLabel: primaryLabel,
+    onPrimary: _none,
+  );
+
+  void _openPlan(BuildContext context) {
+    showAppSheet<void>(
+      context,
+      builder: (_) => PlanSheet(
+        title: 'Push day A',
+        progress: PlanSheet.progressLabel(
+          setsDone: 5,
+          setsTotal: 15,
+          exercisesToGo: 3,
+        ),
+        elapsed: '27:20',
+        items: const [
+          PlanItem.exercise(
+            id: 0,
+            state: PlanItemState.done,
+            exercise: PlanExercise(
+              name: 'Bench Press',
+              summary: '80 kg × 8, 8, 7',
+              loggedSets: [
+                PlanLoggedSet(index: 0, label: '80 × 8'),
+                PlanLoggedSet(index: 1, label: '80 × 8'),
+                PlanLoggedSet(index: 2, label: '80 × 7'),
+              ],
+            ),
+          ),
+          PlanItem.exercise(
+            id: 1,
+            state: PlanItemState.current,
+            exercise: PlanExercise(
+              name: 'Overhead Press',
+              summary: 'Set 2 of 3',
+              loggedSets: [PlanLoggedSet(index: 0, label: '45 × 8')],
+            ),
+          ),
+          PlanItem.circuit(
+            id: 2,
+            state: PlanItemState.todo,
+            name: 'Finisher',
+            summary: '3 rounds',
+            exercises: [
+              PlanExercise(name: 'Kettlebell Swing', summary: '15 reps'),
+              PlanExercise(name: 'Push-Ups', summary: '12 reps'),
+            ],
+          ),
+          PlanItem.exercise(
+            id: 3,
+            state: PlanItemState.skipped,
+            exercise: PlanExercise(name: 'Dips', summary: 'Skipped'),
+          ),
+        ],
+        onReorder: (_, _) {},
+        onItemActions: _noneInt,
+        onCircuitExerciseActions: (_, _) {},
+        onEditSet: (_, _, _) {},
+        onAddExercise: _none,
+        onFinish: _none,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Theme(
+      data: AppThemeData.session(),
+      child: Builder(
+        builder: (context) {
+          final floods = context.floods;
+          final frames = <(String, FloodColors?, double, _FrameLayout, Widget)>[
+            (
+              'Lift · weighted',
+              null,
+              0,
+              _FrameLayout.margins,
+              _lift(
+                title: 'Bench Press',
+                subtitle: 'Set 3 of 3 · target RIR 2',
+                mode: LiftMode.weighted,
+                weight: '82.5',
+                reps: '8',
+                doneSubLabel: 'Log 82.5 kg × 8',
+              ),
+            ),
+            (
+              'Lift · bodyweight',
+              null,
+              0,
+              _FrameLayout.margins,
+              _lift(
+                title: 'Pull-Ups',
+                subtitle: 'Set 3 of 3 · target RIR 1',
+                mode: LiftMode.bodyweight,
+                reps: '11',
+                doneSubLabel: 'Log 11 reps',
+              ),
+            ),
+            (
+              'Lift · timed',
+              null,
+              0,
+              _FrameLayout.margins,
+              _lift(
+                title: 'Plank',
+                subtitle: 'Set 2 of 3 · hold',
+                mode: LiftMode.timed,
+                time: '0:45',
+                doneLabel: 'Start',
+                doneSubLabel: 'Hold 0:45',
+              ),
+            ),
+            (
+              'Lift · circuit',
+              null,
+              0,
+              _FrameLayout.margins,
+              _lift(
+                title: 'Kettlebell Swing',
+                subtitle: 'Round 2 of 3',
+                mode: LiftMode.weighted,
+                weight: '24',
+                reps: '15',
+                sets: const [
+                  LiftSetChip(
+                    label: 'Round 1',
+                    state: LiftSetState.done,
+                    value: '24 × 15',
+                  ),
+                  LiftSetChip(label: 'Round 2', state: LiftSetState.current),
+                  LiftSetChip(
+                    label: 'Round 3',
+                    state: LiftSetState.toDo,
+                    value: '24 × 15',
+                  ),
+                ],
+                circuitStrip: const CircuitStrip(
+                  items: [
+                    CircuitStripItem(
+                      label: 'Now',
+                      title: 'Kettlebell Swing',
+                      isCurrent: true,
+                    ),
+                    CircuitStripItem(label: 'Then', title: 'Push-Ups'),
+                    CircuitStripItem(label: 'Then', title: 'Plank'),
+                  ],
+                ),
+                doneSubLabel: 'Log 24 kg × 15 · then Push-Ups',
+              ),
+            ),
+            (
+              'Rest',
+              floods.rest,
+              0.6,
+              _FrameLayout.margins,
+              _rest(logged: 'Set 2 logged · 82.5 kg × 7'),
+            ),
+            (
+              'Rest · new best',
+              floods.best,
+              0.6,
+              _FrameLayout.margins,
+              _rest(
+                logged: 'New best · 82.5 kg × 8',
+                isNewBest: true,
+                beats: 'Beats 80 kg × 8 from 20 Nov',
+              ),
+            ),
+            (
+              'Rest · next exercise',
+              floods.rest,
+              0.4,
+              _FrameLayout.margins,
+              _rest(
+                logged: 'Bench Press done · 82.5 kg × 8, 7, 8',
+                nextLabel: 'Next up',
+                setUpHint: '1:00 to set up after this rest',
+                nextValue: '70 kg × 10',
+                nextExercise: 'Romanian Deadlift',
+                nextDetail: '3 sets · 8–12 reps · target RIR 2',
+                nextHistory: 'Last time 67.5 kg × 10, 10, 9',
+                primaryLabel: 'Skip to set-up',
+              ),
+            ),
+            (
+              'Set up',
+              floods.setUp,
+              0.7,
+              _FrameLayout.topBar,
+              const SetUpView(
+                name: 'Romanian Deadlift',
+                plan: '3 sets · 8–12 reps · target RIR 2',
+                countdown: '0:48',
+                load: '70 kg × 10',
+                note: 'Bar at mid-shin, rack pins on 9',
+                onAdjust: _noneInt,
+                onReady: _none,
+              ),
+            ),
+            (
+              'Hold',
+              floods.hold,
+              0.6,
+              _FrameLayout.topBar,
+              const HoldView(
+                name: 'Plank',
+                subtitle: 'Set 2 of 3 · hold',
+                elapsed: '0:27',
+                targetLine: 'Target 0:45 · best 0:52',
+                onStop: _none,
+              ),
+            ),
+            (
+              'Finish',
+              null,
+              0,
+              _FrameLayout.own,
+              FinishView(
+                workoutName: 'Push day A',
+                detail: 'Week 4',
+                elapsed: const Duration(minutes: 52, seconds: 10),
+                sets: 15,
+                volumeKg: 8240,
+                volumeChangePercent: 4.2,
+                newBests: const [
+                  FinishBest(
+                    exerciseName: 'Bench Press',
+                    set: FinishSet(
+                      mode: ExerciseTrackingMode.weightedReps,
+                      weightKg: 82.5,
+                      reps: 8,
+                    ),
+                  ),
+                ],
+                exercises: const [
+                  FinishExercise(
+                    name: 'Bench Press',
+                    topSet: FinishSet(
+                      mode: ExerciseTrackingMode.weightedReps,
+                      weightKg: 82.5,
+                      reps: 8,
+                    ),
+                    change: FinishChange.weight(2.5),
+                  ),
+                  FinishExercise(
+                    name: 'Plank',
+                    topSet: FinishSet(
+                      mode: ExerciseTrackingMode.timed,
+                      durationSeconds: 52,
+                    ),
+                    change: FinishChange.seconds(7),
+                  ),
+                ],
+                rir: const RirRow(value: null, onSelected: _noneInt),
+                onBack: _none,
+                onSave: _none,
+              ),
+            ),
+          ];
+
+          return Scaffold(
+            backgroundColor: floods.ground.flood,
+            body: Column(
+              children: [
+                ScreenHeader.pushed(
+                  title: 'Session stages',
+                  meta: 'Wave 2 views · fixed levels',
+                  trailing: TextAction(
+                    label: 'Plan',
+                    large: true,
+                    onPressed: () => _openPlan(context),
+                  ),
+                ),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpace.gutter,
+                      AppSpace.xs,
+                      AppSpace.gutter,
+                      AppSpace.xl,
+                    ),
+                    children: [
+                      for (final (label, flood, level, layout, view) in frames)
+                        _PhoneFrame(
+                          label: label,
+                          flood: flood,
+                          level: level,
+                          layout: layout,
+                          size: _phone,
+                          insets: _insets,
+                          child: view,
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// One stage at phone size, scaled to the gallery's width: the flood, the
+/// top bar when the view takes one, and the view inside the stage margins.
+class _PhoneFrame extends StatelessWidget {
+  const _PhoneFrame({
+    required this.label,
+    required this.flood,
+    required this.level,
+    required this.layout,
+    required this.size,
+    required this.insets,
+    required this.child,
+  });
+
+  final String label;
+  final FloodColors? flood;
+  final double level;
+
+  final _FrameLayout layout;
+  final Size size;
+  final EdgeInsets insets;
+  final Widget child;
+
+  /// The stage views' side margin (the designs' 20 px).
+  static const double _margin = HoldView.sideMargin;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.type;
+    final c = context.colors;
+    Widget stage = child;
+    if (layout != _FrameLayout.own) {
+      const bar = SessionTopBar(
+        segments: [1, 1, 0.66, 0, 0],
+        title: 'Push day A · exercise 3 of 5',
+        elapsed: '27:20',
+        onOpenPlan: null,
+      );
+      final margins = layout == _FrameLayout.margins;
+      stage = Padding(
+        padding: insets,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: _margin),
+              child: bar,
+            ),
+            const SizedBox(height: AppSpace.lg),
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  margins ? _margin : 0,
+                  0,
+                  margins ? _margin : 0,
+                  margins ? AppSpace.lg : 0,
+                ),
+                child: child,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpace.xl),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: AppSpace.sm,
+        children: [
+          Text(label, style: t.meta.copyWith(color: c.textMuted)),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            child: AspectRatio(
+              aspectRatio: size.width / size.height,
+              child: FittedBox(
+                child: SizedBox.fromSize(
+                  size: size,
+                  child: MediaQuery(
+                    data: MediaQuery.of(context).copyWith(
+                      size: size,
+                      padding: insets,
+                      viewPadding: insets,
+                    ),
+                    child: StateFlood(
+                      flood: flood,
+                      level: AlwaysStoppedAnimation(level),
+                      child: stage,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// How a stage frame places its view: under the top bar inside the stage
+/// margins (Lift, Rest), under the top bar with its own margins (Set up,
+/// Hold), or on its own (Finish).
+enum _FrameLayout { margins, topBar, own }

@@ -1,5 +1,3 @@
-import '../../../database/app_database.dart' show WorkoutSet;
-import '../../../models/exercise_tracking_mode.dart';
 import '../../../models/wod_item.dart';
 
 // ─── Local session data models ─────────────────────────────────────────────────
@@ -39,27 +37,14 @@ class SessionItem {
   }) : skippedSets = {};
 }
 
-/// One labelled "last time" log shown in the history panel.
-class ExerciseHistory {
-  final String name;
-  final DateTime date;
-  final List<WorkoutSet> sets;
-  final ExerciseTrackingMode trackingMode;
-  /// True when this entry is the most recently logged exercise across the
-  /// slot's exercise + linked variations ("what you did last time").
-  final bool isLastDone;
-  /// True when this entry belongs to a variation/original rather than the
-  /// exercise currently displayed on the card header.
-  final bool isVariation;
-
-  const ExerciseHistory({
-    required this.name,
-    required this.date,
-    required this.sets,
-    this.trackingMode = ExerciseTrackingMode.weightedReps,
-    this.isLastDone = false,
-    this.isVariation = false,
-  });
-}
-
 enum CardState { active, completed, upcoming }
+
+/// The stage of the session loop (spec 2026-12-04 §3): one set per screen.
+///
+/// - [lift]: the set at the cursor is being performed; Done logs it.
+/// - [rest]: the timed rest after a logged set.
+/// - [setUp]: the timed walk to the next, different exercise (or circuit
+///   station). It follows the rest, or the set directly when there is none.
+/// - [hold]: a timed set is running.
+/// - [finish]: the last set is logged; the summary is shown.
+enum SessionStage { lift, rest, setUp, hold, finish }

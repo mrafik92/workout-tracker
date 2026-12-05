@@ -2241,6 +2241,18 @@ class $WodTemplatesTable extends WodTemplates
     requiredDuringInsert: false,
     defaultValue: const Constant(90),
   );
+  static const VerificationMeta _setupSecondsMeta = const VerificationMeta(
+    'setupSeconds',
+  );
+  @override
+  late final GeneratedColumn<int> setupSeconds = GeneratedColumn<int>(
+    'setup_seconds',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(60),
+  );
   static const VerificationMeta _reminderDaysMeta = const VerificationMeta(
     'reminderDays',
   );
@@ -2313,6 +2325,7 @@ class $WodTemplatesTable extends WodTemplates
     name,
     notes,
     restSeconds,
+    setupSeconds,
     reminderDays,
     reminderHour,
     reminderMinute,
@@ -2392,6 +2405,15 @@ class $WodTemplatesTable extends WodTemplates
         restSeconds.isAcceptableOrUnknown(
           data['rest_seconds']!,
           _restSecondsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('setup_seconds')) {
+      context.handle(
+        _setupSecondsMeta,
+        setupSeconds.isAcceptableOrUnknown(
+          data['setup_seconds']!,
+          _setupSecondsMeta,
         ),
       );
     }
@@ -2483,6 +2505,10 @@ class $WodTemplatesTable extends WodTemplates
         DriftSqlType.int,
         data['${effectivePrefix}rest_seconds'],
       )!,
+      setupSeconds: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}setup_seconds'],
+      )!,
       reminderDays: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}reminder_days'],
@@ -2526,6 +2552,9 @@ class WodTemplate extends DataClass implements Insertable<WodTemplate> {
   final String? notes;
   final int restSeconds;
 
+  /// Seconds of the Set up stage before a new exercise (schema v31). 0 = off.
+  final int setupSeconds;
+
   /// Weekday reminder bitmask: bit 0 = Monday … bit 6 = Sunday. Null = none.
   final int? reminderDays;
   final int? reminderHour;
@@ -2545,6 +2574,7 @@ class WodTemplate extends DataClass implements Insertable<WodTemplate> {
     required this.name,
     this.notes,
     required this.restSeconds,
+    required this.setupSeconds,
     this.reminderDays,
     this.reminderHour,
     this.reminderMinute,
@@ -2572,6 +2602,7 @@ class WodTemplate extends DataClass implements Insertable<WodTemplate> {
       map['notes'] = Variable<String>(notes);
     }
     map['rest_seconds'] = Variable<int>(restSeconds);
+    map['setup_seconds'] = Variable<int>(setupSeconds);
     if (!nullToAbsent || reminderDays != null) {
       map['reminder_days'] = Variable<int>(reminderDays);
     }
@@ -2606,6 +2637,7 @@ class WodTemplate extends DataClass implements Insertable<WodTemplate> {
           ? const Value.absent()
           : Value(notes),
       restSeconds: Value(restSeconds),
+      setupSeconds: Value(setupSeconds),
       reminderDays: reminderDays == null && nullToAbsent
           ? const Value.absent()
           : Value(reminderDays),
@@ -2636,6 +2668,7 @@ class WodTemplate extends DataClass implements Insertable<WodTemplate> {
       name: serializer.fromJson<String>(json['name']),
       notes: serializer.fromJson<String?>(json['notes']),
       restSeconds: serializer.fromJson<int>(json['restSeconds']),
+      setupSeconds: serializer.fromJson<int>(json['setupSeconds']),
       reminderDays: serializer.fromJson<int?>(json['reminderDays']),
       reminderHour: serializer.fromJson<int?>(json['reminderHour']),
       reminderMinute: serializer.fromJson<int?>(json['reminderMinute']),
@@ -2657,6 +2690,7 @@ class WodTemplate extends DataClass implements Insertable<WodTemplate> {
       'name': serializer.toJson<String>(name),
       'notes': serializer.toJson<String?>(notes),
       'restSeconds': serializer.toJson<int>(restSeconds),
+      'setupSeconds': serializer.toJson<int>(setupSeconds),
       'reminderDays': serializer.toJson<int?>(reminderDays),
       'reminderHour': serializer.toJson<int?>(reminderHour),
       'reminderMinute': serializer.toJson<int?>(reminderMinute),
@@ -2676,6 +2710,7 @@ class WodTemplate extends DataClass implements Insertable<WodTemplate> {
     String? name,
     Value<String?> notes = const Value.absent(),
     int? restSeconds,
+    int? setupSeconds,
     Value<int?> reminderDays = const Value.absent(),
     Value<int?> reminderHour = const Value.absent(),
     Value<int?> reminderMinute = const Value.absent(),
@@ -2692,6 +2727,7 @@ class WodTemplate extends DataClass implements Insertable<WodTemplate> {
     name: name ?? this.name,
     notes: notes.present ? notes.value : this.notes,
     restSeconds: restSeconds ?? this.restSeconds,
+    setupSeconds: setupSeconds ?? this.setupSeconds,
     reminderDays: reminderDays.present ? reminderDays.value : this.reminderDays,
     reminderHour: reminderHour.present ? reminderHour.value : this.reminderHour,
     reminderMinute: reminderMinute.present
@@ -2714,6 +2750,9 @@ class WodTemplate extends DataClass implements Insertable<WodTemplate> {
       restSeconds: data.restSeconds.present
           ? data.restSeconds.value
           : this.restSeconds,
+      setupSeconds: data.setupSeconds.present
+          ? data.setupSeconds.value
+          : this.setupSeconds,
       reminderDays: data.reminderDays.present
           ? data.reminderDays.value
           : this.reminderDays,
@@ -2743,6 +2782,7 @@ class WodTemplate extends DataClass implements Insertable<WodTemplate> {
           ..write('name: $name, ')
           ..write('notes: $notes, ')
           ..write('restSeconds: $restSeconds, ')
+          ..write('setupSeconds: $setupSeconds, ')
           ..write('reminderDays: $reminderDays, ')
           ..write('reminderHour: $reminderHour, ')
           ..write('reminderMinute: $reminderMinute, ')
@@ -2764,6 +2804,7 @@ class WodTemplate extends DataClass implements Insertable<WodTemplate> {
     name,
     notes,
     restSeconds,
+    setupSeconds,
     reminderDays,
     reminderHour,
     reminderMinute,
@@ -2784,6 +2825,7 @@ class WodTemplate extends DataClass implements Insertable<WodTemplate> {
           other.name == this.name &&
           other.notes == this.notes &&
           other.restSeconds == this.restSeconds &&
+          other.setupSeconds == this.setupSeconds &&
           other.reminderDays == this.reminderDays &&
           other.reminderHour == this.reminderHour &&
           other.reminderMinute == this.reminderMinute &&
@@ -2802,6 +2844,7 @@ class WodTemplatesCompanion extends UpdateCompanion<WodTemplate> {
   final Value<String> name;
   final Value<String?> notes;
   final Value<int> restSeconds;
+  final Value<int> setupSeconds;
   final Value<int?> reminderDays;
   final Value<int?> reminderHour;
   final Value<int?> reminderMinute;
@@ -2818,6 +2861,7 @@ class WodTemplatesCompanion extends UpdateCompanion<WodTemplate> {
     this.name = const Value.absent(),
     this.notes = const Value.absent(),
     this.restSeconds = const Value.absent(),
+    this.setupSeconds = const Value.absent(),
     this.reminderDays = const Value.absent(),
     this.reminderHour = const Value.absent(),
     this.reminderMinute = const Value.absent(),
@@ -2835,6 +2879,7 @@ class WodTemplatesCompanion extends UpdateCompanion<WodTemplate> {
     required String name,
     this.notes = const Value.absent(),
     this.restSeconds = const Value.absent(),
+    this.setupSeconds = const Value.absent(),
     this.reminderDays = const Value.absent(),
     this.reminderHour = const Value.absent(),
     this.reminderMinute = const Value.absent(),
@@ -2853,6 +2898,7 @@ class WodTemplatesCompanion extends UpdateCompanion<WodTemplate> {
     Expression<String>? name,
     Expression<String>? notes,
     Expression<int>? restSeconds,
+    Expression<int>? setupSeconds,
     Expression<int>? reminderDays,
     Expression<int>? reminderHour,
     Expression<int>? reminderMinute,
@@ -2870,6 +2916,7 @@ class WodTemplatesCompanion extends UpdateCompanion<WodTemplate> {
       if (name != null) 'name': name,
       if (notes != null) 'notes': notes,
       if (restSeconds != null) 'rest_seconds': restSeconds,
+      if (setupSeconds != null) 'setup_seconds': setupSeconds,
       if (reminderDays != null) 'reminder_days': reminderDays,
       if (reminderHour != null) 'reminder_hour': reminderHour,
       if (reminderMinute != null) 'reminder_minute': reminderMinute,
@@ -2889,6 +2936,7 @@ class WodTemplatesCompanion extends UpdateCompanion<WodTemplate> {
     Value<String>? name,
     Value<String?>? notes,
     Value<int>? restSeconds,
+    Value<int>? setupSeconds,
     Value<int?>? reminderDays,
     Value<int?>? reminderHour,
     Value<int?>? reminderMinute,
@@ -2906,6 +2954,7 @@ class WodTemplatesCompanion extends UpdateCompanion<WodTemplate> {
       name: name ?? this.name,
       notes: notes ?? this.notes,
       restSeconds: restSeconds ?? this.restSeconds,
+      setupSeconds: setupSeconds ?? this.setupSeconds,
       reminderDays: reminderDays ?? this.reminderDays,
       reminderHour: reminderHour ?? this.reminderHour,
       reminderMinute: reminderMinute ?? this.reminderMinute,
@@ -2947,6 +2996,9 @@ class WodTemplatesCompanion extends UpdateCompanion<WodTemplate> {
     if (restSeconds.present) {
       map['rest_seconds'] = Variable<int>(restSeconds.value);
     }
+    if (setupSeconds.present) {
+      map['setup_seconds'] = Variable<int>(setupSeconds.value);
+    }
     if (reminderDays.present) {
       map['reminder_days'] = Variable<int>(reminderDays.value);
     }
@@ -2978,6 +3030,7 @@ class WodTemplatesCompanion extends UpdateCompanion<WodTemplate> {
           ..write('name: $name, ')
           ..write('notes: $notes, ')
           ..write('restSeconds: $restSeconds, ')
+          ..write('setupSeconds: $setupSeconds, ')
           ..write('reminderDays: $reminderDays, ')
           ..write('reminderHour: $reminderHour, ')
           ..write('reminderMinute: $reminderMinute, ')
@@ -15387,6 +15440,7 @@ typedef $$WodTemplatesTableCreateCompanionBuilder =
       required String name,
       Value<String?> notes,
       Value<int> restSeconds,
+      Value<int> setupSeconds,
       Value<int?> reminderDays,
       Value<int?> reminderHour,
       Value<int?> reminderMinute,
@@ -15405,6 +15459,7 @@ typedef $$WodTemplatesTableUpdateCompanionBuilder =
       Value<String> name,
       Value<String?> notes,
       Value<int> restSeconds,
+      Value<int> setupSeconds,
       Value<int?> reminderDays,
       Value<int?> reminderHour,
       Value<int?> reminderMinute,
@@ -15562,6 +15617,11 @@ class $$WodTemplatesTableFilterComposer
 
   ColumnFilters<int> get restSeconds => $composableBuilder(
     column: $table.restSeconds,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get setupSeconds => $composableBuilder(
+    column: $table.setupSeconds,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -15743,6 +15803,11 @@ class $$WodTemplatesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get setupSeconds => $composableBuilder(
+    column: $table.setupSeconds,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get reminderDays => $composableBuilder(
     column: $table.reminderDays,
     builder: (column) => ColumnOrderings(column),
@@ -15827,6 +15892,11 @@ class $$WodTemplatesTableAnnotationComposer
 
   GeneratedColumn<int> get restSeconds => $composableBuilder(
     column: $table.restSeconds,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get setupSeconds => $composableBuilder(
+    column: $table.setupSeconds,
     builder: (column) => column,
   );
 
@@ -15997,6 +16067,7 @@ class $$WodTemplatesTableTableManager
                 Value<String> name = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
                 Value<int> restSeconds = const Value.absent(),
+                Value<int> setupSeconds = const Value.absent(),
                 Value<int?> reminderDays = const Value.absent(),
                 Value<int?> reminderHour = const Value.absent(),
                 Value<int?> reminderMinute = const Value.absent(),
@@ -16013,6 +16084,7 @@ class $$WodTemplatesTableTableManager
                 name: name,
                 notes: notes,
                 restSeconds: restSeconds,
+                setupSeconds: setupSeconds,
                 reminderDays: reminderDays,
                 reminderHour: reminderHour,
                 reminderMinute: reminderMinute,
@@ -16031,6 +16103,7 @@ class $$WodTemplatesTableTableManager
                 required String name,
                 Value<String?> notes = const Value.absent(),
                 Value<int> restSeconds = const Value.absent(),
+                Value<int> setupSeconds = const Value.absent(),
                 Value<int?> reminderDays = const Value.absent(),
                 Value<int?> reminderHour = const Value.absent(),
                 Value<int?> reminderMinute = const Value.absent(),
@@ -16047,6 +16120,7 @@ class $$WodTemplatesTableTableManager
                 name: name,
                 notes: notes,
                 restSeconds: restSeconds,
+                setupSeconds: setupSeconds,
                 reminderDays: reminderDays,
                 reminderHour: reminderHour,
                 reminderMinute: reminderMinute,

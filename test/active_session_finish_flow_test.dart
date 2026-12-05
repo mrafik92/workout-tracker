@@ -3,37 +3,997 @@ import 'dart:convert';
 import 'package:drift/drift.dart' show Value, Variable;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_local_notifications_platform_interface/flutter_local_notifications_platform_interface.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_local_notifications_platform_interface/flutter_local_notifications_platform_interface.dart'
+    show FlutterLocalNotificationsPlatform;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:timezone/timezone.dart' as tz;
 import 'package:workout_tracker/database/app_database.dart';
 import 'package:workout_tracker/models/next_wod_result.dart';
 import 'package:workout_tracker/models/weight_suggestion.dart';
 import 'package:workout_tracker/models/wod_item.dart';
 import 'package:workout_tracker/providers/database_provider.dart';
 import 'package:workout_tracker/screens/log/active_session_screen.dart';
-import 'package:workout_tracker/screens/log/widgets/history_chip_row.dart';
 import 'package:workout_tracker/screens/log/widgets/resume_prompt_overlay.dart';
-import 'package:workout_tracker/screens/log/widgets/check_circle_button.dart';
-import 'package:workout_tracker/screens/log/widgets/circuit_card.dart';
-import 'package:workout_tracker/screens/log/widgets/set_row.dart';
+import 'package:workout_tracker/screens/log/widgets/circuit_strip.dart';
+import 'package:workout_tracker/screens/log/widgets/countdown_overlay.dart';
+import 'package:workout_tracker/screens/log/widgets/finish_view.dart';
+import 'package:workout_tracker/screens/log/widgets/hold_view.dart';
+import 'package:workout_tracker/screens/log/widgets/lift_view.dart';
+import 'package:workout_tracker/screens/log/widgets/plan_sheet.dart';
+import 'package:workout_tracker/screens/log/widgets/rest_view.dart';
+import 'package:workout_tracker/screens/log/widgets/rir_row.dart';
+import 'package:workout_tracker/screens/log/widgets/session_common.dart';
+import 'package:workout_tracker/screens/log/widgets/session_top_bar.dart';
+import 'package:workout_tracker/screens/log/widgets/set_up_view.dart';
+import 'package:workout_tracker/services/notification_service.dart';
+import 'package:workout_tracker/services/screen_wake_lock.dart';
 import 'package:workout_tracker/widgets/ui/ui.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUpAll(() {
-    FlutterLocalNotificationsPlatform.instance =
-        _FakeFlutterLocalNotificationsPlatform();
+  setUpAll(() async {
+    FlutterLocalNotificationsPlatform.instance = _notifications;
+    await NotificationService.init();
   });
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    _notifications.reset();
+  });
+
+  // ── The workout-status notification (session spec §4) ─────────────────────
+
+  group('workout-status notification', () {
+    testWidgets('Lift shows the exercise and the set, with no timer', (
+      tester,
+    ) async {
+      await _pumpActiveSession(
+        tester,
+        configure: (builder) async {
+          await builder.addStandalone('Back Squat', sets: 2);
+          return null;
+        },
+      );
+      final status = _notifications.workoutStatus!;
+      expect(status.title, 'Back Squat');
+      expect(status.body, 'Set 1 of 2 · 0 kg × 8');
+      expect(status.details?.usesChronometer, isFalse);
+      expect(status.details?.actions, isNull);
+    });
+
+    testWidgets(
+      'Rest is titled with the exercise, counts down and names the next set',
+      (tester) async {
+        await _pumpActiveSession(
+          tester,
+          restSeconds: 90,
+          configure: (builder) async {
+            final bench = await builder.addStandalone(
+              'Bench Press',
+              sets: 3,
+              restSeconds: null,
+            );
+            await builder.addHistory({
+              bench.exercise.id: [(82.5, 8, 0), (82.5, 8, 0), (82.5, 8, 0)],
+            });
+            return null;
+          },
+        );
+        final before = DateTime.now().millisecondsSinceEpoch;
+        await _tapDone(tester);
+        expect(find.byType(RestView), findsWidgets);
+
+        final status = _notifications.workoutStatus!;
+        expect(status.title, 'Rest · Bench Press');
+        expect(status.body, 'Next · set 2 of 3 · 82.5 kg × 8');
+        expect(status.details?.usesChronometer, isTrue);
+        expect(status.details?.chronometerCountDown, isTrue);
+        expect(status.details?.when, greaterThanOrEqualTo(before + 89000));
+        expect(status.details?.actions, isNull);
+        // The rest alert (id 2002) is still scheduled for the rest's end.
+        expect(_notifications.scheduledIds, [
+          NotificationService.restAlertNotifId,
+        ]);
+      },
+    );
+
+    testWidgets(
+      'Set up is titled with the next exercise and counts down, with no rest alert',
+      (tester) async {
+        await _pumpActiveSession(
+          tester,
+          setupSeconds: 45,
+          configure: (builder) async {
+            await builder.addStandalone('Back Squat');
+            await builder.addStandalone('Deadlift', mode: 'bodyweight_reps');
+            return null;
+          },
+        );
+        final before = DateTime.now().millisecondsSinceEpoch;
+        await _tapDone(tester);
+        expect(find.byType(SetUpView), findsWidgets);
+
+        final status = _notifications.workoutStatus!;
+        expect(status.title, 'Set up · Deadlift');
+        expect(status.body, 'Next · set 1 of 1 · 8 reps');
+        expect(status.details?.usesChronometer, isTrue);
+        expect(status.details?.chronometerCountDown, isTrue);
+        expect(status.details?.when, greaterThanOrEqualTo(before + 44000));
+        expect(_notifications.scheduledIds, isEmpty);
+
+        await _pastDoneGuard(tester);
+        await tester.tap(find.text("I'm ready").first, warnIfMissed: false);
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(_notifications.workoutStatus!.title, 'Deadlift');
+        expect(_notifications.workoutStatus!.details?.usesChronometer, isFalse);
+      },
+    );
+
+    testWidgets('a circuit names the round', (tester) async {
+      await _pumpActiveSession(
+        tester,
+        configure: (builder) async {
+          await builder.addCircuit('Core', ['Plank', 'Crunch'], rounds: 2);
+          return null;
+        },
+      );
+      expect(_notifications.workoutStatus!.body, 'Round 1 of 2 · 0 kg × 8');
+      await _tapDone(tester);
+      // No rest between stations: the 15 s station set-up.
+      final status = _notifications.workoutStatus!;
+      expect(status.title, 'Set up · Crunch');
+      expect(status.body, 'Next · round 1 of 2 · 0 kg × 8');
+    });
+
+    testWidgets('Finish shows the workout as done', (tester) async {
+      await _pumpActiveSession(
+        tester,
+        configure: (builder) async {
+          await builder.addStandalone('Back Squat');
+          return null;
+        },
+      );
+      await _tapDone(tester);
+      expect(find.byType(FinishView), findsWidgets);
+      final status = _notifications.workoutStatus!;
+      expect(status.title, 'Finish · QA Workout');
+      expect(status.body, 'All sets done');
+      expect(status.details?.usesChronometer, isFalse);
+    });
+  });
+
+  // ── The stage loop (session spec §3) ──────────────────────────────────────
+  //
+  // The stored rows below were captured from the pre-loop screen (the card
+  // list, its check buttons and RIR sheet) on the base commit with the same
+  // workouts, so these tests hold the loop to what the old flow stored.
+
+  testWidgets(
+    'a weighted workout logs with one tap per set and stores what the old flow stored',
+    (tester) async {
+      final harness = await _pumpActiveSession(
+        tester,
+        restSeconds: 60,
+        configure: (builder) async {
+          final squat = await builder.addStandalone(
+            'Back Squat',
+            sets: 2,
+            restSeconds: null,
+          );
+          final bench = await builder.addStandalone(
+            'Bench Press',
+            restSeconds: null,
+          );
+          await builder.addHistory({
+            squat.exercise.id: [(80, 8, 0), (80, 8, 0)],
+            bench.exercise.id: [(60, 10, 0)],
+          });
+          return null;
+        },
+      );
+
+      expect(find.byType(LiftView), findsOneWidget);
+      expect(find.text('Back Squat'), findsOneWidget);
+      expect(find.text('Set 1 of 2'), findsOneWidget);
+      expect(find.text('Log 80 kg × 8'), findsOneWidget);
+      expect(find.text('Last time 80 kg × 8'), findsOneWidget);
+      expect(_flood(tester), isNull);
+
+      // Set 1: Done, then the rest; RIR 2 from the rest's row.
+      await _tapDone(tester);
+      expect(find.byType(RestView), findsWidgets);
+      expect(_flood(tester), FloodColors.rest);
+      expect(find.text('Set 1 logged · 80 kg × 8').first, findsOneWidget);
+      expect(find.text('Next · set 2 of 2').first, findsOneWidget);
+      await _pickRir(tester, '2');
+      expect(_rirSelected(tester), 2);
+      // The rest moves on by itself at zero.
+      await _waitSeconds(tester, 60);
+      expect(find.byType(RestView), findsNothing);
+      expect(find.text('Set 2 of 2'), findsOneWidget);
+
+      // Set 2: Done, no RIR; then the rest, the set-up after it, and
+      // Bench Press.
+      await _tapDone(tester);
+      expect(
+        find.text('Next up · 1:00 to set up after this rest').first,
+        findsOneWidget,
+      );
+      expect(find.text('Skip to set-up').first, findsOneWidget);
+      expect(find.text('Bench Press').first, findsOneWidget);
+      await _waitSeconds(tester, 60);
+      expect(find.byType(SetUpView), findsWidgets);
+      expect(_flood(tester), FloodColors.setUp);
+      await _waitSeconds(tester, 60);
+      expect(find.byType(SetUpView), findsNothing);
+      expect(find.text('Bench Press'), findsOneWidget);
+
+      // The last set: no rest; Finish, with RIR 1 on its row.
+      await _tapDone(tester);
+      expect(find.byType(RestView), findsNothing);
+      expect(find.byType(FinishView), findsOneWidget);
+      await _pickRir(tester, '1');
+
+      await _saveWorkout(tester);
+
+      expect(await _storedSession(harness.db), 'QA Workout 100 1');
+      expect(await _storedRows(harness.db), [
+        '1 1 80.0 8 null 2.0 8.0',
+        '1 2 80.0 8 null null null',
+        '2 1 60.0 10 null 1.0 9.0',
+      ]);
+    },
+  );
+
+  testWidgets(
+    'a new best turns the rest to the best flood, plays no overlay and waits for nothing',
+    (tester) async {
+      await _pumpActiveSession(
+        tester,
+        restSeconds: 90,
+        configure: (builder) async {
+          final squat = await builder.addStandalone(
+            'Back Squat',
+            sets: 2,
+            restSeconds: null,
+          );
+          await builder.addHistory({
+            squat.exercise.id: [(80, 8, 0), (80, 8, 0)],
+          });
+          return null;
+        },
+      );
+
+      // 80 → 82.5 kg with the weight stepper's plus.
+      await tester.tap(find.byIcon(Icons.add_rounded).first);
+      await tester.pump();
+      expect(find.text('Log 82.5 kg × 8'), findsOneWidget);
+
+      await _tapDone(tester);
+      expect(_flood(tester), FloodColors.best);
+      expect(find.text('New best · 82.5 kg × 8').first, findsOneWidget);
+      expect(find.text('Beats 80 kg × 8').first, findsOneWidget);
+      expect(
+        find.byWidgetPredicate((w) => w.runtimeType.toString() == '_PrOverlay'),
+        findsNothing,
+      );
+      // The carried weight is the next set's load.
+      expect(find.text('82.5 kg × 8').first, findsOneWidget);
+
+      // Start set 2 ends the rest at once.
+      await tester.tap(find.text('Start set 2').first, warnIfMissed: false);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(RestView), findsNothing);
+      expect(find.text('Set 2 of 2'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a timed set holds to its target and stores what the old flow stored',
+    (tester) async {
+      final harness = await _pumpActiveSession(
+        tester,
+        configure: (builder) async {
+          await builder.addStandalone(
+            'Plank',
+            mode: 'timed',
+            repRangeMin: 30,
+            repRangeMax: 45,
+          );
+          return null;
+        },
+      );
+
+      expect(find.text('Start'), findsOneWidget);
+      expect(find.text('Hold 0:30'), findsOneWidget);
+
+      // One tap: Start. The hold stops itself at the target.
+      await tester.tap(find.text('Start'));
+      await tester.pump();
+      expect(find.byType(HoldView), findsWidgets);
+      expect(_flood(tester), FloodColors.hold);
+      await _waitSeconds(tester, 10);
+      expect(find.text('0:10').first, findsOneWidget);
+      await _waitSeconds(tester, 20);
+      await tester.pump(const Duration(milliseconds: 800));
+      await tester.pumpAndSettle();
+      expect(find.byType(HoldView), findsNothing);
+      expect(find.byType(FinishView), findsOneWidget);
+
+      await _saveWorkout(tester);
+      expect(await _storedRows(harness.db), ['1 1 0.0 0 30 null null']);
+    },
+  );
+
+  testWidgets(
+    'Stop ends a hold early and a first hold rests on the best flood',
+    (tester) async {
+      await _pumpActiveSession(
+        tester,
+        restSeconds: 30,
+        configure: (builder) async {
+          await builder.addStandalone(
+            'Plank',
+            mode: 'timed',
+            sets: 2,
+            repRangeMin: 45,
+            repRangeMax: 60,
+            restSeconds: null,
+          );
+          return null;
+        },
+      );
+
+      await tester.tap(find.text('Start'));
+      await tester.pump();
+      await _waitSeconds(tester, 12);
+      // The whole surface is the Stop button.
+      await tester.tapAt(tester.getCenter(find.byType(HoldView).first));
+      await tester.pump(const Duration(milliseconds: 800));
+      await tester.pump();
+
+      expect(find.byType(RestView), findsWidgets);
+      expect(_flood(tester), FloodColors.best);
+      expect(find.text('New best · 0:12').first, findsOneWidget);
+      // Timed sets are not asked for RIR.
+      expect(find.byType(RirRow), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'a circuit logs with one tap per round and stores what the old flow stored',
+    (tester) async {
+      final harness = await _pumpActiveSession(
+        tester,
+        configure: (builder) async {
+          final circuit = await builder.addCircuit(
+            'Finisher',
+            ['Push-Ups', 'Hollow Hold'],
+            rounds: 2,
+            repRangeMin: 10,
+            repRangeMax: 14,
+            timedExerciseNames: {'Hollow Hold'},
+            repRangeMinByName: {'Hollow Hold': 20},
+          );
+          await builder.addHistory({
+            circuit.exercises[0].exercise.id: [(20, 12, 0), (20, 11, 0)],
+          });
+          return null;
+        },
+      );
+
+      for (var round = 1; round <= 2; round++) {
+        expect(find.text('Push-Ups'), findsWidgets);
+        expect(find.text('Round $round of 2'), findsOneWidget);
+        expect(find.byType(CircuitStrip), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(CircuitStrip),
+            matching: find.text('Now'),
+          ),
+          findsOneWidget,
+        );
+        // One tap: Done on the weighted station.
+        await _tapDone(tester);
+        // A station change sets up for 15 s (no rest between stations), and
+        // no 3-2-1 countdown: the timed station starts itself when the
+        // set-up ends and stops at its target.
+        expect(find.byType(SetUpView), findsWidgets);
+        expect(find.byType(CountdownOverlay), findsNothing);
+        await _waitSeconds(tester, 15);
+        expect(find.byType(CountdownOverlay), findsNothing);
+        expect(find.byType(HoldView), findsWidgets);
+        await _waitSeconds(tester, 20);
+        await tester.pump(const Duration(milliseconds: 800));
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      await tester.pumpAndSettle();
+      expect(find.byType(FinishView), findsOneWidget);
+
+      await _saveWorkout(tester);
+      expect(await _storedRows(harness.db), [
+        '1 1 20.0 12 null null null',
+        '1 2 20.0 11 null null null',
+        '2 1 0.0 0 20 null null',
+        '2 2 0.0 0 20 null null',
+      ]);
+    },
+  );
+
+  testWidgets(
+    'a double tap on Done logs one set when no rest follows',
+    (tester) async {
+      // Regression: without a rest, Lift follows Lift at once, so the
+      // second tap of a double tap landed on the next set's Done.
+      await _pumpActiveSession(
+        tester,
+        configure: (builder) async {
+          await builder.addStandalone('Back Squat', sets: 3);
+          return null;
+        },
+      );
+      await tester.tap(find.text('Done'));
+      await tester.pump(const Duration(milliseconds: 80));
+      await tester.tap(find.text('Done'));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Set 2 of 3'), findsOneWidget);
+
+      // A later, deliberate tap logs the next set.
+      await _tapDone(tester);
+      expect(find.text('Set 3 of 3'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'rest: -15 and +15 move the countdown and the level drains from full',
+    (tester) async {
+      await _pumpActiveSession(
+        tester,
+        restSeconds: 60,
+        configure: (builder) async {
+          await builder.addStandalone('Back Squat', sets: 2, restSeconds: null);
+          return null;
+        },
+      );
+      await _tapDone(tester);
+      expect(find.text('1:00').first, findsOneWidget);
+      expect(_level(tester), closeTo(1, 0.01));
+
+      await tester.tap(find.text('−15').first, warnIfMissed: false);
+      await tester.pump();
+      expect(find.text('0:45').first, findsOneWidget);
+      await tester.tap(find.text('+15').first, warnIfMissed: false);
+      await tester.tap(find.text('+15').first, warnIfMissed: false);
+      await tester.pump();
+      expect(find.text('1:15').first, findsOneWidget);
+      // The rest outgrew its total: the total follows and the level is full.
+      expect(find.text('of 1:15').first, findsOneWidget);
+      expect(_level(tester), closeTo(1, 0.02));
+
+      await _waitSeconds(tester, 30);
+      expect(_level(tester), closeTo(45 / 75, 0.03));
+      final prefs = await SharedPreferences.getInstance();
+      final saved = jsonDecode(prefs.getString('workout_progress_100')!) as Map;
+      expect(saved['stage'], 'rest');
+      expect(saved['stageEndsAt'], isA<int>());
+    },
+  );
+
+  testWidgets(
+    'a bodyweight lift shows reps alone and the steppers change them',
+    (tester) async {
+      await _pumpActiveSession(
+        tester,
+        size: const Size(360, 640),
+        configure: (builder) async {
+          await builder.addStandalone(
+            'Pull-Ups',
+            mode: 'bodyweight_reps',
+            repRangeMin: 5,
+            repRangeMax: 10,
+          );
+          return null;
+        },
+      );
+      expect(find.text('Log 8 reps'), findsOneWidget);
+      expect(find.byIcon(Icons.add_rounded), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.add_rounded));
+      await tester.pump();
+      expect(find.text('Log 9 reps'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'a rest saved with time left resumes into the rest',
+    (tester) async {
+      await _pumpActiveSession(
+        tester,
+        restSeconds: 90,
+        configure: (builder) async {
+          final squat = await builder.addStandalone(
+            'Back Squat',
+            sets: 2,
+            restSeconds: null,
+          );
+          return _SavedProgress(
+            wodId: builder.wodId,
+            itemIdx: 0,
+            setIdx: 1,
+            circuitExIdx: 0,
+            sets: {
+              '${squat.exercise.id}': [
+                _setJson(weight: 100, reps: 5),
+                _setJson(weight: 100, reps: 5),
+              ],
+            },
+            items: [_standaloneItemJson(squat)],
+            stage: 'rest',
+            stageEndsAtMs: DateTime.now()
+                .add(const Duration(seconds: 45))
+                .millisecondsSinceEpoch,
+          );
+        },
+      );
+      expect(find.byType(RestView), findsWidgets);
+      expect(find.text('Back to your rest').first, findsOneWidget);
+      await _waitSeconds(tester, 46);
+      expect(find.byType(RestView), findsNothing);
+      expect(find.text('Set 2 of 2'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'the screen holds the wake lock in the foreground and lets it go',
+    (tester) async {
+      final harness = await _pumpActiveSession(
+        tester,
+        configure: (builder) async {
+          await builder.addStandalone('Back Squat');
+          return null;
+        },
+      );
+      final lock = harness.wakeLock;
+      expect(lock.held, isTrue);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      expect(lock.held, isFalse);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      expect(lock.held, isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(lock.held, isFalse);
+    },
+  );
+
+  testWidgets('the session uses the iron theme whatever the app theme', (
+    tester,
+  ) async {
+    await _pumpActiveSession(
+      tester,
+      configure: (builder) async {
+        await builder.addStandalone('Back Squat');
+        return null;
+      },
+    );
+    final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
+    expect(scaffold.backgroundColor, FloodColors.ground.flood);
+  });
+
+  // ── Set up (session spec §3, §4 "Set up", §5 "Set-up time") ───────────────
+
+  testWidgets(
+    'a new exercise with no rest sets up at once, asks RIR there and stores what the old flow stored',
+    (tester) async {
+      final harness = await _pumpActiveSession(
+        tester,
+        configure: (builder) async {
+          await builder.addStandalone('Back Squat', targetRir: 2);
+          final bench = await builder.addStandalone(
+            'Bench Press',
+            sets: 2,
+            repRangeMin: 8,
+            repRangeMax: 12,
+            targetRir: 2,
+          );
+          await builder.db.exerciseNotesDao.addNote(
+            bench.exercise.id,
+            'Old note',
+          );
+          await builder.db.exerciseNotesDao.addNote(
+            bench.exercise.id,
+            'Bench at 30°, low rack',
+          );
+          await builder.addHistory({
+            bench.exercise.id: [(60, 10, 0), (60, 9, 0)],
+          });
+          return null;
+        },
+      );
+
+      await _tapDone(tester);
+      expect(find.byType(RestView), findsNothing);
+      expect(find.byType(SetUpView), findsWidgets);
+      expect(_flood(tester), FloodColors.setUp);
+      expect(_level(tester), closeTo(1, 0.02));
+      expect(find.text('Bench Press').first, findsOneWidget);
+      expect(
+        find.text('2 sets · 8–12 reps · target RIR 2').first,
+        findsOneWidget,
+      );
+      expect(find.text('1:00').first, findsOneWidget);
+      expect(find.text('Load for set 1').first, findsOneWidget);
+      expect(find.text('60 kg × 10').first, findsOneWidget);
+      // The newest note of the next exercise.
+      expect(find.text('Bench at 30°, low rack').first, findsOneWidget);
+      expect(find.text('Old note'), findsNothing);
+      // No rest came first, so Set up asks the RIR of the set just logged.
+      expect(find.byType(RirRow), findsWidgets);
+      await _pickRir(tester, '3');
+      expect(_rirSelected(tester), 3);
+
+      // ±15 moves the countdown; the stage and its end time are saved.
+      await tester.tap(find.text('+15').first, warnIfMissed: false);
+      await tester.pump();
+      expect(find.text('1:15').first, findsOneWidget);
+      await tester.tap(find.text('−15').first, warnIfMissed: false);
+      await tester.tap(find.text('−15').first, warnIfMissed: false);
+      await tester.pump();
+      expect(find.text('0:45').first, findsOneWidget);
+      final prefs = await SharedPreferences.getInstance();
+      final saved =
+          jsonDecode(prefs.getString('workout_progress_100')!) as Map;
+      expect(saved['stage'], 'setUp');
+      expect(saved['stageEndsAt'], isA<int>());
+
+      // The set-up moves on to Lift at zero.
+      await _waitSeconds(tester, 45);
+      expect(find.byType(SetUpView), findsNothing);
+      expect(_flood(tester), isNull);
+      expect(find.text('Set 1 of 2 · target RIR 2'), findsOneWidget);
+
+      // The same exercise next: no set-up between Bench Press sets.
+      await _tapDone(tester);
+      expect(find.byType(SetUpView), findsNothing);
+      expect(find.text('Set 2 of 2 · target RIR 2'), findsOneWidget);
+      await _pastDoneGuard(tester);
+      await _tapDone(tester);
+      expect(find.byType(FinishView), findsOneWidget);
+
+      await _saveWorkout(tester);
+      expect(await _storedRows(harness.db), [
+        '1 1 0.0 8 null 3.0 7.0',
+        '2 1 60.0 10 null null null',
+        '2 2 60.0 9 null null null',
+      ]);
+    },
+  );
+
+  testWidgets(
+    "I'm ready ends the set-up, but not as the second tap of a double tap on Done",
+    (tester) async {
+      await _pumpActiveSession(
+        tester,
+        configure: (builder) async {
+          await builder.addStandalone('Back Squat');
+          await builder.addStandalone('Bench Press');
+          return null;
+        },
+      );
+      await tester.tap(find.text('Done'));
+      await tester.pump(const Duration(milliseconds: 80));
+      await tester.tap(find.text("I'm ready").first, warnIfMissed: false);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(SetUpView), findsWidgets);
+
+      await tester.tap(find.text("I'm ready").first, warnIfMissed: false);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(SetUpView), findsNothing);
+      expect(find.text('Bench Press'), findsOneWidget);
+      expect(find.text('Set 1 of 1'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Skip to set-up ends the rest before a new exercise and the set-up follows',
+    (tester) async {
+      await _pumpActiveSession(
+        tester,
+        restSeconds: 90,
+        setupSeconds: 45,
+        configure: (builder) async {
+          await builder.addStandalone('Back Squat', restSeconds: null);
+          await builder.addStandalone('Bench Press');
+          return null;
+        },
+      );
+      await _tapDone(tester);
+      expect(find.byType(RestView), findsWidgets);
+      expect(
+        find.text('Next up · 0:45 to set up after this rest').first,
+        findsOneWidget,
+      );
+      // The rest asks RIR; the set-up after it does not.
+      expect(find.byType(RirRow), findsWidgets);
+      await tester.tap(find.text('Skip to set-up').first, warnIfMissed: false);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(RestView), findsNothing);
+      expect(find.byType(SetUpView), findsWidgets);
+      expect(find.text('0:45').first, findsOneWidget);
+      expect(find.byType(RirRow), findsNothing);
+      await tester.tap(find.text("I'm ready").first, warnIfMissed: false);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Bench Press'), findsOneWidget);
+    },
+  );
+
+  testWidgets('set-up time 0 turns Set up off', (tester) async {
+    await _pumpActiveSession(
+      tester,
+      restSeconds: 30,
+      setupSeconds: 0,
+      configure: (builder) async {
+        await builder.addStandalone('Back Squat', restSeconds: 0);
+        await builder.addStandalone('Bench Press', restSeconds: null);
+        await builder.addStandalone('Deadlift');
+        return null;
+      },
+    );
+    // No rest: Lift follows Lift.
+    await _tapDone(tester);
+    expect(find.byType(SetUpView), findsNothing);
+    expect(find.text('Bench Press'), findsOneWidget);
+    await _pastDoneGuard(tester);
+    // A rest: no set-up hint, and Lift after it.
+    await _tapDone(tester);
+    expect(find.byType(RestView), findsWidgets);
+    expect(find.text('Skip to set-up'), findsNothing);
+    expect(find.text('Next up').first, findsOneWidget);
+    await _waitSeconds(tester, 30);
+    expect(find.byType(RestView), findsNothing);
+    expect(find.byType(SetUpView), findsNothing);
+    expect(find.text('Deadlift'), findsOneWidget);
+  });
+
+  testWidgets('the same exercise twice in a row skips Set up', (tester) async {
+    await _pumpActiveSession(
+      tester,
+      restSeconds: 30,
+      configure: (builder) async {
+        final heavy = await builder.addStandalone(
+          'Back Squat',
+          restSeconds: null,
+        );
+        await builder.addStandalone(
+          'Back Squat',
+          reuseExerciseId: heavy.exercise.id,
+          restSeconds: 0,
+        );
+        await builder.addStandalone(
+          'Back Squat',
+          sets: 2,
+          reuseExerciseId: heavy.exercise.id,
+        );
+        return null;
+      },
+    );
+    // With a rest: no hint, and Lift after it.
+    await _tapDone(tester);
+    expect(find.byType(RestView), findsWidgets);
+    expect(find.text('Skip to set-up'), findsNothing);
+    await _waitSeconds(tester, 30);
+    expect(find.byType(SetUpView), findsNothing);
+    expect(find.byType(LiftView), findsOneWidget);
+    // Without a rest: Lift follows Lift.
+    await _tapDone(tester);
+    expect(find.byType(SetUpView), findsNothing);
+    expect(find.text('Set 1 of 2'), findsOneWidget);
   });
 
   testWidgets(
-    'standalone workout with all sets logged finishes without incomplete warning',
+    "a circuit station change sets up for the circuit's rest between exercises, with no rest",
+    (tester) async {
+      await _pumpActiveSession(
+        tester,
+        configure: (builder) async {
+          await builder.addCircuit(
+            'Finisher',
+            ['Push-Ups', 'Goblet Squat'],
+            rounds: 2,
+            repRangeMin: 10,
+            repRangeMax: 14,
+            restBetweenExercisesSeconds: 20,
+            restBetweenRoundsSeconds: 30,
+          );
+          return null;
+        },
+      );
+      await _tapDone(tester);
+      expect(find.byType(RestView), findsNothing);
+      expect(find.byType(CountdownOverlay), findsNothing);
+      expect(find.byType(SetUpView), findsWidgets);
+      expect(find.text('Goblet Squat').first, findsOneWidget);
+      expect(find.text('Round 1 of 2 · 10–14 reps').first, findsOneWidget);
+      expect(find.text('Load for round 1').first, findsOneWidget);
+      expect(find.text('0:20').first, findsOneWidget);
+      expect(find.byType(RirRow), findsWidgets);
+      await _pastDoneGuard(tester);
+      await tester.tap(find.text("I'm ready").first, warnIfMissed: false);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(SetUpView), findsNothing);
+      expect(find.byType(CountdownOverlay), findsNothing);
+      expect(find.text('Goblet Squat').first, findsOneWidget);
+
+      // A round change rests and does not set up.
+      await _tapDone(tester);
+      expect(find.byType(RestView), findsWidgets);
+      expect(find.text('Skip to set-up'), findsNothing);
+      await _waitSeconds(tester, 30);
+      expect(find.byType(SetUpView), findsNothing);
+      expect(find.text('Round 2 of 2'), findsOneWidget);
+    },
+  );
+
+  testWidgets('a set-up saved with time left resumes into the set-up', (
+    tester,
+  ) async {
+    await _pumpActiveSession(
+      tester,
+      configure: (builder) async {
+        final squat = await builder.addStandalone('Back Squat');
+        final bench = await builder.addStandalone('Bench Press');
+        await builder.db.exerciseNotesDao.addNote(bench.exercise.id, 'Pin 4');
+        return _SavedProgress(
+          wodId: builder.wodId,
+          itemIdx: 1,
+          setIdx: 0,
+          circuitExIdx: 0,
+          sets: {
+            '${squat.exercise.id}': [_setJson(weight: 100, reps: 5)],
+            '${bench.exercise.id}': [_setJson(weight: 70, reps: 8)],
+          },
+          items: [_standaloneItemJson(squat), _standaloneItemJson(bench)],
+          stage: 'setUp',
+          stageEndsAtMs: DateTime.now()
+              .add(const Duration(seconds: 40))
+              .millisecondsSinceEpoch,
+        );
+      },
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(SetUpView), findsWidgets);
+    expect(_flood(tester), FloodColors.setUp);
+    expect(find.text('Bench Press').first, findsOneWidget);
+    expect(find.text('70 kg × 8').first, findsOneWidget);
+    expect(find.text('Pin 4').first, findsOneWidget);
+    // Nothing was logged in this run, so no RIR row.
+    expect(find.byType(RirRow), findsNothing);
+    await _waitSeconds(tester, 41);
+    expect(find.byType(SetUpView), findsNothing);
+    expect(find.text('Set 1 of 1'), findsOneWidget);
+  });
+
+  testWidgets(
+    'a rest resumed before a new exercise still leads into its set-up',
+    (tester) async {
+      await _pumpActiveSession(
+        tester,
+        restSeconds: 90,
+        setupSeconds: 30,
+        configure: (builder) async {
+          final squat = await builder.addStandalone('Back Squat');
+          final bench = await builder.addStandalone('Bench Press');
+          return _SavedProgress(
+            wodId: builder.wodId,
+            itemIdx: 1,
+            setIdx: 0,
+            circuitExIdx: 0,
+            sets: {
+              '${squat.exercise.id}': [_setJson(weight: 100, reps: 5)],
+              '${bench.exercise.id}': [_setJson(weight: 70, reps: 8)],
+            },
+            items: [_standaloneItemJson(squat), _standaloneItemJson(bench)],
+            stage: 'rest',
+            stageEndsAtMs: DateTime.now()
+                .add(const Duration(seconds: 20))
+                .millisecondsSinceEpoch,
+          );
+        },
+      );
+      expect(find.byType(RestView), findsWidgets);
+      expect(find.text('Skip to set-up').first, findsOneWidget);
+      await _waitSeconds(tester, 20);
+      expect(find.byType(RestView), findsNothing);
+      expect(find.byType(SetUpView), findsWidgets);
+      expect(find.text('0:30').first, findsOneWidget);
+      // The set-up runs on to Lift (and its go sound plays out).
+      await _waitSeconds(tester, 31);
+      expect(find.byType(SetUpView), findsNothing);
+      expect(find.text('Bench Press'), findsOneWidget);
+    },
+  );
+
+  // ── Finish (session spec §4 "Finish") ─────────────────────────────────────
+
+  testWidgets(
+    'the last set opens Finish with time, sets, volume, the change since last time and new bests',
+    (tester) async {
+      final harness = await _pumpActiveSession(
+        tester,
+        setupSeconds: 0,
+        configure: (builder) async {
+          final squat = await builder.addStandalone('Back Squat', sets: 2);
+          final bench = await builder.addStandalone('Bench Press');
+          await builder.addHistory({
+            squat.exercise.id: [(80, 8, 0), (80, 8, 0)],
+            bench.exercise.id: [(60, 10, 0)],
+          });
+          return null;
+        },
+      );
+
+      // 80 → 82.5 kg carries to set 2: one new best.
+      await tester.tap(find.byIcon(Icons.add_rounded).first);
+      await tester.pump();
+      await _tapDone(tester);
+      await _pastDoneGuard(tester);
+      await _tapDone(tester);
+      await _pastDoneGuard(tester);
+      expect(find.text('Bench Press'), findsOneWidget);
+      await _tapDone(tester);
+
+      expect(find.byType(FinishView), findsOneWidget);
+      expect(find.byType(SessionTopBar), findsNothing);
+      expect(find.text('Workout done'), findsOneWidget);
+      expect(find.text('QA Workout · week 1'), findsOneWidget);
+      expect(_finishStat(tester, 'Sets'), '3');
+      // 82.5 × 8 × 2 + 60 × 10 = 1920 kg against 1880 kg last time.
+      expect(_finishStat(tester, 'Volume'), '1.9 t');
+      expect(find.text('▲ 2.1% volume on your last QA Workout'), findsOneWidget);
+      expect(find.text('1 new best · Back Squat 82.5 kg × 8'), findsOneWidget);
+      expect(find.text('Top set 82.5 kg × 8'), findsOneWidget);
+      expect(find.text('▲ 2.5 kg'), findsOneWidget);
+      expect(find.text('Top set 60 kg × 10'), findsOneWidget);
+      expect(find.text('Same as last time'), findsOneWidget);
+      // The last set's RIR is asked here, and it is written to that set.
+      expect(find.byType(RirRow), findsOneWidget);
+      await _pickRir(tester, '3');
+
+      await _saveWorkout(tester);
+      expect(await _storedRows(harness.db), [
+        '1 1 82.5 8 null null null',
+        '1 2 82.5 8 null null null',
+        '2 1 60.0 10 null 3.0 7.0',
+      ]);
+      expect(find.byType(FinishView), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'a workout with no earlier session shows no volume change and first-time rows',
+    (tester) async {
+      await _pumpActiveSession(
+        tester,
+        configure: (builder) async {
+          await builder.addStandalone('Back Squat');
+          return null;
+        },
+      );
+      await _tapDone(tester);
+      expect(find.byType(FinishView), findsOneWidget);
+      expect(find.textContaining('volume on your last'), findsNothing);
+      expect(find.text('First time'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a complete workout finishes from the plan without the incomplete warning',
     (tester) async {
       final harness = await _pumpActiveSession(
         tester,
@@ -53,19 +1013,16 @@ void main() {
         },
       );
 
-      await _openReview(tester);
-
-      expect(find.text('Review & finish'), findsOneWidget);
-      expect(find.text('1 of 1 exercises done'), findsOneWidget);
-      expect(_statValue(tester, 'Completed / resolved'), '1');
-      expect(_statValue(tester, 'Sets logged'), '2');
+      await _finishFromPlan(tester);
       expect(find.text('Finish with unfinished work?'), findsNothing);
+      expect(find.byType(FinishView), findsOneWidget);
+      expect(_finishStat(tester, 'Sets'), '2');
+      expect(_finishStat(tester, 'Volume'), '1.0 t');
+      // Finish from the plan does not ask for an RIR.
+      expect(find.byType(RirRow), findsNothing);
+      expect(await _sessionCount(harness.db), 0);
 
-      await _tapReviewFinish(tester);
-      await tester.pump();
-
-      expect(find.text('Finish with unfinished work?'), findsNothing);
-      await _finishOverlay(tester);
+      await _saveWorkout(tester);
       expect(await _sessionCount(harness.db), 1);
     },
   );
@@ -97,20 +1054,21 @@ void main() {
         "BEGIN SELECT RAISE(ABORT, 'disk full'); END",
       );
 
-      await _openReview(tester);
-      await _tapReviewFinish(tester);
+      await _finishFromPlan(tester);
+      await _saveWorkout(tester);
 
       expect(await _sessionCount(harness.db), 0);
       expect(await _setCount(harness.db), 0);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.containsKey('workout_progress_${100}'), isTrue);
       expect(find.textContaining("Couldn't save the workout"), findsOneWidget);
+      expect(find.byType(FinishView), findsOneWidget);
 
-      // Once the cause is gone, finishing again saves everything.
+      // Once the cause is gone, saving again saves everything.
       await harness.db.customStatement('DROP TRIGGER fail_set_insert');
-      await _openReview(tester);
-      await _tapReviewFinish(tester);
-      await _finishOverlay(tester);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await _saveWorkout(tester);
       expect(await _sessionCount(harness.db), 1);
       expect(await _setCount(harness.db), 2);
       expect(prefs.containsKey('workout_progress_${100}'), isFalse);
@@ -140,9 +1098,8 @@ void main() {
         },
       );
 
-      await _openReview(tester);
-      await _tapReviewFinish(tester);
-      await _finishOverlay(tester);
+      await _finishFromPlan(tester);
+      await _saveWorkout(tester);
 
       final rows = await harness.db
           .customSelect(
@@ -201,10 +1158,9 @@ void main() {
         },
       );
 
-      await _openReview(tester);
-      expect(_statValue(tester, 'Sets logged'), '4');
-      await _tapReviewFinish(tester);
-      await _finishOverlay(tester);
+      await _finishFromPlan(tester);
+      expect(_finishStat(tester, 'Sets'), '4');
+      await _saveWorkout(tester);
 
       final rows = await harness.db
           .customSelect(
@@ -219,10 +1175,10 @@ void main() {
   );
 
   testWidgets(
-    'Finish does nothing while the resume prompt is up',
+    'the plan cannot be opened while the resume prompt is up',
     (tester) async {
       // Regression (#24): the header's Finish stayed active behind the
-      // resume / restart / discard prompt.
+      // resume / restart / discard prompt. Finish now lives in the plan.
       final harness = await _pumpActiveSession(
         tester,
         autoResume: false,
@@ -243,17 +1199,17 @@ void main() {
       );
 
       expect(find.byType(ResumePromptOverlay), findsOneWidget);
-      final finish = find.widgetWithText(TextAction, 'Finish');
-      expect(tester.widget<TextAction>(finish).onPressed, isNull);
-      await tester.tap(finish, warnIfMissed: false);
-      await tester.pumpAndSettle();
-      expect(find.text('Review & finish'), findsNothing);
+      expect(
+        tester.widget<SessionTopBar>(find.byType(SessionTopBar)).onOpenPlan,
+        isNull,
+      );
+      expect(find.byType(PlanSheet), findsNothing);
       expect(await _sessionCount(harness.db), 0);
     },
   );
 
   testWidgets(
-    'circuit final round registers complete before finish warning decision',
+    'circuit final round registers complete and opens Finish',
     (tester) async {
       final harness = await _pumpActiveSession(
         tester,
@@ -281,22 +1237,12 @@ void main() {
         },
       );
 
-      await tester.tap(find.byType(CheckCircleButton));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 450));
-      await tester.pump(const Duration(milliseconds: 200));
+      await _tapDone(tester);
       await tester.pumpAndSettle();
+      expect(find.byType(FinishView), findsOneWidget);
 
-      await _openReview(tester);
-
-      expect(find.text('2 of 2 exercises done'), findsOneWidget);
-      expect(_statValue(tester, 'Completed / resolved'), '2');
-
-      await _tapReviewFinish(tester);
-      await tester.pump();
-
+      await _saveWorkout(tester);
       expect(find.text('Finish with unfinished work?'), findsNothing);
-      await _finishOverlay(tester);
       expect(await _sessionCount(harness.db), 1);
     },
   );
@@ -327,19 +1273,14 @@ void main() {
         },
       );
 
-      await _openReview(tester);
-
-      expect(find.text('0 of 1 exercises done'), findsOneWidget);
-      expect(_statValue(tester, 'Sets logged'), '1');
-      expect(find.text('Unfinished · 1'), findsOneWidget);
-      expect(find.text('• Overhead Press'), findsOneWidget);
-
-      await _tapReviewFinish(tester);
-      await tester.pumpAndSettle();
+      await _finishFromPlan(tester);
 
       expect(find.text('Finish with unfinished work?'), findsOneWidget);
       expect(find.textContaining('completed 0 of 1 exercises'), findsOneWidget);
       expect(find.text('• Overhead Press'), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'Finish anyway'));
+      await tester.pumpAndSettle();
+      expect(_finishStat(tester, 'Sets'), '1');
     },
   );
 
@@ -368,17 +1309,15 @@ void main() {
         },
       );
 
-      await _openReview(tester);
-
-      expect(find.text('2 of 2 exercises done'), findsOneWidget);
-      expect(_statValue(tester, 'Skipped'), '1');
-      expect(find.text('Unfinished · 1'), findsNothing);
-
-      await _tapReviewFinish(tester);
-      await tester.pump();
+      await _openPlan(tester);
+      expect(_inPlan(find.text('Skipped')), findsOneWidget);
+      expect(find.text('0 of 0 sets · 1 exercise to go'), findsOneWidget);
+      await tester.tap(find.text('Finish workout'));
+      await tester.pumpAndSettle();
 
       expect(find.text('Finish with unfinished work?'), findsNothing);
-      await _finishOverlay(tester);
+      expect(find.byType(FinishView), findsOneWidget);
+      await _saveWorkout(tester);
       expect(await _sessionCount(harness.db), 1);
     },
   );
@@ -405,12 +1344,8 @@ void main() {
         },
       );
 
-      await _openReview(tester);
+      await _finishFromPlan(tester);
       expect(await _sessionCount(harness.db), 0);
-
-      await _tapReviewFinish(tester);
-      await tester.pumpAndSettle();
-
       expect(find.text('Finish with unfinished work?'), findsOneWidget);
       expect(find.textContaining('completed 1 of 2 exercises'), findsOneWidget);
       expect(find.text('• Barbell Row'), findsOneWidget);
@@ -419,22 +1354,60 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Finish with unfinished work?'), findsNothing);
+      expect(find.byType(FinishView), findsNothing);
+      expect(find.byType(LiftView), findsOneWidget);
       expect(find.text('Barbell Row'), findsOneWidget);
       expect(await _sessionCount(harness.db), 0);
 
-      await _openReview(tester);
-      await _tapReviewFinish(tester);
-      await tester.pumpAndSettle();
+      await _finishFromPlan(tester);
       await tester.tap(find.widgetWithText(TextButton, 'Finish anyway'));
-      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(find.byType(FinishView), findsOneWidget);
+      expect(_finishStat(tester, 'Sets'), '1');
 
-      await _finishOverlay(tester);
+      await _saveWorkout(tester);
       expect(await _sessionCount(harness.db), 1);
     },
   );
 
   testWidgets(
-    'opening review does not complete and rapid final finish still creates one session',
+    'Back to the workout returns to Lift, or to the plan when every set is logged',
+    (tester) async {
+      await _pumpActiveSession(
+        tester,
+        configure: (builder) async {
+          await builder.addStandalone('Back Squat', sets: 2);
+          return null;
+        },
+      );
+
+      // Early: Finish anyway, then back to the set at the cursor.
+      await _finishFromPlan(tester);
+      await tester.tap(find.widgetWithText(TextButton, 'Finish anyway'));
+      await tester.pumpAndSettle();
+      expect(find.byType(FinishView), findsOneWidget);
+      await tester.tap(find.text('Back to the workout'));
+      await tester.pumpAndSettle();
+      expect(find.byType(FinishView), findsNothing);
+      expect(find.text('Set 1 of 2'), findsOneWidget);
+
+      // Complete: nothing is left to lift, so back opens the plan.
+      await _tapDone(tester);
+      await _pastDoneGuard(tester);
+      await _tapDone(tester);
+      expect(find.byType(FinishView), findsOneWidget);
+      await tester.tap(find.text('Back to the workout'));
+      await tester.pumpAndSettle();
+      expect(find.byType(PlanSheet), findsOneWidget);
+      // Set 2 had no value to log (no history to prefill it).
+      expect(_inPlan(find.text('Done · 0 kg × 8')), findsOneWidget);
+      await _closePlan(tester);
+      expect(find.byType(FinishView), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a rapid double tap on Save workout still creates one session',
     (tester) async {
       final harness = await _pumpActiveSession(
         tester,
@@ -451,16 +1424,14 @@ void main() {
         },
       );
 
-      await _openReview(tester);
-      expect(find.text('Review & finish'), findsOneWidget);
+      await _finishFromPlan(tester);
       expect(await _sessionCount(harness.db), 0);
 
-      final finishButton = find.widgetWithText(FilledButton, 'Finish');
-      await tester.tap(finishButton);
-      await tester.tap(finishButton, warnIfMissed: false);
+      final save = find.text('Save workout');
+      await tester.tap(save);
+      await tester.tap(save, warnIfMissed: false);
       await tester.pump();
-
-      await _finishOverlay(tester);
+      await tester.pumpAndSettle();
       expect(await _sessionCount(harness.db), 1);
     },
   );
@@ -487,20 +1458,468 @@ void main() {
         },
       );
 
-      await _openReview(tester);
-
-      expect(find.text('0 of 2 exercises done'), findsOneWidget);
-      expect(find.text('Unfinished · 2'), findsOneWidget);
-      expect(find.text('• Single Arm Row'), findsNWidgets(2));
-
-      await _tapReviewFinish(tester);
-      await tester.pumpAndSettle();
+      await _finishFromPlan(tester);
 
       expect(find.text('Finish with unfinished work?'), findsOneWidget);
       expect(find.textContaining('completed 0 of 2 exercises'), findsOneWidget);
       expect(find.text('• Single Arm Row'), findsNWidgets(2));
     },
   );
+
+  // ── The plan (session spec §4 "The plan") ─────────────────────────────────
+  //
+  // Every action the old card list offered is reached from the plan: its
+  // rows (expand, edit a logged set, jump), the drag handles (reorder), the
+  // dots (swap, skip, notes, remove, add after, skip a set) and its footer
+  // (add, finish).
+
+  testWidgets(
+    'the plan lists every exercise with its state and progress',
+    (tester) async {
+      await _pumpActiveSession(
+        tester,
+        configure: (builder) async {
+          final squat = await builder.addStandalone('Back Squat', sets: 2);
+          final bench = await builder.addStandalone('Bench Press', sets: 3);
+          final plank = await builder.addStandalone(
+            'Plank',
+            mode: 'timed',
+            sets: 3,
+            repRangeMin: 45,
+            repRangeMax: 45,
+          );
+          return _SavedProgress(
+            wodId: builder.wodId,
+            itemIdx: 1,
+            setIdx: 1,
+            circuitExIdx: 0,
+            sets: {
+              '${squat.exercise.id}': [
+                _setJson(weight: 100, reps: 5),
+                _setJson(weight: 100, reps: 4),
+              ],
+              '${bench.exercise.id}': [
+                _setJson(weight: 80, reps: 8),
+                _setJson(weight: 80, reps: 8),
+                _setJson(weight: 80, reps: 8),
+              ],
+              '${plank.exercise.id}': [
+                _setJson(duration: 45),
+                _setJson(duration: 45),
+                _setJson(duration: 45),
+              ],
+            },
+            items: [
+              _standaloneItemJson(squat),
+              _standaloneItemJson(bench),
+              _standaloneItemJson(plank),
+            ],
+          );
+        },
+      );
+
+      await _openPlan(tester);
+      expect(find.text('QA Workout'), findsOneWidget);
+      expect(find.text('3 of 8 sets · 2 exercises to go'), findsOneWidget);
+      expect(_inPlan(find.text('Done · 100 kg × 5, 4')), findsOneWidget);
+      expect(_inPlan(find.text('Set 2 of 3 · 80 kg × 8')), findsOneWidget);
+      expect(_inPlan(find.text('3 sets · 0:45 hold')), findsOneWidget);
+      // Done, current and to-do rows: only the to-do row can be dragged,
+      // and the done row has no actions.
+      expect(_inPlan(find.byIcon(Icons.drag_handle_rounded)), findsOneWidget);
+      expect(find.byTooltip('Back Squat actions'), findsNothing);
+      expect(find.byTooltip('Bench Press actions'), findsOneWidget);
+
+      // A done row expands into its logged sets.
+      await tester.tap(_inPlan(find.text('Back Squat')));
+      await tester.pumpAndSettle();
+      expect(find.text('Set 1 · 100 kg × 5'), findsOneWidget);
+      expect(find.text('Set 2 · 100 kg × 4'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'reorder: a drag in the plan moves a to-do item, clamped below the done ones',
+    (tester) async {
+      await _pumpActiveSession(
+        tester,
+        configure: (builder) async {
+          final a = await builder.addStandalone('Exercise A');
+          final b = await builder.addStandalone('Exercise B');
+          final c = await builder.addStandalone('Exercise C');
+          final d = await builder.addStandalone('Exercise D');
+          return _SavedProgress(
+            wodId: builder.wodId,
+            itemIdx: 1,
+            setIdx: 0,
+            circuitExIdx: 0,
+            sets: {
+              for (final e in [a, b, c, d])
+                '${e.exercise.id}': [_setJson(weight: 50, reps: 5)],
+            },
+            items: [for (final e in [a, b, c, d]) _standaloneItemJson(e)],
+          );
+        },
+      );
+      expect(find.text('Exercise B'), findsOneWidget);
+
+      await _openPlan(tester);
+      expect(_inPlan(find.byIcon(Icons.drag_handle_rounded)), findsNWidgets(2));
+      expect(_planOrder(tester), [
+        'Exercise A',
+        'Exercise B',
+        'Exercise C',
+        'Exercise D',
+      ]);
+
+      // Drag D to the very top: the drop is clamped to the current slot, so
+      // A stays done and D becomes the exercise to lift. The sheet shows the
+      // new order at once (no snap back).
+      final handle = find.descendant(
+        of: find.byKey(const ValueKey('plan-item-3')),
+        matching: find.byIcon(Icons.drag_handle_rounded),
+      );
+      final gesture = await tester.startGesture(tester.getCenter(handle));
+      await tester.pump();
+      for (var i = 0; i < 10; i++) {
+        await gesture.moveBy(const Offset(0, -40));
+        await tester.pump();
+      }
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expect(_planOrder(tester), [
+        'Exercise A',
+        'Exercise D',
+        'Exercise B',
+        'Exercise C',
+      ]);
+      expect(_inPlan(find.text('Done · 50 kg × 5')), findsOneWidget);
+      expect(_inPlan(find.text('Set 1 of 1')), findsOneWidget);
+
+      // A raw drop index inside the done region (as the list reports it) is
+      // clamped too: C to index 0 lands in the current slot.
+      tester
+          .widget<ReorderableListView>(find.byType(ReorderableListView))
+          .onReorder(3, 0);
+      await tester.pumpAndSettle();
+      expect(_planOrder(tester), [
+        'Exercise A',
+        'Exercise C',
+        'Exercise D',
+        'Exercise B',
+      ]);
+      expect(_inPlan(find.text('Done · 50 kg × 5')), findsOneWidget);
+
+      await _closePlan(tester);
+      expect(find.text('Exercise C'), findsOneWidget);
+      final prefs = await SharedPreferences.getInstance();
+      final saved = jsonDecode(prefs.getString('workout_progress_100')!) as Map;
+      expect(saved['itemIdx'], 1);
+    },
+  );
+
+  testWidgets(
+    'tapping a to-do exercise in the plan jumps to it',
+    (tester) async {
+      await _pumpActiveSession(
+        tester,
+        configure: (builder) async {
+          await builder.addStandalone('Exercise A');
+          await builder.addStandalone('Exercise B');
+          await builder.addStandalone('Exercise C');
+          return null;
+        },
+      );
+      expect(find.text('Exercise A'), findsOneWidget);
+
+      await _openPlan(tester);
+      await tester.tap(_inPlan(find.text('Exercise C')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PlanSheet), findsNothing);
+      expect(find.text('Exercise C'), findsOneWidget);
+      await _openPlan(tester);
+      expect(_planOrder(tester), ['Exercise C', 'Exercise A', 'Exercise B']);
+    },
+  );
+
+  testWidgets(
+    'skip exercise and skip a set from the plan',
+    (tester) async {
+      final harness = await _pumpActiveSession(
+        tester,
+        setupSeconds: 0,
+        configure: (builder) async {
+          final squat = await builder.addStandalone('Back Squat', sets: 3);
+          final bench = await builder.addStandalone('Bench Press');
+          final row = await builder.addStandalone('Barbell Row');
+          await builder.addHistory({
+            squat.exercise.id: [(50, 5, 0), (50, 5, 0), (50, 5, 0)],
+            bench.exercise.id: [(40, 5, 0)],
+            row.exercise.id: [(30, 5, 0)],
+          });
+          return null;
+        },
+      );
+
+      // Skip set 2 of the exercise being lifted.
+      await _openPlan(tester);
+      await tester.tap(find.byTooltip('Back Squat actions'));
+      await tester.pumpAndSettle();
+      expect(find.text('Skip set 1'), findsNothing);
+      expect(find.text('Skip set 2'), findsOneWidget);
+      expect(find.text('Skip set 3'), findsOneWidget);
+      await tester.tap(find.text('Skip set 2'));
+      await tester.pumpAndSettle();
+      expect(find.text('0 of 4 sets · 3 exercises to go'), findsOneWidget);
+      await _closePlan(tester);
+
+      await _tapDone(tester);
+      expect(find.text('Set 3 of 3'), findsOneWidget);
+      await _pastDoneGuard(tester);
+      await _tapDone(tester);
+      expect(find.text('Bench Press'), findsOneWidget);
+
+      // Skip the whole exercise being lifted: Lift moves on.
+      await _openPlan(tester);
+      await tester.tap(find.byTooltip('Bench Press actions'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Skip exercise'));
+      await tester.pumpAndSettle();
+      expect(_inPlan(find.text('Skipped')), findsOneWidget);
+      await _closePlan(tester);
+      expect(find.text('Barbell Row'), findsOneWidget);
+
+      await _pastDoneGuard(tester);
+      await _tapDone(tester);
+      await _saveWorkout(tester);
+      expect(await _storedRows(harness.db), [
+        '1 1 50.0 5 null null null',
+        '1 3 50.0 5 null null null',
+        '3 1 30.0 5 null null null',
+      ]);
+    },
+  );
+
+  testWidgets(
+    'add an exercise from the plan, notes, and remove it again',
+    (tester) async {
+      await _pumpActiveSession(
+        tester,
+        configure: (builder) async {
+          await builder.addStandalone('Back Squat');
+          await builder.addLibraryExercise('Cable Fly');
+          return null;
+        },
+      );
+
+      await _openPlan(tester);
+      await tester.tap(find.text('Add exercise'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cable Fly'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add to workout'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Just for this workout'));
+      await tester.pumpAndSettle();
+      expect(_planOrder(tester), ['Back Squat', 'Cable Fly']);
+
+      await tester.tap(find.byTooltip('Cable Fly actions'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Notes'));
+      await tester.pumpAndSettle();
+      expect(find.text('Exercise notes'), findsOneWidget);
+      expect(find.text('No notes yet.'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(find.byType(PlanSheet), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Cable Fly actions'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Just for this workout'));
+      await tester.pumpAndSettle();
+      expect(_planOrder(tester), ['Back Squat']);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'editing a logged set from the plan updates it, shows no overlay and lists the new best',
+    (tester) async {
+      final harness = await _pumpActiveSession(
+        tester,
+        configure: (builder) async {
+          final squat = await builder.addStandalone('Back Squat', sets: 2);
+          return _SavedProgress(
+            wodId: builder.wodId,
+            itemIdx: 0,
+            setIdx: 1,
+            circuitExIdx: 0,
+            sets: {
+              '${squat.exercise.id}': [
+                _setJson(weight: 100, reps: 5),
+                _setJson(weight: 100, reps: 5),
+              ],
+            },
+            items: [_standaloneItemJson(squat)],
+          );
+        },
+      );
+
+      await _openPlan(tester);
+      await tester.tap(_inPlan(find.text('Back Squat')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Set 1 · 100 kg × 5'));
+      await tester.pumpAndSettle();
+      expect(find.text('Edit set 1'), findsOneWidget);
+      await tester.enterText(_textFieldByLabel('Weight (kg)'), '110');
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('NEW PR'), findsNothing);
+      expect(find.text('Set 1 · 110 kg × 5'), findsOneWidget);
+      expect(_inPlan(find.text('Set 2 of 2 · 110 kg × 5')), findsOneWidget);
+      await _closePlan(tester);
+
+      await _tapDone(tester);
+      expect(find.byType(FinishView), findsOneWidget);
+      expect(find.text('1 new best · Back Squat 110 kg × 5'), findsOneWidget);
+      await _saveWorkout(tester);
+      expect(await _storedRows(harness.db), [
+        '1 1 110.0 5 null null null',
+        '1 2 100.0 5 null null null',
+      ]);
+    },
+  );
+
+  testWidgets(
+    'swapping an exercise from the plan keeps target RIR visible and computes the suggestion and sets',
+    (tester) async {
+      late Exercise variantB;
+      await _pumpActiveSession(
+        tester,
+        configure: (builder) async {
+          final exA = await builder.addStandalone(
+            'Tricep Pushdowns',
+            sets: 2,
+            repRangeMin: 8,
+            repRangeMax: 12,
+            targetRir: 2.0,
+          );
+          variantB = await builder.addLibraryExercise('V-Bar Tricep Pushdowns');
+          await builder.addVariation(exA.exercise.id, variantB.id);
+
+          // Prior history for Variation B (30 kg × 10 @ RIR 2 → add a rep).
+          final priorSession = await builder.db.sessionsDao.insertSession(
+            WorkoutSessionsCompanion.insert(
+              wodTemplateId: Value(builder.wodId),
+              date: DateTime(2026, 11, 24, 18, 0),
+              workoutName: 'QA Workout',
+            ),
+          );
+          for (final n in [1, 2]) {
+            await builder.db.setsDao.insertSet(
+              WorkoutSetsCompanion.insert(
+                sessionId: priorSession,
+                exerciseId: variantB.id,
+                setNumber: n,
+                weightKg: 30.0,
+                reps: 10,
+                rir: const Value(2.0),
+              ),
+            );
+          }
+          return null;
+        },
+      );
+
+      expect(find.textContaining('target RIR 2'), findsOneWidget);
+
+      await _openPlan(tester);
+      await tester.tap(find.byTooltip('Tricep Pushdowns actions'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Swap exercise'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('V-Bar Tricep Pushdowns'));
+      await tester.pumpAndSettle();
+      expect(_planOrder(tester), ['V-Bar Tricep Pushdowns']);
+      await _closePlan(tester);
+
+      expect(find.text('V-Bar Tricep Pushdowns'), findsOneWidget);
+      expect(find.textContaining('target RIR 2'), findsOneWidget);
+      expect(find.text('Suggested: 30 kg × 11 · add reps'), findsOneWidget);
+      expect(await _savedSetsForAsync(variantB.id), [
+        {'w': 30.0, 'r': 11, 'd': 0},
+        {'w': 30.0, 'r': 11, 'd': 0},
+      ]);
+    },
+  );
+
+  testWidgets(
+    'Lift shows the last time of the exercise itself after a session done as a variation',
+    (tester) async {
+      // The old card's "Last" panel (variation tabs) has no place in the
+      // loop: Lift shows one line of history (spec §4). It is the exercise's
+      // own last time in this workout, not the variation done since.
+      await _pumpActiveSession(
+        tester,
+        configure: (builder) async {
+          final exA = await builder.addStandalone(
+            'Tricep Pushdowns',
+            sets: 2,
+            repRangeMin: 10,
+            repRangeMax: 12,
+          );
+          final variantB = await builder.addLibraryExercise(
+            'Rope Tricep Pushdowns',
+          );
+          await builder.addVariation(exA.exercise.id, variantB.id);
+          final s1 = await builder.db.sessionsDao.insertSession(
+            WorkoutSessionsCompanion.insert(
+              wodTemplateId: Value(builder.wodId),
+              date: DateTime(2026, 11, 18, 17, 0),
+              workoutName: 'QA Workout',
+            ),
+          );
+          await builder.db.setsDao.insertSet(
+            WorkoutSetsCompanion.insert(
+              sessionId: s1,
+              exerciseId: exA.exercise.id,
+              setNumber: 1,
+              weightKg: 32.5,
+              reps: 10,
+            ),
+          );
+          final s2 = await builder.db.sessionsDao.insertSession(
+            WorkoutSessionsCompanion.insert(
+              wodTemplateId: Value(builder.wodId),
+              date: DateTime(2026, 11, 25, 17, 0),
+              workoutName: 'QA Workout',
+            ),
+          );
+          await builder.db.setsDao.insertSet(
+            WorkoutSetsCompanion.insert(
+              sessionId: s2,
+              exerciseId: variantB.id,
+              setNumber: 1,
+              weightKg: 27.5,
+              reps: 12,
+            ),
+          );
+          return null;
+        },
+      );
+
+      expect(find.text('Tricep Pushdowns'), findsOneWidget);
+      expect(find.text('Last time 32.5 kg × 10'), findsOneWidget);
+      expect(find.textContaining('27.5'), findsNothing);
+    },
+  );
+
+  // ── Circuits in the plan ──────────────────────────────────────────────────
 
   testWidgets(
     'removing circuit exercises keeps neighbors, drops empty circuit, and finish works',
@@ -516,13 +1935,13 @@ void main() {
           final finisher = await builder.addStandalone('Cool Down Walk');
           return _SavedProgress(
             wodId: builder.wodId,
-            itemIdx: 1,
-            setIdx: 1,
+            itemIdx: 0,
+            setIdx: 0,
             circuitExIdx: 0,
             sets: {
               for (final entry in circuit.exercises)
                 '${entry.exercise.id}': [_setJson(weight: 10, reps: 10)],
-              '${finisher.exercise.id}': [_setJson()],
+              '${finisher.exercise.id}': [_setJson(weight: 5, reps: 10)],
             },
             items: [
               {'type': 'circuit', 'groupId': circuit.groupId, 'skipped': false},
@@ -532,38 +1951,40 @@ void main() {
         },
       );
 
+      await _openPlan(tester);
       await _removeCircuitExerciseByName(tester, 'Push-up');
-      expect(find.text('Air Squat'), findsOneWidget);
-      expect(find.text('Push-up'), findsNothing);
-      expect(find.text('Sit-up'), findsOneWidget);
+      expect(_inPlan(find.text('Air Squat')), findsOneWidget);
+      expect(_inPlan(find.text('Push-up')), findsNothing);
+      expect(_inPlan(find.text('Sit-up')), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       await _removeCircuitExerciseByName(tester, 'Air Squat');
-      expect(find.text('Air Squat'), findsNothing);
-      expect(find.text('Sit-up'), findsOneWidget);
-      expect(find.text('Removal Circuit'), findsOneWidget);
+      expect(_inPlan(find.text('Air Squat')), findsNothing);
+      expect(_inPlan(find.text('Sit-up')), findsOneWidget);
+      expect(_inPlan(find.text('Removal Circuit')), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       await _removeCircuitExerciseByName(tester, 'Sit-up');
-      expect(find.text('Removal Circuit'), findsNothing);
-      expect(find.text('Sit-up'), findsNothing);
-      expect(find.text('Cool Down Walk'), findsOneWidget);
+      expect(_inPlan(find.text('Removal Circuit')), findsNothing);
+      expect(_inPlan(find.text('Sit-up')), findsNothing);
+      expect(_planOrder(tester), ['Cool Down Walk']);
       expect(tester.takeException(), isNull);
+      await _closePlan(tester);
 
-      await _openReview(tester);
-      expect(find.text('1 of 1 exercises done'), findsOneWidget);
-      await _tapReviewFinish(tester);
-      await tester.pump();
-      expect(find.text('Finish with unfinished work?'), findsNothing);
-      await _finishOverlay(tester);
-
+      expect(find.text('Cool Down Walk'), findsOneWidget);
+      await _tapDone(tester);
+      expect(find.byType(FinishView), findsOneWidget);
+      await _saveWorkout(tester);
       expect(await _sessionCount(harness.db), 1);
+      expect(await _storedRows(harness.db), ['4 1 5.0 10 null null null']);
     },
   );
 
   testWidgets(
-    'removing a completed middle circuit exercise preserves completion summary counts',
+    'removing a done station of the current circuit keeps the logged sets of the others',
     (tester) async {
+      // Done items carry no actions in the plan, so this removes a station
+      // whose round is logged from the circuit still being lifted.
       final harness = await _pumpActiveSession(
         tester,
         configure: (builder) async {
@@ -575,9 +1996,9 @@ void main() {
           final cooldown = await builder.addStandalone('Cooldown Walk');
           return _SavedProgress(
             wodId: builder.wodId,
-            itemIdx: 1,
+            itemIdx: 0,
             setIdx: 0,
-            circuitExIdx: 0,
+            circuitExIdx: 2,
             sets: {
               '${circuit.exercises[0].exercise.id}': [
                 _setJson(weight: 60, reps: 3),
@@ -597,19 +2018,16 @@ void main() {
           );
         },
       );
+      await _openPlan(tester);
       await _removeCircuitExerciseByName(tester, 'Front Squat');
+      await _closePlan(tester);
+      expect(find.text('Jerk'), findsWidgets);
 
-      await _openReview(tester);
-      expect(find.text('3 of 3 exercises done'), findsOneWidget);
-      expect(_statValue(tester, 'Completed / resolved'), '3');
-      expect(_statValue(tester, 'Sets logged'), '2');
-      expect(_statValue(tester, 'Skipped'), '1');
-      expect(find.text('• Front Squat'), findsNothing);
-
-      await _tapReviewFinish(tester);
-      await tester.pump();
-      expect(find.text('Finish with unfinished work?'), findsNothing);
-      await _finishOverlay(tester);
+      await _tapDone(tester);
+      expect(find.byType(FinishView), findsOneWidget);
+      expect(_finishStat(tester, 'Sets'), '2');
+      expect(find.text('Front Squat'), findsNothing);
+      await _saveWorkout(tester);
 
       expect(await _sessionCount(harness.db), 1);
       expect(await _setCount(harness.db), 2);
@@ -648,19 +2066,25 @@ void main() {
           );
         },
       );
+      expect(find.text('Lunge'), findsWidgets);
 
+      await _openPlan(tester);
       await _removeCircuitExerciseByName(tester, 'Lunge');
+      await _closePlan(tester);
       expect(find.text('Lunge'), findsNothing);
-      expect(_sectionHasNowBadge('Box Jump'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(CircuitStrip),
+          matching: find.text('Box Jump'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Log 0 kg × 0'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      await _completeVisibleSet(tester);
-      await _openReview(tester);
-      expect(find.text('2 of 2 exercises done'), findsOneWidget);
-      await _tapReviewFinish(tester);
-      await tester.pump();
-      await _finishOverlay(tester);
-
+      await _tapDone(tester);
+      expect(find.byType(FinishView), findsOneWidget);
+      await _saveWorkout(tester);
       expect(await _sessionCount(harness.db), 1);
     },
   );
@@ -718,10 +2142,11 @@ void main() {
         },
       );
 
-      await _openCircuitExerciseActions(tester, 'Bench Press');
+      await _openPlan(tester);
+      await tester.tap(find.byTooltip('Bench Press actions'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Swap exercise'));
       await tester.pumpAndSettle();
-      expect(find.text('Swap exercise'), findsOneWidget);
       expect(find.text('Similar movements for Bench Press'), findsOneWidget);
       expect(find.text('Dumbbell Bench Press'), findsOneWidget);
       expect(find.text('Weighted'), findsOneWidget);
@@ -729,14 +2154,15 @@ void main() {
 
       await tester.tap(find.text('Dumbbell Bench Press'));
       await tester.pumpAndSettle();
-      expect(find.text('Bench Press'), findsNothing);
-      expect(find.text('Dumbbell Bench Press'), findsOneWidget);
+      expect(_inPlan(find.text('Bench Press')), findsNothing);
+      expect(_inPlan(find.text('Dumbbell Bench Press')), findsOneWidget);
       expect(await _savedSetsForAsync(weightedVariation.id), [
         {'w': 0.0, 'r': 0, 'd': 0},
         {'w': 0.0, 'r': 0, 'd': 0},
       ]);
 
-      await _openCircuitExerciseActions(tester, 'Plank');
+      await tester.tap(find.byTooltip('Plank actions'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Swap exercise'));
       await tester.pumpAndSettle();
       expect(find.text('Side Plank'), findsOneWidget);
@@ -745,18 +2171,20 @@ void main() {
 
       await tester.tap(find.text('Side Plank'));
       await tester.pumpAndSettle();
-      expect(find.text('Plank'), findsNothing);
-      expect(find.text('Side Plank'), findsOneWidget);
+      expect(_inPlan(find.text('Plank')), findsNothing);
+      expect(_inPlan(find.text('Side Plank')), findsOneWidget);
       expect(await _savedSetsForAsync(timedVariation.id), [
         {'w': 0.0, 'r': 0, 'd': 0},
         {'w': 0.0, 'r': 0, 'd': 0},
       ]);
+      await _closePlan(tester);
+      expect(find.text('Dumbbell Bench Press'), findsWidgets);
       expect(tester.takeException(), isNull);
     },
   );
 
   testWidgets(
-    'done circuit rounds expose edit affordances while the active round stays inline',
+    'done circuit rounds can be edited from the plan while the round being lifted cannot',
     (tester) async {
       await _pumpActiveSession(
         tester,
@@ -790,32 +2218,22 @@ void main() {
           );
         },
       );
-      expect(find.byKey(const ValueKey('round-input-1')), findsOneWidget);
-      expect(
-        find.descendant(
-          of: _circuitExerciseSection('Barbell Row'),
-          matching: find.byKey(const ValueKey('round-edit-0')),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: _circuitExerciseSection('Hollow Hold'),
-          matching: find.byKey(const ValueKey('round-edit-0')),
-        ),
-        findsOneWidget,
-      );
 
-      await tester.tap(_roundLabelInSection('Barbell Row', 2));
+      await _openPlan(tester);
+      expect(_inPlan(find.text('Round 2 of 2')), findsOneWidget);
+      await tester.tap(_inPlan(find.text('Barbell Row')));
       await tester.pumpAndSettle();
-      expect(find.text('Edit round 2'), findsNothing);
-      expect(find.byKey(const ValueKey('round-input-1')), findsOneWidget);
+      expect(find.text('Round 1 · 80 kg × 5'), findsOneWidget);
+      expect(find.textContaining('Round 2 ·'), findsNothing);
+      await tester.tap(_inPlan(find.text('Hollow Hold')));
+      await tester.pumpAndSettle();
+      expect(find.text('Round 1 · 0:30'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
 
   testWidgets(
-    'logged circuit round saves update values and can trigger PR overlay',
+    'a logged circuit round edited from the plan saves its values with no overlay',
     (tester) async {
       await _pumpActiveSession(
         tester,
@@ -850,35 +2268,30 @@ void main() {
         },
       );
 
-      await tester.tap(_roundLabelInSection('Barbell Row', 1));
+      await _openPlan(tester);
+      await tester.tap(_inPlan(find.text('Barbell Row')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Round 1 · 80 kg × 5'));
       await tester.pumpAndSettle();
       expect(find.text('Edit round 1'), findsOneWidget);
       await tester.enterText(_textFieldByLabel('Weight (kg)'), '90');
       await tester.enterText(_textFieldByLabel('Reps'), '6');
       await tester.tap(find.widgetWithText(FilledButton, 'Save'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
-
-      expect(find.text('NEW PR'), findsOneWidget);
-      await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
-      expect(find.text('90 kg'), findsOneWidget);
-      expect(
-        _readOnlyValueInSection('Barbell Row', '6', 'reps'),
-        findsOneWidget,
-      );
 
-      await tester.tap(_roundLabelInSection('Hollow Hold', 1));
+      expect(find.text('NEW PR'), findsNothing);
+      expect(find.text('Round 1 · 90 kg × 6'), findsOneWidget);
+
+      await tester.tap(_inPlan(find.text('Hollow Hold')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Round 1 · 0:30'));
       await tester.pumpAndSettle();
       expect(find.text('Edit round 1'), findsOneWidget);
       await tester.enterText(_textFieldByLabel('Duration (seconds)'), '45');
       await tester.tap(find.widgetWithText(FilledButton, 'Save'));
       await tester.pumpAndSettle();
 
-      expect(
-        _readOnlyValueInSection('Hollow Hold', '0:45', null),
-        findsOneWidget,
-      );
+      expect(find.text('Round 1 · 0:45'), findsOneWidget);
       expect(find.text('NEW PR'), findsNothing);
       expect(tester.takeException(), isNull);
     },
@@ -911,273 +2324,75 @@ void main() {
         },
       );
 
-      await _openCircuitActions(tester, 'Action Circuit');
-      expect(find.text('Add exercise'), findsOneWidget);
+      await _openPlan(tester);
+      await tester.tap(find.byTooltip('Action Circuit actions'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add exercise'), findsNWidgets(2));
       expect(find.text('Skip circuit'), findsOneWidget);
       expect(find.text('Remove circuit'), findsOneWidget);
       expect(find.text('Swap exercise'), findsNothing);
 
-      await tester.tap(find.text('Add exercise'));
+      await tester.tap(find.byType(ActionTile).first);
       await tester.pumpAndSettle();
-      expect(find.text('Add exercise'), findsOneWidget);
       await tester.tap(find.text('Battle Ropes'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Add to workout'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Just for this workout'));
       await tester.pumpAndSettle();
+      expect(_planOrder(tester), ['Action Circuit', 'Battle Ropes']);
 
-      expect(find.text('Battle Ropes'), findsOneWidget);
-      expect(
-        tester.getTopLeft(find.text('Action Circuit')).dy,
-        lessThan(tester.getTopLeft(find.text('Battle Ropes')).dy),
-      );
-
-      await _openCircuitActions(tester, 'Action Circuit');
+      await tester.tap(find.byTooltip('Action Circuit actions'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Skip circuit'));
       await tester.pumpAndSettle();
-      await _openReview(tester);
-      expect(find.text('2 of 3 exercises done'), findsOneWidget);
-      expect(_statValue(tester, 'Skipped'), '2');
-      await tester.tap(find.widgetWithText(SecondaryButton, 'Keep logging'));
-      await tester.pumpAndSettle();
+      expect(_inPlan(find.text('Skipped')), findsOneWidget);
+      expect(find.text('0 of 3 sets · 1 exercise to go'), findsOneWidget);
 
-      await _openCircuitActions(tester, 'Action Circuit');
+      await tester.tap(find.byTooltip('Action Circuit actions'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Remove circuit'));
       await tester.pumpAndSettle();
-
-      expect(find.text('Action Circuit'), findsNothing);
-      expect(find.text('Bear Crawl'), findsNothing);
-      expect(find.text('Jumping Jack'), findsNothing);
+      expect(_planOrder(tester), ['Battle Ropes']);
+      expect(_inPlan(find.text('Bear Crawl')), findsNothing);
+      await _closePlan(tester);
       expect(find.text('Battle Ropes'), findsOneWidget);
       expect(tester.takeException(), isNull);
-    },
-  );
-
-  testWidgets(
-    'Last panel automatically shows Exercise A and more-recent Variation B without swapping and highlights what was done last time',
-    (tester) async {
-      await _pumpActiveSession(
-        tester,
-        configure: (builder) async {
-          final exA = await builder.addStandalone(
-            'Tricep Pushdowns',
-            sets: 2,
-            repRangeMin: 10,
-            repRangeMax: 12,
-          );
-          final variantB = await builder.addLibraryExercise(
-            'Rope Tricep Pushdowns',
-          );
-          await builder.addVariation(exA.exercise.id, variantB.id);
-
-          // Older session: logged Exercise A (32.5 kg x 10)
-          final s1 = await builder.db.sessionsDao.insertSession(
-            WorkoutSessionsCompanion.insert(
-              wodTemplateId: Value(builder.wodId),
-              date: DateTime(2026, 11, 18, 17, 0),
-              workoutName: 'QA Workout',
-            ),
-          );
-          await builder.db.setsDao.insertSet(
-            WorkoutSetsCompanion.insert(
-              sessionId: s1,
-              exerciseId: exA.exercise.id,
-              setNumber: 1,
-              weightKg: 32.5,
-              reps: 10,
-            ),
-          );
-
-          // Most recent session: swapped to Variation B (27.5 kg x 12)
-          final s2 = await builder.db.sessionsDao.insertSession(
-            WorkoutSessionsCompanion.insert(
-              wodTemplateId: Value(builder.wodId),
-              date: DateTime(2026, 11, 25, 17, 0),
-              workoutName: 'QA Workout',
-            ),
-          );
-          await builder.db.setsDao.insertSet(
-            WorkoutSetsCompanion.insert(
-              sessionId: s2,
-              exerciseId: variantB.id,
-              setNumber: 1,
-              weightKg: 27.5,
-              reps: 12,
-            ),
-          );
-
-          return _SavedProgress(
-            wodId: builder.wodId,
-            itemIdx: 0,
-            setIdx: 0,
-            circuitExIdx: 0,
-            sets: {
-              '${exA.exercise.id}': [
-                _setJson(weight: 32.5, reps: 10),
-                _setJson(weight: 32.5, reps: 10),
-              ],
-            },
-            items: [
-              {
-                'type': 'standalone',
-                'templateExerciseId': exA.templateExercise.id,
-                'skipped': false,
-              },
-            ],
-          );
-        },
-      );
-
-      // Card still shows Exercise A without swapping
-      expect(find.text('Tricep Pushdowns'), findsOneWidget);
-      expect(find.textContaining('Last'), findsOneWidget);
-
-      // Tap the "Last" line directly — NO swap required!
-      await tester.tap(find.textContaining('Last'));
-      await tester.pumpAndSettle();
-
-      // Both variations appear, with Rope Tricep Pushdowns (most recent) first + LAST badge
-      final historyRow = find.byType(HistoryChipRow);
-      expect(find.text('Rope Tricep Pushdowns · 25 Nov'), findsOneWidget);
-      expect(find.text('Tricep Pushdowns · 18 Nov'), findsOneWidget);
-      expect(find.text('Last done: Rope Tricep Pushdowns'), findsOneWidget);
-      expect(
-        find.descendant(of: historyRow, matching: find.text('27.5 kg')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: historyRow, matching: find.text('32.5 kg')),
-        findsNothing,
-      );
-
-      // Tapping Exercise A's tab switches sets while preserving LAST badge on Variant B
-      await tester.tap(find.text('Tricep Pushdowns · 18 Nov'));
-      await tester.pumpAndSettle();
-      expect(
-        find.descendant(of: historyRow, matching: find.text('32.5 kg')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: historyRow, matching: find.text('27.5 kg')),
-        findsNothing,
-      );
-      expect(find.text('Last done: Rope Tricep Pushdowns'), findsOneWidget);
-    },
-  );
-
-  testWidgets(
-    'swapping Exercise A for Variation B keeps target RIR visible and computes recommended weight suggestion + sets',
-    (tester) async {
-      late Exercise variantB;
-      await _pumpActiveSession(
-        tester,
-        configure: (builder) async {
-          final exA = await builder.addStandalone(
-            'Tricep Pushdowns',
-            sets: 2,
-            repRangeMin: 8,
-            repRangeMax: 12,
-            targetRir: 2.0,
-          );
-          variantB = await builder.addLibraryExercise('V-Bar Tricep Pushdowns');
-          await builder.addVariation(exA.exercise.id, variantB.id);
-
-          // Log prior history for Variation B (30 kg x 10 @ RIR 2 -> suggest push to 11 reps)
-          final priorSession = await builder.db.sessionsDao.insertSession(
-            WorkoutSessionsCompanion.insert(
-              wodTemplateId: Value(builder.wodId),
-              date: DateTime(2026, 11, 24, 18, 0),
-              workoutName: 'QA Workout',
-            ),
-          );
-          await builder.db.setsDao.insertSet(
-            WorkoutSetsCompanion.insert(
-              sessionId: priorSession,
-              exerciseId: variantB.id,
-              setNumber: 1,
-              weightKg: 30.0,
-              reps: 10,
-              rir: const Value(2.0),
-            ),
-          );
-          await builder.db.setsDao.insertSet(
-            WorkoutSetsCompanion.insert(
-              sessionId: priorSession,
-              exerciseId: variantB.id,
-              setNumber: 2,
-              weightKg: 30.0,
-              reps: 10,
-              rir: const Value(2.0),
-            ),
-          );
-
-          return _SavedProgress(
-            wodId: builder.wodId,
-            itemIdx: 0,
-            setIdx: 0,
-            circuitExIdx: 0,
-            sets: {
-              '${exA.exercise.id}': [
-                _setJson(weight: 0, reps: 0),
-                _setJson(weight: 0, reps: 0),
-              ],
-            },
-            items: [
-              {
-                'type': 'standalone',
-                'templateExerciseId': exA.templateExercise.id,
-                'skipped': false,
-              },
-            ],
-          );
-        },
-      );
-
-      // Before swap: Target 2 RIR is visible on Exercise A
-      expect(find.textContaining('target RIR 2'), findsOneWidget);
-
-      // Swap Exercise A -> Variation B
-      await tester.tap(find.byIcon(Icons.more_horiz).first);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Swap exercise'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('V-Bar Tricep Pushdowns'));
-      await tester.pumpAndSettle();
-
-      // Target 2 RIR remains visible on Variation B!
-      expect(find.text('V-Bar Tricep Pushdowns'), findsOneWidget);
-      expect(find.textContaining('target RIR 2'), findsOneWidget);
-
-      // Recommended weight suggestion badge & pre-filled sets (30 kg x 11 reps) appear!
-      expect(find.text('Suggested: 30 kg × 11 · add reps'), findsOneWidget);
-      expect(await _savedSetsForAsync(variantB.id), [
-        {'w': 30.0, 'r': 11, 'd': 0},
-        {'w': 30.0, 'r': 11, 'd': 0},
-      ]);
     },
   );
 }
 
 Future<_Harness> _pumpActiveSession(
   WidgetTester tester, {
-  required Future<_SavedProgress> Function(_WorkoutBuilder builder) configure,
+  required Future<_SavedProgress?> Function(_WorkoutBuilder builder) configure,
   bool autoResume = true,
+  int restSeconds = 0,
+  int setupSeconds = 60,
+  Size size = const Size(1200, 1600),
 }) async {
-  await tester.binding.setSurfaceSize(const Size(1200, 1600));
+  await tester.binding.setSurfaceSize(size);
   final db = AppDatabase.forTesting(NativeDatabase.memory());
-  final builder = _WorkoutBuilder(db);
+  final builder = _WorkoutBuilder(
+    db,
+    restSeconds: restSeconds,
+    setupSeconds: setupSeconds,
+  );
   await builder.seedBaseWorkout();
   final savedProgress = await configure(builder);
   SharedPreferences.setMockInitialValues({
-    'workout_progress_${builder.wodId}': jsonEncode(savedProgress.toJson()),
+    if (savedProgress != null)
+      'workout_progress_${builder.wodId}': jsonEncode(savedProgress.toJson()),
   });
+  final wakeLock = FakeScreenWakeLock();
 
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [databaseProvider.overrideWithValue(db)],
+      overrides: [
+        databaseProvider.overrideWithValue(db),
+        screenWakeLockProvider.overrideWithValue(wakeLock),
+      ],
       child: MaterialApp(
-        theme: ThemeData.dark(useMaterial3: true),
+        theme: ThemeData.light(useMaterial3: true),
         home: ActiveSessionScreen(
           result: builder.result(),
           autoResume: autoResume,
@@ -1185,7 +2400,13 @@ Future<_Harness> _pumpActiveSession(
       ),
     ),
   );
-  await tester.pumpAndSettle();
+  // Wait for the load (history, PRs, saved progress) without settling: a
+  // resumed rest animates its level.
+  for (var i = 0; i < 50; i++) {
+    await tester.pump(const Duration(milliseconds: 20));
+    if (find.byType(CircularProgressIndicator).evaluate().isEmpty) break;
+  }
+  await tester.pump();
 
   addTearDown(() async {
     await tester.pumpWidget(const SizedBox.shrink());
@@ -1193,45 +2414,136 @@ Future<_Harness> _pumpActiveSession(
     await tester.binding.setSurfaceSize(null);
   });
 
-  return _Harness(db);
+  return _Harness(db, wakeLock);
 }
 
-Future<void> _openReview(WidgetTester tester) async {
-  await tester.tap(find.widgetWithText(TextAction, 'Finish'));
-  await tester.pumpAndSettle();
+/// Taps the Lift view's Done. Pumps only a little: a rest's level is
+/// animating afterwards, so nothing here waits for it to settle.
+Future<void> _tapDone(WidgetTester tester) async {
+  await tester.tap(find.text('Done'));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 300));
 }
 
-Future<void> _tapReviewFinish(WidgetTester tester) async {
-  await tester.tap(find.widgetWithText(FilledButton, 'Finish'));
-  await tester.pumpAndSettle();
-}
+/// Waits out the screen's guard against a double tap on Done (400 ms), for
+/// a second deliberate tap soon after the first.
+Future<void> _pastDoneGuard(WidgetTester tester) =>
+    tester.pump(const Duration(milliseconds: 200));
 
-Future<void> _finishOverlay(WidgetTester tester) async {
-  await tester.pump(const Duration(milliseconds: 2500));
-  await tester.pumpAndSettle();
-}
-
-String _statValue(WidgetTester tester, String label) {
-  final row = tester.widget<Row>(
-    find.ancestor(of: find.text(label), matching: find.byType(Row)).first,
+/// Picks [label] on the RIR row. Under a flood the row exists twice (one
+/// copy per ink); both call the same callback.
+Future<void> _pickRir(WidgetTester tester, String label) async {
+  await tester.tap(
+    find
+        .descendant(of: find.byType(RirRow), matching: find.text(label))
+        .first,
+    warnIfMissed: false,
   );
-  final value = row.children.whereType<Text>().last.data;
-  expect(value, isNotNull);
-  return value!;
+  await tester.pump();
 }
 
-Future<int> _sessionCount(AppDatabase db) async {
-  final row = await db
-      .customSelect('SELECT COUNT(*) AS count FROM workout_sessions')
-      .getSingle();
-  return row.read<int>('count');
+double? _rirSelected(WidgetTester tester) =>
+    tester.widget<RirRow>(find.byType(RirRow).first).value;
+
+Future<void> _waitSeconds(WidgetTester tester, int seconds) async {
+  for (var i = 0; i < seconds; i++) {
+    await tester.pump(const Duration(seconds: 1));
+  }
 }
 
-Future<int> _setCount(AppDatabase db) async {
-  final row = await db
-      .customSelect('SELECT COUNT(*) AS count FROM workout_sets')
-      .getSingle();
-  return row.read<int>('count');
+FloodColors? _flood(WidgetTester tester) =>
+    tester.widget<StateFlood>(find.byType(StateFlood)).flood;
+
+double _level(WidgetTester tester) =>
+    tester.widget<StateFlood>(find.byType(StateFlood)).level.value;
+
+/// Opens the plan from the top bar's plan button.
+Future<void> _openPlan(WidgetTester tester) async {
+  await tester.tap(
+    find
+        .descendant(
+          of: find.byType(SessionTopBar).first,
+          matching: find.byType(InkWell),
+        )
+        .last,
+  );
+  await tester.pumpAndSettle();
+  expect(find.byType(PlanSheet), findsOneWidget);
+}
+
+Future<void> _closePlan(WidgetTester tester) async {
+  await tester.tapAt(const Offset(10, 10));
+  await tester.pumpAndSettle();
+  expect(find.byType(PlanSheet), findsNothing);
+}
+
+/// "Finish workout" in the plan.
+Future<void> _finishFromPlan(WidgetTester tester) async {
+  await _openPlan(tester);
+  await tester.tap(find.text('Finish workout'));
+  await tester.pumpAndSettle();
+}
+
+/// "Save workout" on Finish.
+Future<void> _saveWorkout(WidgetTester tester) async {
+  await tester.tap(find.text('Save workout'));
+  await tester.pump();
+  await tester.pumpAndSettle();
+}
+
+Finder _inPlan(Finder finder) =>
+    find.descendant(of: find.byType(PlanSheet), matching: finder);
+
+/// The plan's item names, top to bottom.
+List<String> _planOrder(WidgetTester tester) {
+  final sheet = tester.widget<PlanSheet>(find.byType(PlanSheet));
+  return [for (final i in sheet.items) i.name];
+}
+
+/// The numeral under [label] in the Finish view's stats.
+String _finishStat(WidgetTester tester, String label) {
+  final column = find
+      .ancestor(of: find.text(label), matching: find.byType(Column))
+      .first;
+  final texts = tester.widgetList<Text>(
+    find.descendant(of: column, matching: find.byType(Text)),
+  );
+  return texts.last.data!;
+}
+
+Future<void> _removeCircuitExerciseByName(
+  WidgetTester tester,
+  String exerciseName,
+) async {
+  await tester.tap(find.byTooltip('$exerciseName actions'));
+  await tester.pumpAndSettle();
+  final remove = find.text('Remove from circuit');
+  if (remove.evaluate().isNotEmpty) {
+    await tester.tap(remove);
+  } else {
+    await tester.tap(find.text('Remove (last · removes circuit)'));
+  }
+  await tester.pumpAndSettle();
+}
+
+Finder _textFieldByLabel(String label) =>
+    find.byKey(ValueKey('edit-set-$label'));
+
+Future<List<Map<String, Object?>>> _savedSetsForAsync(int exerciseId) async {
+  final prefs = await SharedPreferences.getInstance();
+  final raw = prefs.getString('workout_progress_100');
+  expect(raw, isNotNull);
+  final saved = jsonDecode(raw!) as Map<String, dynamic>;
+  // Sets are saved per slot (#41); find the slot holding this exercise.
+  final slot = [
+    for (final item in saved['items'] as List)
+      for (final s in (item as Map)['slots'] as List? ?? const [])
+        if ((s as Map)['e'] == exerciseId) s['t'],
+  ].single;
+  final sets = (saved['sets'] as Map<String, dynamic>)['$slot'] as List;
+  return sets
+      .map((set) => Map<String, Object?>.from(set as Map))
+      .toList(growable: false);
 }
 
 Future<int> _setCountForExerciseName(
@@ -1252,111 +2564,54 @@ Future<int> _setCountForExerciseName(
   return row.read<int>('count');
 }
 
-Future<void> _completeVisibleSet(WidgetTester tester) async {
-  await tester.tapAt(tester.getCenter(find.byType(CheckCircleButton).last));
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 450));
-  await tester.pump(const Duration(milliseconds: 200));
-  await tester.pumpAndSettle();
+Future<int> _sessionCount(AppDatabase db) async {
+  final row = await db
+      .customSelect('SELECT COUNT(*) AS count FROM workout_sessions')
+      .getSingle();
+  return row.read<int>('count');
 }
 
-Finder _circuitCard(String circuitName) => find.ancestor(
-  of: find.text(circuitName),
-  matching: find.byType(CircuitCard),
-);
-
-Finder _circuitExerciseSection(String exerciseName) => find.ancestor(
-  of: find.text(exerciseName),
-  matching: find.byType(CircuitExerciseSection),
-);
-
-/// The current exercise of a circuit is the one with the editable row.
-Finder _sectionHasNowBadge(String exerciseName) => find.descendant(
-  of: _circuitExerciseSection(exerciseName),
-  matching: find.byType(SetRow),
-);
-
-Finder _roundLabelInSection(String exerciseName, int roundNumber) =>
-    find.descendant(
-      of: find.descendant(
-        of: _circuitExerciseSection(exerciseName),
-        matching: find.byKey(ValueKey('round-row-${roundNumber - 1}')),
-      ),
-      matching: find.text('$roundNumber'),
-    );
-
-Finder _readOnlyValueInSection(
-  String exerciseName,
-  String value,
-  String? unit,
-) => find.descendant(
-  of: _circuitExerciseSection(exerciseName),
-  matching: find.byWidgetPredicate(
-    (widget) =>
-        widget is ValueField && widget.value == value && widget.unit == unit,
-  ),
-);
-
-Finder _textFieldByLabel(String label) =>
-    find.byKey(ValueKey('edit-set-$label'));
-
-Future<void> _openCircuitActions(
-  WidgetTester tester,
-  String circuitName,
-) async {
-  await tester.tap(
-    find
-        .descendant(
-          of: _circuitCard(circuitName),
-          matching: find.byIcon(Icons.more_horiz),
-        )
-        .first,
-  );
-  await tester.pumpAndSettle();
+Future<int> _setCount(AppDatabase db) async {
+  final row = await db
+      .customSelect('SELECT COUNT(*) AS count FROM workout_sets')
+      .getSingle();
+  return row.read<int>('count');
 }
 
-Future<void> _openCircuitExerciseActions(
-  WidgetTester tester,
-  String exerciseName,
-) async {
-  await tester.tap(
-    find.descendant(
-      of: _circuitExerciseSection(exerciseName),
-      matching: find.byIcon(Icons.more_horiz),
-    ),
-  );
-  await tester.pumpAndSettle();
+/// The rows of the newest stored session, in insert order:
+/// "exerciseId set weight reps seconds rir rpe".
+Future<List<String>> _storedRows(AppDatabase db) async {
+  final rows = await db.customSelect('''
+    SELECT exercise_id, set_number, weight_kg, reps, duration_seconds, rir, rpe
+    FROM workout_sets
+    WHERE session_id = (SELECT MAX(id) FROM workout_sessions)
+    ORDER BY id
+  ''').get();
+  return [
+    for (final r in rows)
+      [
+        r.read<int>('exercise_id'),
+        r.read<int>('set_number'),
+        r.read<double>('weight_kg'),
+        r.read<int>('reps'),
+        r.readNullable<int>('duration_seconds'),
+        r.readNullable<double>('rir'),
+        r.readNullable<double>('rpe'),
+      ].join(' '),
+  ];
 }
 
-Future<void> _removeCircuitExerciseByName(
-  WidgetTester tester,
-  String exerciseName,
-) async {
-  await _openCircuitExerciseActions(tester, exerciseName);
-  final remove = find.text('Remove from circuit');
-  if (remove.evaluate().isNotEmpty) {
-    await tester.tap(remove);
-  } else {
-    await tester.tap(find.text('Remove (last · removes circuit)'));
-  }
-  await tester.pumpAndSettle();
-}
-
-Future<List<Map<String, Object?>>> _savedSetsForAsync(int exerciseId) async {
-  final prefs = await SharedPreferences.getInstance();
-  final raw = prefs.getString('workout_progress_100');
-  expect(raw, isNotNull);
-  final saved = jsonDecode(raw!) as Map<String, dynamic>;
-  // Sets are saved per slot (#41); find the slot holding this exercise.
-  final slot = [
-    for (final item in saved['items'] as List)
-      for (final s in (item as Map)['slots'] as List? ?? const [])
-        if ((s as Map)['e'] == exerciseId) s['t'],
-  ].single;
-  final sets = (saved['sets'] as Map<String, dynamic>)['$slot'] as List;
-  return sets
-      .map((set) => Map<String, Object?>.from(set as Map))
-      .toList(growable: false);
+/// The newest stored session: "name wodTemplateId week".
+Future<String> _storedSession(AppDatabase db) async {
+  final r = await db.customSelect('''
+    SELECT workout_name, wod_template_id, week_number FROM workout_sessions
+    WHERE id = (SELECT MAX(id) FROM workout_sessions)
+  ''').getSingle();
+  return [
+    r.read<String>('workout_name'),
+    r.readNullable<int>('wod_template_id'),
+    r.readNullable<int>('week_number'),
+  ].join(' ');
 }
 
 Map<String, Object> _setJson({
@@ -1380,8 +2635,9 @@ Map<String, Object?> _standaloneItemJson(
 
 class _Harness {
   final AppDatabase db;
+  final FakeScreenWakeLock wakeLock;
 
-  _Harness(this.db);
+  _Harness(this.db, this.wakeLock);
 }
 
 class _SavedProgress {
@@ -1392,6 +2648,8 @@ class _SavedProgress {
   final Map<String, List<Map<String, Object>>> sets;
   final List<Map<String, Object?>> items;
   final int? version;
+  final String? stage;
+  final int? stageEndsAtMs;
 
   _SavedProgress({
     required this.wodId,
@@ -1401,6 +2659,8 @@ class _SavedProgress {
     required this.sets,
     required this.items,
     this.version,
+    this.stage,
+    this.stageEndsAtMs,
   });
 
   factory _SavedProgress.completeStandalone({
@@ -1436,6 +2696,8 @@ class _SavedProgress {
     'sets': sets,
     'items': items,
     'savedAt': DateTime(2026, 9, 4, 12).millisecondsSinceEpoch,
+    'stage': ?stage,
+    'stageEndsAt': ?stageEndsAtMs,
   };
 }
 
@@ -1450,7 +2712,13 @@ class _WorkoutBuilder {
   int _nextGroupId = 2000;
   final List<WodItem> _items = [];
 
-  _WorkoutBuilder(this.db);
+  /// The workout's rest between sets.
+  final int restSeconds;
+
+  /// The workout's set-up time between exercises.
+  final int setupSeconds;
+
+  _WorkoutBuilder(this.db, {this.restSeconds = 0, this.setupSeconds = 60});
 
   Future<void> seedBaseWorkout() async {
     await db.customSelect('SELECT 1').get();
@@ -1482,7 +2750,8 @@ class _WorkoutBuilder {
             phaseId: Value(phaseId),
             wodNumber: 1,
             name: 'QA Workout',
-            restSeconds: const Value(0),
+            restSeconds: Value(restSeconds),
+            setupSeconds: Value(setupSeconds),
           ),
         );
   }
@@ -1494,7 +2763,9 @@ class _WorkoutBuilder {
     int repRangeMax = 10,
     double? targetRir,
     bool isTimed = false,
+    String? mode,
     int? reuseExerciseId,
+    int? restSeconds = 0,
   }) async {
     final entry = await _addExercise(
       name,
@@ -1503,10 +2774,11 @@ class _WorkoutBuilder {
       repRangeMin: repRangeMin,
       repRangeMax: repRangeMax,
       targetRir: targetRir,
-      isTimed: isTimed,
+      mode: mode ?? (isTimed ? 'timed' : 'weighted_reps'),
       reuseExerciseId: reuseExerciseId,
     );
-    _items.add(StandaloneWodExercise(entry: entry, restSeconds: 0));
+    // A null rest uses the workout's.
+    _items.add(StandaloneWodExercise(entry: entry, restSeconds: restSeconds));
     return entry;
   }
 
@@ -1517,6 +2789,9 @@ class _WorkoutBuilder {
     int repRangeMin = 6,
     int repRangeMax = 10,
     Set<String> timedExerciseNames = const {},
+    Map<String, int> repRangeMinByName = const {},
+    int restBetweenExercisesSeconds = 0,
+    int restBetweenRoundsSeconds = 0,
   }) async {
     final groupId = _nextGroupId++;
     await db
@@ -1528,8 +2803,8 @@ class _WorkoutBuilder {
             sortOrder: _items.length,
             name: Value(name),
             rounds: Value(rounds),
-            restBetweenExercisesSeconds: const Value(0),
-            restBetweenRoundsSeconds: const Value(0),
+            restBetweenExercisesSeconds: Value(restBetweenExercisesSeconds),
+            restBetweenRoundsSeconds: Value(restBetweenRoundsSeconds),
           ),
         );
     final entries = <WodExerciseEntry>[];
@@ -1539,10 +2814,12 @@ class _WorkoutBuilder {
           exerciseNames[i],
           sortOrder: i,
           sets: 1,
-          repRangeMin: repRangeMin,
+          repRangeMin: repRangeMinByName[exerciseNames[i]] ?? repRangeMin,
           repRangeMax: repRangeMax,
           groupId: groupId,
-          isTimed: timedExerciseNames.contains(exerciseNames[i]),
+          mode: timedExerciseNames.contains(exerciseNames[i])
+              ? 'timed'
+              : 'weighted_reps',
         ),
       );
     }
@@ -1550,8 +2827,8 @@ class _WorkoutBuilder {
       groupId: groupId,
       name: name,
       rounds: rounds,
-      restBetweenExercisesSeconds: 0,
-      restBetweenRoundsSeconds: 0,
+      restBetweenExercisesSeconds: restBetweenExercisesSeconds,
+      restBetweenRoundsSeconds: restBetweenRoundsSeconds,
       exercises: entries,
     );
     _items.add(circuit);
@@ -1566,9 +2843,10 @@ class _WorkoutBuilder {
     required int repRangeMax,
     double? targetRir,
     int? groupId,
-    bool isTimed = false,
+    String mode = 'weighted_reps',
     int? reuseExerciseId,
   }) async {
+    final isTimed = mode == 'timed';
     final exerciseId = reuseExerciseId ?? _nextExerciseId++;
     if (reuseExerciseId == null) {
       await db
@@ -1579,6 +2857,7 @@ class _WorkoutBuilder {
               name: name,
               category: const Value('Strength'),
               isTimed: Value(isTimed),
+              trackingMode: Value(mode),
             ),
           );
     }
@@ -1622,7 +2901,7 @@ class _WorkoutBuilder {
         name: name,
         category: 'Strength',
         isTimed: isTimed,
-        trackingMode: isTimed ? 'timed' : 'weighted_reps',
+        trackingMode: mode,
         muscleNeedsReview: false,
         muscleReviewNote: null,
         archived: false,
@@ -1658,6 +2937,30 @@ class _WorkoutBuilder {
   Future<void> addVariation(int exerciseId, int variationExerciseId) =>
       db.exerciseVariationsDao.addVariation(exerciseId, variationExerciseId);
 
+  /// A finished session of this workout on 20 Nov 2026: each exercise's
+  /// sets as (weight, reps, seconds).
+  Future<void> addHistory(Map<int, List<(double, int, int)>> sets) async {
+    await db.sessionsDao.saveCompletedSession(
+      WorkoutSessionsCompanion.insert(
+        date: DateTime(2026, 11, 20),
+        workoutName: 'QA Workout',
+        wodTemplateId: Value(wodId),
+      ),
+      (sessionId) => [
+        for (final e in sets.entries)
+          for (var i = 0; i < e.value.length; i++)
+            WorkoutSetsCompanion.insert(
+              sessionId: sessionId,
+              exerciseId: e.key,
+              setNumber: i + 1,
+              weightKg: e.value[i].$1,
+              reps: e.value[i].$2,
+              durationSeconds: Value(e.value[i].$3),
+            ),
+      ],
+    );
+  }
+
   NextWodResult result() {
     final epoch = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
     return NextWodResult(
@@ -1685,7 +2988,8 @@ class _WorkoutBuilder {
         phaseId: 10,
         wodNumber: 1,
         name: 'QA Workout',
-        restSeconds: 0,
+        restSeconds: restSeconds,
+        setupSeconds: setupSeconds,
         isArchived: false,
         sortOrder: 0,
         syncId: 'wod-100',
@@ -1698,8 +3002,76 @@ class _WorkoutBuilder {
   }
 }
 
-class _FakeFlutterLocalNotificationsPlatform
-    extends FlutterLocalNotificationsPlatform {
+final _notifications = _RecordingNotifications();
+
+/// A notification shown through the fake platform.
+typedef _Shown = ({
+  int id,
+  String? title,
+  String? body,
+  AndroidNotificationDetails? details,
+});
+
+/// Stands in for the Android plugin: records what is shown and scheduled,
+/// and talks to no platform channel.
+class _RecordingNotifications extends AndroidFlutterLocalNotificationsPlugin {
+  final List<_Shown> shown = [];
+  final List<int> scheduledIds = [];
+
+  void reset() {
+    shown.clear();
+    scheduledIds.clear();
+  }
+
+  /// The latest workout-status notification (id 2001).
+  _Shown? get workoutStatus => shown.where((n) => n.id == 2001).lastOrNull;
+
   @override
-  Future<void> cancel(int id) async {}
+  Future<bool> initialize(
+    AndroidInitializationSettings initializationSettings, {
+    DidReceiveNotificationResponseCallback? onDidReceiveNotificationResponse,
+    DidReceiveBackgroundNotificationResponseCallback?
+    onDidReceiveBackgroundNotificationResponse,
+  }) async => true;
+
+  @override
+  Future<void> createNotificationChannel(
+    AndroidNotificationChannel notificationChannel,
+  ) async {}
+
+  @override
+  Future<bool?> requestNotificationsPermission() async => true;
+
+  @override
+  Future<bool?> canScheduleExactNotifications() async => true;
+
+  @override
+  Future<void> show(
+    int id,
+    String? title,
+    String? body, {
+    AndroidNotificationDetails? notificationDetails,
+    String? payload,
+  }) async {
+    shown.add((id: id, title: title, body: body, details: notificationDetails));
+  }
+
+  @override
+  Future<void> zonedSchedule(
+    int id,
+    String? title,
+    String? body,
+    tz.TZDateTime scheduledDate,
+    AndroidNotificationDetails? notificationDetails, {
+    required AndroidScheduleMode scheduleMode,
+    String? payload,
+    DateTimeComponents? matchDateTimeComponents,
+  }) async {
+    scheduledIds.add(id);
+  }
+
+  @override
+  Future<void> cancel(int id, {String? tag}) async {
+    scheduledIds.remove(id);
+  }
 }

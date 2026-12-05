@@ -41,6 +41,12 @@ class SessionCompletionSummary {
 }
 
 /// What the screen should do after a set is marked done.
+///
+/// [startRest], [restSeconds] and [autoStartNext] describe the pre-loop
+/// screen (a rest pill, and the 3-2-1 countdown between circuit stations).
+/// The session loop (spec 2026-12-04 §3) reads [restStageSeconds],
+/// [setupSeconds] and [nextStage] instead. They differ only between circuit
+/// stations, where the loop has no rest and a set-up instead.
 class DoneSetOutcome {
   /// Start the rest timer for [restSeconds].
   final bool startRest;
@@ -49,12 +55,80 @@ class DoneSetOutcome {
   /// Start the circuit countdown for the next exercise instead of resting.
   final bool autoStartNext;
 
+  /// Length of the loop's Rest stage after this set; 0 means no Rest.
+  final int restStageSeconds;
+
+  /// Length of the Set up stage that follows the rest (or the set, when
+  /// there is no rest); 0 means no Set up.
+  final int setupSeconds;
+
+  /// The set just logged was the last one of the workout.
+  final bool workoutDone;
+
   const DoneSetOutcome({
     required this.startRest,
     required this.restSeconds,
     required this.autoStartNext,
+    this.restStageSeconds = 0,
+    this.setupSeconds = 0,
+    this.workoutDone = false,
   });
+
+  /// The stage the loop enters right after the set is logged.
+  SessionStage get nextStage {
+    if (workoutDone) return SessionStage.finish;
+    if (restStageSeconds > 0) return SessionStage.rest;
+    if (setupSeconds > 0) return SessionStage.setUp;
+    return SessionStage.lift;
+  }
+
+  /// The stage the loop enters when the Rest stage ends.
+  SessionStage get stageAfterRest {
+    if (workoutDone) return SessionStage.finish;
+    return setupSeconds > 0 ? SessionStage.setUp : SessionStage.lift;
+  }
 }
+
+/// The set at the cursor, described for the screens that show what comes
+/// next (Rest and Set up). Right after a set is done the cursor has already
+/// moved, so during those stages this is the next set.
+class UpcomingSet {
+  /// Index of the session item that holds it.
+  final int itemIdx;
+
+  /// The exercise slot (for a circuit, the station).
+  final WodExerciseEntry entry;
+
+  /// Zero-based set index; for a circuit, the round.
+  final int setIdx;
+
+  /// Planned sets of the exercise; for a circuit, its rounds.
+  final int totalSets;
+
+  /// The prefilled values for the set, or null when the slot has none yet.
+  final SetData? values;
+
+  /// The station within the circuit, or null for a standalone exercise.
+  final int? circuitExerciseIdx;
+
+  const UpcomingSet({
+    required this.itemIdx,
+    required this.entry,
+    required this.setIdx,
+    required this.totalSets,
+    required this.values,
+    this.circuitExerciseIdx,
+  });
+
+  /// One-based set number, as in "set 3 of 3".
+  int get setNumber => setIdx + 1;
+
+  int get exerciseId => entry.templateExercise.exerciseId;
+}
+
+/// Set-up time between circuit stations when the circuit has no rest
+/// between exercises (spec §3 "Circuits").
+const int kCircuitStationSetupSeconds = 15;
 
 /// The live workout's state and rules, without any UI (#44).
 ///
@@ -83,6 +157,34 @@ class ActiveSessionController {
   /// True once the last set of the last planned exercise has been marked
   /// done. Used so that ad-hoc exercises added afterwards become active.
   bool allExercisesDone = false;
+
+  // ── Stage ────────────────────────────────────────────────────────────────
+
+  /// The session-loop stage on screen. Saved with the progress; the screen
+  /// moves it with [enterStage].
+  SessionStage stage = SessionStage.lift;
+
+  /// When the current stage's timer ends, in ms since epoch; null for a
+  /// stage without a timer (Lift, Finish).
+  int? stageEndsAtMs;
+
+  /// Enters [next]; [endsAtMs] is when its timer ends, if it has one.
+  void enterStage(SessionStage next, {int? endsAtMs}) {
+    stage = next;
+    stageEndsAtMs = endsAtMs;
+  }
+
+  /// The stage to resume [saved] into at [nowMs]: the saved stage while its
+  /// timer is still running, Lift when it has no stage, no end time, an
+  /// unknown stage, or an end time that has passed (spec §5 "Resume").
+  static SessionStage resumeStage(WorkoutProgress saved, {required int nowMs}) {
+    final name = saved.stage;
+    final endsAt = saved.stageEndsAtMs;
+    if (name == null || endsAt == null || endsAt <= nowMs) {
+      return SessionStage.lift;
+    }
+    return SessionStage.values.asNameMap()[name] ?? SessionStage.lift;
+  }
 
   int _nextItemId = 0;
   int _nextSyntheticTeId = -1;
@@ -210,6 +312,32 @@ class ActiveSessionController {
     return null;
   }
 
+  /// The set at the cursor: during Rest and Set up, the set that comes
+  /// next. Null when the workout is done or nothing is left to do.
+  UpcomingSet? get upcomingSet {
+    if (allExercisesDone) return null;
+    if (currentItemIdx < 0 || currentItemIdx >= items.length) return null;
+    final si = items[currentItemIdx];
+    if (si.skipped) return null;
+    final (entry, total, exIdx) = switch (si.wodItem) {
+      StandaloneWodExercise(:final entry) =>
+        (entry, entry.templateExercise.targetSets, null),
+      WodCircuit(:final exercises, :final rounds) =>
+        (exercises[circuitExerciseIdx], rounds, circuitExerciseIdx),
+    };
+    final sets = setData[entry.templateExercise.id];
+    return UpcomingSet(
+      itemIdx: currentItemIdx,
+      entry: entry,
+      setIdx: currentSetIdx,
+      totalSets: total,
+      values: sets != null && currentSetIdx < sets.length
+          ? sets[currentSetIdx]
+          : null,
+      circuitExerciseIdx: exIdx,
+    );
+  }
+
   // ── Set values ───────────────────────────────────────────────────────────
 
   /// Sets one value in a slot. Changing the current set's weight carries the
@@ -261,37 +389,61 @@ class ActiveSessionController {
 
   // ── Done set ─────────────────────────────────────────────────────────────
 
+  /// The first item at or after [from] that isn't skipped, or
+  /// `items.length` when there is none.
+  int _nextUnskippedItem(int from) {
+    var i = from;
+    while (i < items.length && items[i].skipped) {
+      i++;
+    }
+    return i;
+  }
+
   /// Advances the cursor past the current set (or circuit slot) and says
-  /// whether to rest or auto-start the next exercise. [defaultRestSeconds]
-  /// is the workout's rest, used when an item has no override.
-  DoneSetOutcome advanceAfterDoneSet({required int defaultRestSeconds}) {
-    final item = items[currentItemIdx].wodItem;
-    final isLastItem = currentItemIdx >= items.length - 1;
+  /// what follows: rest, set-up, the next set or the end of the workout.
+  ///
+  /// [defaultRestSeconds] is the workout's rest, used when an item has no
+  /// override. [setupSeconds] is the workout's set-up time, given when the
+  /// next set is a different exercise; 0 (the default) turns Set up off.
+  ///
+  /// Rules (spec §3): the next set of the same exercise gets no set-up; a
+  /// different next exercise gets [setupSeconds], unless it has the same
+  /// `exerciseId` (the same exercise twice in a row); a circuit station
+  /// change gets no rest and a set-up of `restBetweenExercisesSeconds`, or
+  /// [kCircuitStationSetupSeconds] when that is 0; a round change gets
+  /// `restBetweenRoundsSeconds` and no set-up; the last set of the workout
+  /// gets neither. Skipped items are passed over.
+  DoneSetOutcome advanceAfterDoneSet({
+    required int defaultRestSeconds,
+    int setupSeconds = 0,
+  }) {
+    final fromItemIdx = currentItemIdx;
+    final fromExerciseId = currentEntry.templateExercise.exerciseId;
+    final item = items[fromItemIdx].wodItem;
+    final nextItemIdx = _nextUnskippedItem(fromItemIdx + 1);
+    final isLastItem = nextItemIdx >= items.length;
     var startRest = true;
     var rest = defaultRestSeconds;
     var autoStartNext = false;
+    var restStage = 0;
+    var setup = 0;
+    var finished = false;
 
     switch (item) {
       case StandaloneWodExercise(:final entry, :final restSeconds):
         final targetSets = entry.templateExercise.targetSets;
-        final isLastSet = currentSetIdx >= targetSets - 1;
-        if (!isLastSet) {
-          final next =
-              nextNonSkippedSet(currentItemIdx, currentSetIdx + 1, targetSets);
-          if (next < targetSets) {
-            currentSetIdx = next;
-            items[currentItemIdx].savedSetIdx = next;
-          } else if (!isLastItem) {
-            activateItemAt(currentItemIdx + 1);
-          }
+        final next =
+            nextNonSkippedSet(fromItemIdx, currentSetIdx + 1, targetSets);
+        if (next < targetSets) {
+          currentSetIdx = next;
+          items[fromItemIdx].savedSetIdx = next;
         } else if (!isLastItem) {
-          activateItemAt(currentItemIdx + 1);
-        }
-        if (isLastSet && isLastItem) {
-          startRest = false;
-          allExercisesDone = true;
+          activateItemAt(nextItemIdx);
+        } else {
+          finished = true;
         }
         rest = restSeconds ?? defaultRestSeconds;
+        restStage = rest;
 
       case WodCircuit():
         final circuit = item;
@@ -300,35 +452,57 @@ class ActiveSessionController {
         final isLastRound = currentSetIdx >= circuit.rounds - 1;
         if (!isLastInRound) {
           circuitExerciseIdx++;
-          items[currentItemIdx].savedCircuitExIdx = circuitExerciseIdx;
+          items[fromItemIdx].savedCircuitExIdx = circuitExerciseIdx;
         } else if (!isLastRound) {
           circuitExerciseIdx = 0;
           currentSetIdx++;
-          items[currentItemIdx].savedCircuitExIdx = 0;
-          items[currentItemIdx].savedSetIdx = currentSetIdx;
+          items[fromItemIdx].savedCircuitExIdx = 0;
+          items[fromItemIdx].savedSetIdx = currentSetIdx;
         } else if (!isLastItem) {
-          activateItemAt(currentItemIdx + 1);
+          activateItemAt(nextItemIdx);
         } else {
           circuitExerciseIdx = 0;
           currentSetIdx = 0;
+          finished = true;
         }
-        final circuitDone = isLastInRound && isLastRound;
-        if (circuitDone && isLastItem) {
-          startRest = false;
-          allExercisesDone = true;
+        if (finished) {
+          // Neither rest nor set-up; handled below.
         } else if (!isLastInRound) {
+          // Station change: the old screen rests (or counts down when there
+          // is no rest); the loop walks to the next station instead.
           rest = circuit.restBetweenExercisesSeconds;
-          if (rest == 0) startRest = false;
+          if (rest == 0) {
+            startRest = false;
+            autoStartNext = true;
+          }
+          setup = rest > 0 ? rest : kCircuitStationSetupSeconds;
         } else if (!isLastRound) {
           rest = circuit.restBetweenRoundsSeconds;
+          restStage = rest;
+        } else {
+          // Leaving the circuit for the next item, with the workout's rest.
+          restStage = rest;
         }
-        if (!startRest && (!circuitDone || !isLastItem)) autoStartNext = true;
+    }
+
+    if (finished) {
+      startRest = false;
+      allExercisesDone = true;
+      restStage = 0;
+      setup = 0;
+    } else if (currentItemIdx != fromItemIdx) {
+      final sameExercise =
+          currentEntry.templateExercise.exerciseId == fromExerciseId;
+      setup = sameExercise || setupSeconds < 0 ? 0 : setupSeconds;
     }
 
     return DoneSetOutcome(
       startRest: startRest,
       restSeconds: rest,
       autoStartNext: autoStartNext,
+      restStageSeconds: restStage > 0 ? restStage : 0,
+      setupSeconds: setup,
+      workoutDone: finished,
     );
   }
 
@@ -466,6 +640,8 @@ class ActiveSessionController {
             },
         ],
         savedAtMs: savedAtMs,
+        stage: stage.name,
+        stageEndsAtMs: stageEndsAtMs,
       );
 
   static SavedSlot _savedSlot(WodExerciseEntry e) => SavedSlot(
@@ -476,8 +652,15 @@ class ActiveSessionController {
   /// Restores saved values, cursors and skip state onto the planned items.
   ///
   /// Skip state is restored by position, and only when the item count still
-  /// matches; reorders and ad-hoc items are not restored.
-  void applyProgress(WorkoutProgress saved) {
+  /// matches; reorders and ad-hoc items are not restored. The stage comes
+  /// back as [resumeStage] decides at [nowMs] (default: now).
+  void applyProgress(WorkoutProgress saved, {int? nowMs}) {
+    final resumed = resumeStage(saved,
+        nowMs: nowMs ?? DateTime.now().millisecondsSinceEpoch);
+    enterStage(
+      resumed,
+      endsAtMs: resumed == SessionStage.lift ? null : saved.stageEndsAtMs,
+    );
     for (final entry in _savedSetsBySlot(saved).entries) {
       setData[entry.key] = [
         for (final s in entry.value)

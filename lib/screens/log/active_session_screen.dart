@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:drift/drift.dart' show Value;
 import '../../database/app_database.dart';
 import '../../models/workout_progress.dart';
 import '../../services/notification_service.dart';
+import '../../services/screen_wake_lock.dart';
 import '../../services/workout_progress_store.dart';
 import '../../services/personal_record_detection.dart';
 import '../../models/exercise_tracking_mode.dart';
@@ -15,25 +15,31 @@ import '../../models/weight_suggestion.dart';
 import '../../models/wod_item.dart';
 import '../../providers/database_provider.dart';
 import '../../providers/next_workout_provider.dart';
-import '../../widgets/celebration_overlay.dart';
-import '../../widgets/exercise_media.dart';
+import '../../utils/rir_conversion.dart';
+import '../../theme/app_theme.dart';
 import '../../widgets/ui/ui.dart';
 import 'active_session_controller.dart';
 import 'models/session_models.dart';
 import 'audio/session_sound_player.dart';
 import 'session_formatters.dart';
 import 'widgets/session_common.dart';
-import 'widgets/rir_sheet.dart';
-import '../../utils/rir_conversion.dart';
-import 'widgets/exercise_card.dart';
-import 'widgets/circuit_card.dart';
 import 'widgets/config_stepper.dart';
 import 'widgets/exercise_library_sheet.dart';
 import 'widgets/exercise_notes_sheet.dart';
 import 'widgets/exercise_swap_sheet.dart';
-import 'widgets/rest_pill.dart';
+import 'widgets/finish_view.dart';
+import 'widgets/circuit_strip.dart';
+import 'widgets/hold_view.dart';
+import 'widgets/lift_view.dart';
+import 'widgets/numeric_keypad.dart';
+import 'widgets/plan_sheet.dart';
+import 'widgets/rest_view.dart';
+import 'widgets/rir_row.dart';
+import 'widgets/session_top_bar.dart';
+import 'widgets/set_up_view.dart';
 import 'widgets/resume_prompt_overlay.dart';
 import 'widgets/countdown_overlay.dart';
+import 'widgets/coaching_note_popover.dart';
 
 enum _ProgramChangeScope { temporary, permanent }
 
@@ -68,7 +74,7 @@ class ActiveSessionScreen extends ConsumerStatefulWidget {
 }
 
 class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   // ── Data maps ─────────────────────────────────────────────────────────────────
   /// Session items, logged values, cursors and the rules that move them.
   final ActiveSessionController _s = ActiveSessionController();
@@ -76,27 +82,88 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   final Map<int, double?> _prData = {};
   final Map<int, int> _prBestReps = {};
   final Map<int, int?> _prDurationData = {};
-  final Map<int, bool> _historyExpanded = {};
-  /// Per standalone session item (by SessionItem.id): up to 2 variation/swap
-  /// histories for the "Last" panel.
-  final Map<int, List<ExerciseHistory>> _swapHistory = {};
-  /// Per circuit exercise (by exerciseId): up to 2 variation/swap histories
-  /// for the circuit exercise's "Last" panel.
-  final Map<int, List<ExerciseHistory>> _circuitVariationHistory = {};
 
   bool _loading = true;
   bool _saving = false;
 
-  // ── Rest timer ─────────────────────────────────────────────────────────────────
-  Timer? _restTimer;
-  int _restSecondsLeft = 90;
-  int _restTotalSeconds = 90;
-  bool _resting = false;
-  DateTime? _restEndsAt;
+  // ── Stage ──────────────────────────────────────────────────────────────────────
+  /// The flood level of the current stage (session spec §7 "The flood"):
+  /// Rest drains it from the remaining share to 0, Hold fills it from 0 to 1
+  /// over the target. One controller, so only the flood's clip repaints
+  /// between the once-a-second rebuilds.
+  late final AnimationController _level = AnimationController(vsync: this);
+
+  /// The set the Rest stage reports on ("Set 2 logged", "New best"), and
+  /// the one its RIR row writes to. Null after a resume into a rest.
+  _LoggedSet? _lastLogged;
+
+  /// When the session screen opened, for the elapsed time in the top bar.
+  final DateTime _openedAt = DateTime.now();
+
+  late final ScreenWakeLock _wakeLock = ref.read(screenWakeLockProvider);
+
+  /// Set for a moment after Done, so a double tap on a workout without rest
+  /// (Lift follows Lift at once) does not log the next set too.
+  bool _doneGuard = false;
+  Timer? _doneGuardTimer;
+  static const Duration _doneGuardTime = Duration(milliseconds: 400);
+
+  // ── Plan and Finish ────────────────────────────────────────────────────────────
+  /// Bumped on every [setState], so an open plan sheet rebuilds with the new
+  /// items in the same frame (a reorder that waited a frame would snap back).
+  final ValueNotifier<int> _planRevision = ValueNotifier(0);
+
+  /// True while the plan sheet is open, so a second tap does not stack one.
+  bool _planOpen = false;
+
+  /// The newest best set of each exercise this session (live or edited),
+  /// by exercise id, for the Finish view. Values are read from the
+  /// controller, so later edits show.
+  final Map<int, _LoggedSet> _newBests = {};
+
+  /// True when Finish directly follows the last set: only then does it ask
+  /// for that set's RIR (spec §5 "RIR").
+  bool _finishFollowsSet = false;
+
+  /// Volume of the last session of this workout, loaded when Finish opens;
+  /// null when there is none.
+  double? _priorVolume;
+
+  /// When Finish was entered, so its time stops there.
+  DateTime? _finishedAt;
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _planRevision.value++;
+  }
+
+  // ── Stage timer (Rest and Set up) ──────────────────────────────────────────────
+  /// Ticks the countdown of the Rest or Set up stage, whichever is up.
+  Timer? _stageTimer;
+  int _stageSecondsLeft = 90;
+  int _stageTotalSeconds = 90;
+  DateTime? _stageEndsAt;
+
+  bool get _resting => _s.stage == SessionStage.rest;
+  bool get _settingUp => _s.stage == SessionStage.setUp;
+
+  /// The Set up that follows the current rest (spec §3: set-up time is
+  /// added to the rest), in seconds; 0 when the rest leads back to Lift.
+  int _setupAfterRest = 0;
+
+  /// True while a Set up that directly follows a logged set is up: only
+  /// then does it ask for that set's RIR (spec §5 "RIR").
+  bool _setUpFollowsSet = false;
+
+  /// The newest note of the exercise being set up, by exercise id; loaded
+  /// when Set up starts.
+  ({int exerciseId, String? note})? _setUpNote;
 
   // ── Exercise timer ─────────────────────────────────────────────────────────────
   Timer? _exerciseTicker;
   int _timedElapsed = 0;
+  int _holdTargetSeconds = 0;
   bool _timedRunning = false;
   bool _timedStopped = false;
 
@@ -120,6 +187,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    unawaited(_wakeLock.enable());
     _load();
     _sound.load();
   }
@@ -127,9 +195,13 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _restTimer?.cancel();
+    unawaited(_wakeLock.disable());
+    _stageTimer?.cancel();
     _exerciseTicker?.cancel();
     _countdownTimer?.cancel();
+    _doneGuardTimer?.cancel();
+    _level.dispose();
+    _planRevision.dispose();
     _sound.dispose();
     NotificationService.cancelRestTimerAlert();
     NotificationService.cancelWorkoutStatus();
@@ -138,20 +210,30 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _resting && _restEndsAt != null) {
-      final remaining = _restEndsAt!.difference(DateTime.now()).inSeconds;
+    if (state == AppLifecycleState.paused) {
+      unawaited(_wakeLock.disable());
+      return;
+    }
+    if (state != AppLifecycleState.resumed) return;
+    unawaited(_wakeLock.enable());
+    if ((_resting || _settingUp) && _stageEndsAt != null) {
+      final endedAt = _stageEndsAt!;
+      final remaining = endedAt.difference(DateTime.now()).inSeconds;
       if (remaining <= 0) {
-        _restTimer?.cancel();
-        setState(() {
-          _resting = false;
-          _restEndsAt = null;
-          _restSecondsLeft = 0;
-        });
-        NotificationService.cancelRestTimerAlert();
-        _updateNotification();
-        _sound.playBeep();
+        _stageTimer?.cancel();
+        _stageEndsAt = null;
+        if (_resting) {
+          NotificationService.cancelRestTimerAlert();
+          _sound.playBeep();
+          // The set-up ran on from the rest's end while the app was away.
+          _enterStageAfterRest(restEndedAt: endedAt);
+        } else {
+          _sound.playGoSound();
+          _enterLift(afterSetUp: true);
+        }
       } else {
-        setState(() => _restSecondsLeft = remaining);
+        setState(() => _stageSecondsLeft = remaining);
+        _drainLevel(remaining);
       }
     }
   }
@@ -228,21 +310,6 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     // Build mutable session items from the original result
     _s.addPlannedItems(widget.result);
 
-    // Preload variation-aware "Last" histories for every standalone & circuit
-    // exercise so "Last" shows the 2 most relevant variations without needing
-    // to swap first.
-    for (final si in _s.items) {
-      switch (si.wodItem) {
-        case StandaloneWodExercise(:final entry):
-          _swapHistory[si.id] = await _buildFamilyHistories(entry.exercise);
-        case WodCircuit(:final exercises):
-          for (final ex in exercises) {
-            _circuitVariationHistory[ex.exercise.id] =
-                await _buildFamilyHistories(ex.exercise);
-          }
-      }
-    }
-
     final saved =
         await WorkoutProgressStore.load(widget.result.wodTemplate.id);
     if (saved != null) {
@@ -252,6 +319,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
         _s.applyProgress(saved);
         await _refreshAllPrBaselines(notify: false);
         setState(() { _loading = false; _pendingResume = null; });
+        _restoreStage();
       } else {
         setState(() { _loading = false; _showResumePrompt = true; });
       }
@@ -357,168 +425,394 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     if (notify && mounted) setState(() {});
   }
 
-  Future<RirPick?> _showRirSheet(String exerciseName, int setNumber) {
-    return showRirSheet(context, exerciseName: exerciseName, setNumber: setNumber);
+  /// Checks the set just logged against the session's PR maps (updating
+  /// them, as before) and says whether it is a new best and what it beats.
+  /// Null when it is not a new best.
+  ({String? beats})? _detectNewBest(WodExerciseEntry entry, SetData logged) {
+    final exerciseId = entry.templateExercise.exerciseId;
+    switch (entry.exercise.mode) {
+      case ExerciseTrackingMode.weightedReps:
+        if (logged.reps <= 0) return null;
+        final oldKg = _prData[exerciseId];
+        final oldReps = _prBestReps[exerciseId];
+        if (!_checkPrAndUpdate(exerciseId, logged.weightKg, logged.reps)) {
+          return null;
+        }
+        return (
+          beats: oldKg != null && oldKg > 0
+              ? 'Beats ${fmtW(oldKg)} kg × ${oldReps ?? 0}'
+              : null,
+        );
+      case ExerciseTrackingMode.bodyweightReps:
+        if (logged.reps <= 0) return null;
+        final oldReps = _prBestReps[exerciseId];
+        if (logged.reps <= (oldReps ?? 0)) return null;
+        _prBestReps[exerciseId] = logged.reps;
+        return (beats: oldReps != null && oldReps > 0 ? 'Beats $oldReps reps' : null);
+      case ExerciseTrackingMode.timed:
+        if (logged.durationSeconds <= 0) return null;
+        final oldSec = _prDurationData[exerciseId];
+        if (!_checkDurationPrAndUpdate(exerciseId, logged.durationSeconds)) {
+          return null;
+        }
+        return (
+          beats: oldSec != null && oldSec > 0 ? 'Beats ${fmtSec(oldSec)}' : null,
+        );
+    }
   }
 
-  Future<void> _onDoneSet() async {
-    // ── Capture BEFORE state mutation ────────────────────────────────────────
+  /// Logs the set at the cursor and moves the loop on (session spec §3):
+  /// Rest when the outcome has one, Set up when the next set is a different
+  /// exercise and there is no rest, otherwise straight back to Lift. A new
+  /// best turns the rest's flood to `best` and plays the chime; nothing is
+  /// shown on top and nothing waits for a tap.
+  void _onDoneSet() {
+    if (_loading || _s.items.isEmpty || _s.allExercisesDone) return;
+    if (_doneGuard) return;
+    _doneGuard = true;
+    _doneGuardTimer?.cancel();
+    _doneGuardTimer = Timer(_doneGuardTime, () => _doneGuard = false);
     final entry = _s.currentEntry;
-    final exerciseId = entry.templateExercise.exerciseId;
     final slotId = entry.templateExercise.id;
-    final capturedSetIdx = _s.currentSetIdx;
-    final capturedSetNumber = capturedSetIdx + 1;
-    final capturedName = entry.exercise.name;
-    final isTimed = entry.exercise.isTimedMode;
-    final loggedData = _s.setData[slotId]?[capturedSetIdx];
+    final setIdx = _s.currentSetIdx;
+    final isCircuit = _s.isCircuit;
+    final logged = _s.setData[slotId]?[setIdx];
+    final best = logged == null ? null : _detectNewBest(entry, logged);
 
-    // ── Advance the cursor (rules in ActiveSessionController) ─────────────────
     late final DoneSetOutcome outcome;
     setState(() {
       outcome = _s.advanceAfterDoneSet(
         defaultRestSeconds: widget.result.wodTemplate.restSeconds,
+        setupSeconds: widget.result.wodTemplate.setupSeconds,
       );
-      _timedRunning = false;
-      _timedStopped = false;
-      _timedElapsed = 0;
-      _exerciseTicker?.cancel();
+      _resetTimedSet();
+      _lastLogged = _LoggedSet(
+        entry: entry,
+        slotId: slotId,
+        setIdx: setIdx,
+        isCircuit: isCircuit,
+        isNewBest: best != null,
+        beats: best?.beats,
+      );
+      if (best != null) {
+        _newBests[entry.templateExercise.exerciseId] = _lastLogged!;
+      }
     });
-    final startRestAfter = outcome.startRest;
-    final restDuration = outcome.restSeconds;
-    final needAutoStart = outcome.autoStartNext;
+    if (best != null) unawaited(_sound.playMilestoneChime());
 
-    // ── PR overlay ───────────────────────────────────────────────────────────
-    if (entry.exercise.isWeightedReps &&
-        loggedData != null &&
-        loggedData.reps > 0 &&
-        mounted) {
-      final oldPrKg = _prData[exerciseId];
-      if (_checkPrAndUpdate(exerciseId, loggedData.weightKg, loggedData.reps)) {
-        unawaited(HapticFeedback.heavyImpact());
-        if (mounted) {
-          await showPrOverlay(
-            context,
-            exerciseName: capturedName,
-            newWeightKg: loggedData.weightKg,
-            reps: loggedData.reps,
-            oldWeightKg: oldPrKg,
-          );
-        }
-      }
-    } else if (entry.exercise.isBodyweightReps &&
-        loggedData != null &&
-        loggedData.reps > 0 &&
-        mounted) {
-      final oldReps = _prBestReps[exerciseId];
-      if (loggedData.reps > (oldReps ?? 0)) {
-        _prBestReps[exerciseId] = loggedData.reps;
-        unawaited(HapticFeedback.heavyImpact());
-        if (mounted) {
-          await showPrOverlay(
-            context,
-            exerciseName: capturedName,
-            isBodyweight: true,
-            reps: loggedData.reps,
-            oldReps: oldReps,
-          );
-        }
-      }
-    } else if (isTimed && loggedData != null && loggedData.durationSeconds > 0 && mounted) {
-      final oldPrSec = _prDurationData[exerciseId];
-      if (_checkDurationPrAndUpdate(exerciseId, loggedData.durationSeconds)) {
-        unawaited(HapticFeedback.heavyImpact());
-        if (mounted) {
-          await showPrOverlay(
-            context,
-            exerciseName: capturedName,
-            newDurationSeconds: loggedData.durationSeconds,
-            oldDurationSeconds: oldPrSec,
-          );
-        }
-      }
+    _setupAfterRest = outcome.setupSeconds;
+    switch (outcome.nextStage) {
+      case SessionStage.rest:
+        _startRest(outcome.restStageSeconds);
+      case SessionStage.setUp:
+        _setupAfterRest = 0;
+        _startSetUp(outcome.setupSeconds, followsSet: true);
+      case SessionStage.finish:
+        _enterFinish(followsSet: true);
+      case SessionStage.lift:
+      case SessionStage.hold:
+        _enterLift();
     }
+  }
 
-    // ── RIR sheet (non-timed only) ───────────────────────────────────────────
-    if (!isTimed && loggedData != null && loggedData.reps > 0 && mounted) {
-      final picked = await _showRirSheet(capturedName, capturedSetNumber);
-      if (picked != null && mounted) {
-        setState(() {
-          _s.setData[slotId]![capturedSetIdx] = SetData(
-            weightKg: loggedData.weightKg,
-            reps: loggedData.reps,
-            rir: picked.rir,
-          );
-        });
-      }
-    }
+  void _resetTimedSet() {
+    _timedRunning = false;
+    _timedStopped = false;
+    _timedElapsed = 0;
+    _exerciseTicker?.cancel();
+  }
 
-    // ── Persist + rest ───────────────────────────────────────────────────────
-    if (!mounted) return;
+  /// Writes [rir] to the set the Rest (or the save view) reports on. "5+"
+  /// stores 5; `rpe` is derived from it when the session is stored.
+  void _setLoggedRir(int rir) {
+    final logged = _lastLogged;
+    if (logged == null) return;
+    final sets = _s.setData[logged.slotId];
+    if (sets == null || logged.setIdx >= sets.length) return;
+    final d = sets[logged.setIdx];
+    setState(() {
+      sets[logged.setIdx] = SetData(
+        weightKg: d.weightKg,
+        reps: d.reps,
+        durationSeconds: d.durationSeconds,
+        rir: rir.toDouble(),
+      );
+    });
+    unawaited(_saveProgress());
+  }
+
+  // ── Stages ────────────────────────────────────────────────────────────────────
+
+  /// Back to Lift for the set at the cursor. In a circuit, a timed station
+  /// starts itself: at once after a Set up ([afterSetUp], whose last ticks
+  /// and go sound are the count-in), otherwise after the 3-2-1 countdown
+  /// (the autopilot).
+  void _enterLift({bool afterSetUp = false}) {
+    _stageTimer?.cancel();
+    _stageEndsAt = null;
+    _setupAfterRest = 0;
+    _setUpFollowsSet = false;
+    _level.stop();
+    _level.value = 0;
+    setState(() => _s.enterStage(SessionStage.lift));
     unawaited(_saveProgress());
     _updateNotification();
-    if (startRestAfter) {
-      _startRest(restDuration);
-    } else if (needAutoStart) {
-      Future.delayed(const Duration(milliseconds: 200), () {
-        if (mounted) _maybeAutoStartCountdown();
-      });
+    if (afterSetUp &&
+        _s.isCircuit &&
+        !_s.allExercisesDone &&
+        _s.currentEntry.exercise.isTimedMode) {
+      _startExerciseTimer();
+      return;
     }
+    Future.delayed(const Duration(milliseconds: 200), () {
+      if (mounted) _maybeAutoStartCountdown();
+    });
+  }
+
+  /// Where the loop goes when a rest ends: Set up when one follows the rest
+  /// (counted from [restEndedAt], default now, so a set-up that ran out
+  /// while the app was away goes straight on to Lift), otherwise Lift.
+  void _enterStageAfterRest({DateTime? restEndedAt}) {
+    final setup = _setupAfterRest;
+    _setupAfterRest = 0;
+    if (setup <= 0) {
+      _enterLift();
+      return;
+    }
+    final endsAt = (restEndedAt ?? DateTime.now()).add(Duration(seconds: setup));
+    final left = (endsAt.difference(DateTime.now()).inMilliseconds / 1000).ceil();
+    if (left <= 0) {
+      _enterLift(afterSetUp: true);
+      return;
+    }
+    _startSetUp(left, total: setup);
+  }
+
+  // ── Set up ────────────────────────────────────────────────────────────────────
+
+  /// Starts the Set up stage for the set at the cursor: [seconds] to go,
+  /// out of [total] (default [seconds]). The white level drains like a
+  /// rest's; at zero the go sound plays and Lift follows (spec §3, §5).
+  void _startSetUp(int seconds, {int? total, bool followsSet = false}) {
+    _stageTimer?.cancel();
+    final endsAt = DateTime.now().add(Duration(seconds: seconds));
+    _stageEndsAt = endsAt;
+    setState(() {
+      _stageTotalSeconds = max(total ?? seconds, seconds);
+      _stageSecondsLeft = seconds;
+      _setUpFollowsSet = followsSet;
+      _s.enterStage(SessionStage.setUp, endsAtMs: endsAt.millisecondsSinceEpoch);
+    });
+    _drainLevel(seconds);
+    unawaited(_saveProgress());
+    _updateNotification();
+    final next = _s.upcomingSet;
+    if (next != null) unawaited(_loadSetUpNote(next.exerciseId));
+    _startStageTicker();
+  }
+
+  /// "I'm ready": ends the set-up now. Ignored for a moment after Done, so
+  /// the second tap of a double tap does not skip the set-up it opened.
+  void _endSetUp() {
+    if (!_settingUp || _doneGuard) return;
+    _stageTimer?.cancel();
+    _enterLift(afterSetUp: true);
+  }
+
+  void _onSetUpComplete() {
+    _stageTimer?.cancel();
+    _stageEndsAt = null;
+    _sound.playGoSound();
+    _enterLift(afterSetUp: true);
+  }
+
+  /// Loads the newest note of [exerciseId] for the Set up view.
+  Future<void> _loadSetUpNote(int exerciseId) async {
+    final notes =
+        await ref.read(databaseProvider).exerciseNotesDao.getNotesForExercise(exerciseId);
+    if (!mounted) return;
+    final text = notes.isEmpty ? null : notes.first.note.trim();
+    setState(() => _setUpNote = (
+          exerciseId: exerciseId,
+          note: text == null || text.isEmpty ? null : text,
+        ));
+  }
+
+  /// The set-up that follows a rest resumed after an app kill, where the
+  /// outcome of the set before it is gone: the rule of
+  /// [ActiveSessionController.advanceAfterDoneSet] read back from the
+  /// cursor. A rest that ends at the start of a new item leads into the
+  /// workout's set-up time, unless the item before it ended on the same
+  /// exercise; a rest inside an item (between sets or rounds) has none.
+  int _setupAfterResumedRest() {
+    final next = _s.upcomingSet;
+    if (next == null) return 0;
+    final itemIdx = next.itemIdx;
+    final atItemStart = switch (_s.items[itemIdx].wodItem) {
+      StandaloneWodExercise(:final entry) => next.setIdx ==
+          _s.nextNonSkippedSet(itemIdx, 0, entry.templateExercise.targetSets),
+      WodCircuit() => next.setIdx == 0 && next.circuitExerciseIdx == 0,
+    };
+    if (!atItemStart) return 0;
+    var prev = itemIdx - 1;
+    while (prev >= 0 && _s.items[prev].skipped) {
+      prev--;
+    }
+    if (prev < 0) return 0;
+    final prevExerciseId = switch (_s.items[prev].wodItem) {
+      StandaloneWodExercise(:final entry) => entry.templateExercise.exerciseId,
+      WodCircuit(:final exercises) => exercises.last.templateExercise.exerciseId,
+    };
+    if (prevExerciseId == next.exerciseId) return 0;
+    final setup = widget.result.wodTemplate.setupSeconds;
+    return setup > 0 ? setup : 0;
   }
 
   // ── Rest timer ────────────────────────────────────────────────────────────────
 
   void _startRest(int seconds) {
-    _restTimer?.cancel();
+    _stageTimer?.cancel();
     final endsAt = DateTime.now().add(Duration(seconds: seconds));
-    _restEndsAt = endsAt;
-    setState(() { _restTotalSeconds = seconds; _restSecondsLeft = seconds; _resting = true; });
+    _stageEndsAt = endsAt;
+    setState(() {
+      _stageTotalSeconds = seconds;
+      _stageSecondsLeft = seconds;
+      _s.enterStage(SessionStage.rest, endsAtMs: endsAt.millisecondsSinceEpoch);
+    });
+    _drainLevel(seconds);
+    unawaited(_saveProgress());
     _updateNotification();
     NotificationService.scheduleRestTimerAlert(
       endsAt: endsAt,
       title: 'Rest complete!',
       body: _getCurrentRestLabel(),
     );
-    _restTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+    _startStageTicker();
+  }
+
+  /// Ticks the Rest or Set up countdown once a second, with the last-ten
+  /// ticks, and ends the stage at zero. Counted by ticks so the countdown
+  /// and the level move together; the end time is re-read when the app
+  /// comes back to the foreground.
+  void _startStageTicker() {
+    _stageTimer?.cancel();
+    _stageTimer = Timer.periodic(const Duration(seconds: 1), (t) {
       if (!mounted) { t.cancel(); return; }
-      final remaining = _restEndsAt!.difference(DateTime.now()).inSeconds;
-      setState(() {
-        _restSecondsLeft = remaining.clamp(0, _restTotalSeconds);
-        if (_restSecondsLeft <= 0) {
-          t.cancel();
-          _resting = false;
-          _restEndsAt = null;
+      final left = _stageSecondsLeft - 1;
+      if (left <= 0) {
+        t.cancel();
+        setState(() => _stageSecondsLeft = 0);
+        if (_settingUp) {
+          _onSetUpComplete();
+        } else {
           _onRestComplete();
         }
-      });
+        return;
+      }
+      if (left <= 10) _sound.playTick();
+      setState(() => _stageSecondsLeft = left);
     });
   }
 
-  void _skipRest() {
-    _restTimer?.cancel();
-    NotificationService.cancelRestTimerAlert();
-    setState(() { _resting = false; _restEndsAt = null; });
+  /// Drains the flood from the share of the rest still left to empty over
+  /// [seconds].
+  void _drainLevel(int seconds) {
+    _level.stop();
+    if (_stageTotalSeconds <= 0 || seconds <= 0) {
+      _level.value = 0;
+      return;
+    }
+    _level.value = (seconds / _stageTotalSeconds).clamp(0.0, 1.0);
+    _level.animateTo(0,
+        duration: Duration(seconds: seconds), curve: Curves.linear);
+  }
+
+  /// −15 / +15 on the rest or the set-up. The total grows when the stage
+  /// outgrows it, so the level never overfills. Down to zero ends the stage.
+  void _adjustRest(int delta) {
+    if (!_resting && !_settingUp) return;
+    final stage = _s.stage;
+    final left = (_stageSecondsLeft + delta).clamp(0, 3600);
+    if (left <= 0) {
+      if (stage == SessionStage.setUp) {
+        _stageTimer?.cancel();
+        _enterLift(afterSetUp: true);
+      } else {
+        _skipRest();
+      }
+      return;
+    }
+    final endsAt = DateTime.now().add(Duration(seconds: left));
+    _stageEndsAt = endsAt;
+    setState(() {
+      _stageSecondsLeft = left;
+      if (left > _stageTotalSeconds) _stageTotalSeconds = left;
+      _s.enterStage(stage, endsAtMs: endsAt.millisecondsSinceEpoch);
+    });
+    _drainLevel(left);
+    unawaited(_saveProgress());
     _updateNotification();
+    if (stage != SessionStage.rest) return;
+    NotificationService.scheduleRestTimerAlert(
+      endsAt: endsAt,
+      title: 'Rest complete!',
+      body: _getCurrentRestLabel(),
+    );
+  }
+
+  void _skipRest() {
+    _stageTimer?.cancel();
+    NotificationService.cancelRestTimerAlert();
+    _enterStageAfterRest();
   }
 
   // ── Exercise timer ────────────────────────────────────────────────────────────
 
+  /// The hold's target: the set's time, or the slot's minimum when the set
+  /// has none.
+  int _holdTarget() {
+    final entry = _s.currentEntry;
+    final sets = _s.setData[entry.templateExercise.id];
+    final d = sets != null && _s.currentSetIdx < sets.length
+        ? sets[_s.currentSetIdx].durationSeconds
+        : 0;
+    return d > 0 ? d : entry.templateExercise.repRangeMin;
+  }
+
+  /// Starts the Hold stage: the level rises to the target and the set stops
+  /// itself there (session spec §3).
   void _startExerciseTimer() {
+    if (_timedRunning || _s.items.isEmpty || _s.allExercisesDone) return;
     _exerciseTicker?.cancel();
     _exerciseStartTime = DateTime.now();
-    setState(() { _timedElapsed = 0; _timedRunning = true; _timedStopped = false; });
+    final target = _holdTarget();
+    setState(() {
+      _timedElapsed = 0;
+      _timedRunning = true;
+      _timedStopped = false;
+      _holdTargetSeconds = target;
+      _s.enterStage(SessionStage.hold);
+    });
+    _level.stop();
+    _level.value = 0;
+    if (target > 0) {
+      _level.animateTo(1,
+          duration: Duration(seconds: target), curve: Curves.linear);
+    }
     _updateNotification();
     _exerciseTicker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       setState(() => _timedElapsed++);
-      if (_s.isCircuit) {
-        final target = _s.currentEntry.templateExercise.repRangeMin;
-        if (_timedElapsed >= target) _stopExerciseTimer();
+      if (_holdTargetSeconds > 0 && _timedElapsed >= _holdTargetSeconds) {
+        _stopExerciseTimer();
       }
     });
   }
 
   void _stopExerciseTimer() {
+    if (!_timedRunning) return;
     _exerciseTicker?.cancel();
+    _level.stop();
     final slotId = _s.currentEntry.templateExercise.id;
     setState(() {
       _timedRunning = false;
@@ -527,27 +821,28 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     });
     _sound.playDoneSound();
     Future.delayed(const Duration(milliseconds: 700), () {
-      if (mounted) _onDoneSet();
+      if (mounted && _timedStopped) _onDoneSet();
     });
   }
 
   // ── Audio ─────────────────────────────────────────────────────────────────────
 
   void _onRestComplete() {
+    _stageTimer?.cancel();
+    _stageEndsAt = null;
     _sound.playBeep();
     NotificationService.showRestCompleteAlert(
       title: 'Rest complete!',
       body: _getCurrentRestLabel(),
     );
-    _updateNotification();
-    Future.delayed(const Duration(milliseconds: 600), () {
-      if (mounted && !_resting) _maybeAutoStartCountdown();
-    });
+    _enterStageAfterRest();
   }
 
   void _maybeAutoStartCountdown() {
-    if (!_s.isCircuit) return;
+    if (!_s.isCircuit || _s.allExercisesDone) return;
     if (_resting || _countingDown || _timedRunning || _timedStopped) return;
+    if (_s.stage != SessionStage.lift) return;
+    if (_showResumePrompt) return;
     if (!_s.currentEntry.exercise.isTimedMode) return;
     _startCountdown();
   }
@@ -573,38 +868,66 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
 
   // ── Notification ──────────────────────────────────────────────────────────────
 
+  /// Shows the stage on the workout-status notification (session spec §4
+  /// "Notification"): state only, no actions. Rest and Set up count down to
+  /// the stage's end; a hold counts up.
   void _updateNotification() {
     if (_loading || _s.items.isEmpty) return;
-    final current = _s.currentEntry;
-    final circuit = _s.currentCircuit;
-    final contextLabel = circuit != null
-        ? 'Round ${_s.currentSetIdx + 1}/${circuit.rounds}'
-        : 'Set ${_s.currentSetIdx + 1}/${current.templateExercise.targetSets}';
+    final next = _s.upcomingSet;
     String title;
     String body;
     int? chronoMs;
-    bool countDown = false;
+    var countDown = false;
 
-    if (_countingDown) {
-      title = current.exercise.name;
-      body = '$contextLabel · Get ready...';
+    if (_s.stage == SessionStage.finish || _s.allExercisesDone) {
+      title = 'Finish · ${widget.result.wodTemplate.name}';
+      body = 'All sets done';
+    } else if (next == null) {
+      // The cursor is on a skipped item for a moment: name the workout only.
+      title = widget.result.wodTemplate.name;
+      body = '';
     } else if (_resting) {
-      title = 'Rest';
-      body = _getCurrentRestLabel();
-      chronoMs = _restEndsAt?.millisecondsSinceEpoch;
-      countDown = true;
+      title = 'Rest · ${next.entry.exercise.name}';
+      body = 'Next · ${_notificationSetLine(next)}';
+      chronoMs = _stageEndsAt?.millisecondsSinceEpoch;
+      countDown = chronoMs != null;
+    } else if (_settingUp) {
+      title = 'Set up · ${next.entry.exercise.name}';
+      body = 'Next · ${_notificationSetLine(next)}';
+      chronoMs = _stageEndsAt?.millisecondsSinceEpoch;
+      countDown = chronoMs != null;
+    } else if (_countingDown) {
+      title = next.entry.exercise.name;
+      body = 'Get ready · ${_unitOf(next)} ${next.setNumber} of ${next.totalSets}';
     } else if (_timedRunning) {
-      title = current.exercise.name;
-      body = contextLabel;
+      title = next.entry.exercise.name;
+      body = '${_capitalised(_unitOf(next))} ${next.setNumber} of ${next.totalSets} · hold';
       chronoMs = _exerciseStartTime?.millisecondsSinceEpoch;
     } else {
-      title = current.exercise.name;
-      body = contextLabel;
+      title = next.entry.exercise.name;
+      body = _capitalised(_notificationSetLine(next));
     }
 
     NotificationService.showWorkoutStatus(
       title: title, body: body, chronoMs: chronoMs, chronoCountDown: countDown,
     );
+  }
+
+  static String _unitOf(UpcomingSet next) =>
+      next.circuitExerciseIdx != null ? 'round' : 'set';
+
+  static String _capitalised(String s) =>
+      s.isEmpty ? s : '${s[0].toUpperCase()}${s.substring(1)}';
+
+  /// "set 3 of 3 · 82.5 kg × 8" (the values left out when the set has none).
+  static String _notificationSetLine(UpcomingSet next) {
+    final values = next.values;
+    final load =
+        values == null ? '' : _fmtValues(next.entry.exercise.mode, values);
+    return [
+      '${_unitOf(next)} ${next.setNumber} of ${next.totalSets}',
+      if (load.isNotEmpty) load,
+    ].join(' · ');
   }
 
   /// What the user is about to do after the current rest (shown as primary in the pill).
@@ -635,6 +958,32 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     if (saved == null) return;
     _s.applyProgress(saved);
     setState(() { _showResumePrompt = false; _pendingResume = null; });
+    _restoreStage();
+  }
+
+  /// Picks the stage back up after a resume: a rest or set-up whose timer
+  /// is still running continues for the time left (a rest still leads into
+  /// the set-up it was followed by); anything else is Lift (the
+  /// controller's resume rule).
+  void _restoreStage() {
+    final endsAt = _s.stageEndsAtMs;
+    final stage = _s.stage;
+    if ((stage == SessionStage.rest || stage == SessionStage.setUp) &&
+        endsAt != null) {
+      final left =
+          ((endsAt - DateTime.now().millisecondsSinceEpoch) / 1000).ceil();
+      if (left > 0) {
+        if (stage == SessionStage.rest) {
+          _startRest(left);
+          _setupAfterRest = _setupAfterResumedRest();
+        } else {
+          _startSetUp(left);
+        }
+        return;
+      }
+    }
+    setState(() => _s.enterStage(SessionStage.lift));
+    _updateNotification();
   }
 
   Future<void> _restartWorkout() async {
@@ -665,98 +1014,74 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     }
   }
 
-  // ── Review & Finish ─────────────────────────────────────────────────────────────
-
+  // ── Finish stage ──────────────────────────────────────────────────────────────
 
   /// Finish waits while the session is loading or saving, and while the
-  /// resume prompt or the circuit countdown covers the list: the user has
+  /// resume prompt or the circuit countdown covers the screen: the user has
   /// not chosen what to do with saved progress yet (#24).
   bool get _canFinish =>
       !_saving && !_loading && !_showResumePrompt && !_countingDown;
 
-  /// Entry point for the deliberate finish path (FR-002). Opens the review
-  /// summary; only completes after an explicit confirmation (FR-003/FR-013).
-  Future<void> _reviewAndFinish() async {
+  /// Enters the Finish stage (spec §3): after the last set ([followsSet],
+  /// which asks for that set's RIR), or from the plan. Stops every timer
+  /// and loads the last session's volume for the comparison.
+  void _enterFinish({bool followsSet = false}) {
+    _stageTimer?.cancel();
+    _stageEndsAt = null;
+    _setupAfterRest = 0;
+    _setUpFollowsSet = false;
+    _countdownTimer?.cancel();
+    _level.stop();
+    _level.value = 0;
+    NotificationService.cancelRestTimerAlert();
+    setState(() {
+      _resetTimedSet();
+      _countingDown = false;
+      _finishFollowsSet = followsSet;
+      _finishedAt = DateTime.now();
+      _s.enterStage(SessionStage.finish);
+    });
+    unawaited(_saveProgress());
+    _updateNotification();
+    unawaited(_loadPriorVolume());
+  }
+
+  Future<void> _loadPriorVolume() async {
+    final volume = await ref
+        .read(databaseProvider)
+        .setsDao
+        .getVolumeForPriorSession(widget.result.wodTemplate.name, DateTime.now());
+    if (!mounted) return;
+    setState(() => _priorVolume = volume);
+  }
+
+  /// "Finish workout" in the plan: asks first when planned sets are still
+  /// open (the incomplete-workout confirmation), then shows Finish.
+  Future<void> _finishFromPlan() async {
     if (!_canFinish || _s.items.isEmpty) return;
     final summary = _s.completionSummary();
-    final wantsFinish = await _showReviewSheet(summary);
-    if (wantsFinish != true || !mounted) return;
     if (!summary.isComplete) {
       final finishAnyway = await _showIncompleteWarning(summary);
-      if (finishAnyway != true || !mounted) return;
+      if (finishAnyway != true || !mounted || !_canFinish) return;
     }
+    _enterFinish();
+  }
+
+  /// "Back to the workout": Lift at the cursor, or the plan when every set
+  /// is logged and there is nothing left to lift.
+  void _backToWorkout(BuildContext sessionContext) {
     if (_saving) return;
+    if (_s.allExercisesDone) {
+      unawaited(_openPlan(sessionContext));
+      return;
+    }
+    _enterLift();
+  }
+
+  /// "Save workout".
+  Future<void> _saveWorkout() async {
+    if (!_canFinish || _s.items.isEmpty) return;
     await _finish();
-  }
-
-  Future<bool?> _showReviewSheet(SessionCompletionSummary summary) {
-    return showAppSheet<bool>(
-      context,
-      builder: (ctx) {
-        final c = ctx.colors;
-        final t = ctx.type;
-        return AppSheet(
-          title: 'Review & finish',
-          subtitle: '${summary.resolvedExercises} of ${summary.totalExercises} exercises done',
-          primary: Row(children: [
-            Expanded(
-              child: SecondaryButton(
-                label: 'Keep logging',
-                onPressed: () => Navigator.pop(ctx, false),
-              ),
-            ),
-            const SizedBox(width: AppSpace.md),
-            Expanded(
-              child: PrimaryButton(
-                label: 'Finish',
-                icon: Icons.check_rounded,
-                onPressed: () => Navigator.pop(ctx, true),
-              ),
-            ),
-          ]),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _reviewStatRow(Icons.fitness_center_rounded, 'Exercises',
-                  '${summary.totalExercises}'),
-              _reviewStatRow(Icons.check_rounded, 'Completed / resolved',
-                  '${summary.resolvedExercises}'),
-              _reviewStatRow(Icons.playlist_add_check_rounded, 'Sets logged',
-                  '${summary.setsLogged}'),
-              if (summary.skippedExercises > 0)
-                _reviewStatRow(Icons.skip_next_rounded, 'Skipped',
-                    '${summary.skippedExercises}'),
-              if (summary.unfinishedExercises.isNotEmpty) ...[
-                const SizedBox(height: AppSpace.lg),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Text(
-                    'Unfinished · ${summary.unfinishedExercises.length}',
-                    style: t.meta.copyWith(color: c.danger, fontWeight: FontWeight.w600),
-                  ),
-                ),
-                const SizedBox(height: AppSpace.xs),
-                for (final name in summary.unfinishedExercises)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 2, 4, 2),
-                    child: Text('• $name', style: t.body),
-                  ),
-              ],
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  /// One line of the review: icon tile, label, the number on the right.
-  Widget _reviewStatRow(IconData icon, String label, String value) {
-    final t = context.type;
-    return ListRow(
-      icon: icon,
-      title: label,
-      trailing: Text(value, style: t.body.copyWith(fontWeight: FontWeight.w700)),
-    );
   }
 
   Future<bool?> _showIncompleteWarning(SessionCompletionSummary summary) {
@@ -830,28 +1155,26 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       return;
     }
 
-    _restTimer?.cancel();
+    _stageTimer?.cancel();
     _countdownTimer?.cancel();
     _exerciseTicker?.cancel();
     unawaited(NotificationService.cancelRestTimerAlert());
     unawaited(NotificationService.cancelWorkoutStatus());
     await _clearProgress();
 
-    if (mounted) {
-      await showWorkoutCompleteOverlay(context, wod.name);
-      if (mounted) Navigator.of(context).pop();
-    }
+    if (mounted) Navigator.of(context).pop();
   }
 
 
   // ── Mutations ─────────────────────────────────────────────────────────────────
 
   void _skipExercise(int itemIdx) {
-    setState(() => _s.skipExercise(itemIdx));
-    _restTimer?.cancel();
-    setState(() { _resting = false; _restEndsAt = null; });
-    _saveProgress();
-    _updateNotification();
+    setState(() {
+      _s.skipExercise(itemIdx);
+      _resetTimedSet();
+    });
+    NotificationService.cancelRestTimerAlert();
+    _enterLift();
   }
 
   void _skipSet(int itemIdx, int setIdx) {
@@ -904,7 +1227,6 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
           (!sameRecordWeight(saved.weightKg, current.weightKg) ||
               saved.reps != current.reps);
       final baseline = changed ? await _calculatePrBaseline(exerciseId) : null;
-      final oldPrKg = baseline?.topWeightKg;
       final prResult = baseline == null
           ? PersonalRecordAttemptResult.none
           : evaluateWeightPersonalRecord(
@@ -915,17 +1237,18 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
             );
       if (!mounted) return;
       _onSetChanged(slotId, setIdx, saved);
-      await _refreshPrBaseline(exerciseId);
-      if (prResult.isPersonalRecord && mounted) {
-        unawaited(HapticFeedback.heavyImpact());
-        await showPrOverlay(
-          context,
-          exerciseName: entry.exercise.name,
-          newWeightKg: saved.weightKg,
-          reps: saved.reps,
-          oldWeightKg: oldPrKg,
+      // An edit into a new best shows no overlay (the loop has none, spec
+      // §4): the Finish view lists it with the other new bests.
+      if (prResult.isPersonalRecord) {
+        _newBests[exerciseId] = _LoggedSet(
+          entry: entry,
+          slotId: slotId,
+          setIdx: setIdx,
+          isCircuit: unitLabel == 'Round',
+          isNewBest: true,
         );
       }
+      await _refreshPrBaseline(exerciseId);
     }
   }
 
@@ -936,13 +1259,25 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     setState(() {
       result = _s.reorder(oldIndex, newIndex);
       if (result.activeItemChanged) {
-        _timedRunning = false;
-        _timedStopped = false;
-        _timedElapsed = 0;
-        _exerciseTicker?.cancel();
+        _resetTimedSet();
+        if (_s.stage == SessionStage.hold) _s.enterStage(SessionStage.lift);
       }
     });
-    if (result.moved) _saveProgress();
+    if (!result.moved) return;
+    _saveProgress();
+    if (result.activeItemChanged) _updateNotification();
+    final next = _s.upcomingSet;
+    if (result.activeItemChanged && _settingUp && next != null) {
+      unawaited(_loadSetUpNote(next.exerciseId));
+    }
+  }
+
+  /// "Tap an exercise to jump to it": moves the to-do item at [itemIdx] into
+  /// the current slot, through the same clamped reorder as a drag, so the
+  /// completed region never changes.
+  void _jumpTo(int itemIdx) {
+    if (itemIdx <= _s.currentItemIdx || itemIdx >= _s.items.length) return;
+    _onReorder(itemIdx, _s.currentItemIdx);
   }
 
   void _removeSessionItem(int i) {
@@ -1034,6 +1369,11 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
             if (standalone != null)
               ActionTile(icon: Icons.notes_rounded, label: 'Notes',
                   onTap: () { Navigator.pop(ctx); _showExerciseNotesSheet(standalone); }),
+            // The sets still to come of the exercise being lifted, as the
+            // old list's long press on a set row offered.
+            for (final setIdx in _skippableSets(itemIdx))
+              ActionTile(icon: Icons.redo_rounded, label: 'Skip set ${setIdx + 1}',
+                  onTap: () { Navigator.pop(ctx); _skipSet(itemIdx, setIdx); }),
             ActionTile(icon: Icons.swap_horiz_rounded, label: 'Swap exercise',
                 onTap: () { Navigator.pop(ctx); _showSwapExerciseSheet(itemIdx); }),
             ActionTile(icon: Icons.add_rounded, label: 'Add exercise',
@@ -1046,6 +1386,21 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
           ]),
       ),
     );
+  }
+
+  /// The sets of the current standalone item after the one at the cursor
+  /// that are not skipped yet; empty for any other item.
+  List<int> _skippableSets(int itemIdx) {
+    if (itemIdx != _s.currentItemIdx || _s.allExercisesDone) return const [];
+    final si = _s.items[itemIdx];
+    final wodItem = si.wodItem;
+    if (si.skipped || wodItem is! StandaloneWodExercise) return const [];
+    return [
+      for (var i = _s.currentSetIdx + 1;
+          i < wodItem.entry.templateExercise.targetSets;
+          i++)
+        if (!si.skippedSets.contains(i)) i,
+    ];
   }
 
   void _showCircuitExerciseActions(BuildContext context, int itemIdx, int exIdx) {
@@ -1239,12 +1594,6 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     // back to the original clears it.
     final oldItem = _s.items[itemIdx];
     final baseId = oldItem.originalExerciseId ?? origEntry.templateExercise.exerciseId;
-    final originalExercise = baseId == origEntry.templateExercise.exerciseId
-        ? origEntry.exercise
-        : widget.result.allExercises
-            .map((e) => e.exercise)
-            .where((e) => e.id == baseId)
-            .firstOrNull;
     final trackOriginal = baseId != exercise.id;
     setState(() {
       _s.items[itemIdx] = SessionItem(
@@ -1253,126 +1602,13 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
         isAdHoc: true,
         originalExerciseId: trackOriginal ? baseId : null,
       );
-      _swapHistory.remove(oldItem.id);
       _s.setData[newEntry.templateExercise.id] = List.generate(origEntry.templateExercise.targetSets, (_) => SetData(weightKg: 0, reps: 0));
       _lastSets[exercise.id] = [];
       _prData[exercise.id] = null;
       if (itemIdx == _s.currentItemIdx) { _s.currentSetIdx = 0; _s.circuitExerciseIdx = 0; }
     });
     _loadExerciseHistory(exercise.id);
-    _loadSwapHistory(oldItem.id, exercise, trackOriginal ? (baseId, originalExercise) : null);
     _saveProgress();
-  }
-
-  /// Builds up to 2 most relevant [ExerciseHistory] tabs across [current],
-  /// its linked variations, and any swapped-from [original] exercise:
-  /// - Always puts the single most recently performed exercise in the family
-  ///   first (marked [ExerciseHistory.isLastDone] = true).
-  /// - When another family member also has history, includes [current] if
-  ///   [current] itself was logged, otherwise the 2nd most recent variation.
-  Future<List<ExerciseHistory>> _buildFamilyHistories(
-    Exercise current, [
-    (int, Exercise?)? original,
-  ]) async {
-    final db = ref.read(databaseProvider);
-    final candidatesById = <int, ({String name, ExerciseTrackingMode mode})>{
-      current.id: (name: current.name, mode: current.mode),
-    };
-
-    final curVars = await db.exerciseVariationsDao.getVariations(current.id);
-    for (final v in curVars) {
-      candidatesById.putIfAbsent(v.id, () => (name: v.name, mode: v.mode));
-    }
-
-    if (original != null) {
-      final origEx = original.$2;
-      candidatesById.putIfAbsent(
-        original.$1,
-        () => (
-          name: origEx?.name ?? 'Original',
-          mode: origEx?.mode ?? current.mode,
-        ),
-      );
-      final origVars =
-          await db.exerciseVariationsDao.getVariations(original.$1);
-      for (final v in origVars) {
-        candidatesById.putIfAbsent(v.id, () => (name: v.name, mode: v.mode));
-      }
-    }
-
-    final logged = <({
-      int exerciseId,
-      String name,
-      ExerciseTrackingMode mode,
-      int sessionId,
-      DateTime date,
-      List<WorkoutSet> sets,
-    })>[];
-
-    for (final entry in candidatesById.entries) {
-      final last = await db.setsDao.getLastSessionSetsForExercise(entry.key);
-      if (last != null && last.sets.isNotEmpty) {
-        logged.add((
-          exerciseId: entry.key,
-          name: entry.value.name,
-          mode: entry.value.mode,
-          sessionId: last.sessionId,
-          date: last.date,
-          sets: last.sets,
-        ));
-      }
-    }
-
-    if (logged.isEmpty) return const [];
-
-    logged.sort((a, b) {
-      final cmp = b.date.compareTo(a.date);
-      return cmp != 0 ? cmp : b.sessionId.compareTo(a.sessionId);
-    });
-
-    final mostRecent = logged.first;
-    final selected = [mostRecent];
-
-    if (logged.length >= 2) {
-      final currentMatch = logged
-          .where((e) =>
-              e.exerciseId == current.id &&
-              e.exerciseId != mostRecent.exerciseId)
-          .firstOrNull;
-      selected.add(currentMatch ?? logged[1]);
-    }
-
-    return [
-      for (int i = 0; i < selected.length; i++)
-        ExerciseHistory(
-          name: selected[i].name,
-          date: selected[i].date,
-          sets: selected[i].sets,
-          trackingMode: selected[i].mode,
-          isLastDone: i == 0,
-          isVariation: selected[i].exerciseId != current.id,
-        ),
-    ];
-  }
-
-  /// Loads the variation/swap family history for a standalone slot's "Last" panel.
-  Future<void> _loadSwapHistory(int itemId, Exercise current, (int, Exercise?)? original) async {
-    final histories = await _buildFamilyHistories(current, original);
-    if (!mounted) return;
-    // Ignore if the slot was swapped again while loading.
-    final stillCurrent = _s.items.any((si) =>
-        si.id == itemId &&
-        si.wodItem is StandaloneWodExercise &&
-        (si.wodItem as StandaloneWodExercise).entry.templateExercise.exerciseId == current.id);
-    if (!stillCurrent) return;
-    setState(() => _swapHistory[itemId] = histories);
-  }
-
-  Future<void> _loadCircuitVariationHistory(
-      Exercise current, [(int, Exercise?)? original]) async {
-    final histories = await _buildFamilyHistories(current, original);
-    if (!mounted) return;
-    setState(() => _circuitVariationHistory[current.id] = histories);
   }
 
   void _showSwapCircuitExerciseSheet(int itemIdx, int exIdx) {
@@ -1439,12 +1675,6 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       if (itemIdx == _s.currentItemIdx && exIdx == _s.circuitExerciseIdx) _s.currentSetIdx = 0;
     });
     _loadExerciseHistory(newExercise.id);
-    _loadCircuitVariationHistory(
-      newExercise,
-      original.exercise.id != newExercise.id
-          ? (original.exercise.id, original.exercise)
-          : null,
-    );
     _saveProgress();
   }
 
@@ -1868,6 +2098,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     );
     final si = SessionItem(id: _s.newItemId(), wodItem: StandaloneWodExercise(entry: entry, restSeconds: null), isAdHoc: isAdHoc);
     final safeInsertAt = insertAt.clamp(0, _s.items.length).toInt();
+    var reopened = false;
     setState(() {
       _s.items.insert(safeInsertAt, si);
       _s.setData[templateExercise.id] = List.generate(templateExercise.targetSets, (_) => SetData(weightKg: 0, reps: 0));
@@ -1878,6 +2109,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
         _s.currentItemIdx = safeInsertAt;
         _s.currentSetIdx = 0;
         _s.allExercisesDone = false;
+        reopened = true;
       } else if (safeInsertAt < _s.currentItemIdx) {
         // Inserting before the current item shifts it forward.
         _s.currentItemIdx++;
@@ -1886,8 +2118,9 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       // current item stays active (user will reach it naturally).
     });
     _loadExerciseHistory(exercise.id);
-    _loadSwapHistory(si.id, exercise, null);
     _saveProgress();
+    // Finish after the last set: the added exercise is the one to lift.
+    if (reopened && _s.stage == SessionStage.finish) _enterLift();
   }
 
   // ── Build ─────────────────────────────────────────────────────────────────────
@@ -1895,16 +2128,14 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   /// Key of the exercise whose coaching notes were last auto-shown, so each
   /// exercise pops its notes once when it becomes the active one.
   String? _coachingNotesShownKey;
-  /// Keys of each card's (i) icon (by SessionItem.id) so the notes popover can
-  /// animate out of it.
-  final Map<int, GlobalKey> _infoIconKeys = {};
 
   /// Pops the coaching notes sheet when an exercise becomes the active one
-  /// (including the first exercise when the workout starts).
+  /// on Lift (including the first exercise when the workout starts).
   void _maybeShowCoachingNotes() {
     if (!mounted || _loading || _showResumePrompt || _countingDown ||
         _s.allExercisesDone || _s.items.isEmpty ||
-        _s.currentItemIdx >= _s.items.length) {
+        _s.currentItemIdx >= _s.items.length ||
+        _shownStage != SessionStage.lift) {
       return;
     }
     final entry = _s.currentEntry;
@@ -1915,205 +2146,979 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     _coachingNotesShownKey = key;
     final notes = entry.templateExercise.notes;
     if (notes == null || notes.trim().isEmpty) return;
-    ExerciseCard.showCoachingNotes(context, entry, entry.templateExercise,
-        anchorKey: _infoIconKeys[_s.items[_s.currentItemIdx].id]);
+    showCoachingNote(context, notes);
+  }
+
+  /// Side margin of the stage views (the designs' 20 px; [HoldView] applies
+  /// its own).
+  static const double _stageMargin = HoldView.sideMargin;
+
+  /// Stepper steps (session spec §5 "Steppers").
+  static const double _weightStep = 2.5;
+  static const int _timeStep = 5;
+  static const int _minHoldSeconds = 5;
+
+  /// The stage the screen shows. Once every set is logged there is nothing
+  /// to lift, so that is Finish whatever the saved stage says; a Set up with
+  /// nothing left to set up shows as Lift.
+  SessionStage get _shownStage {
+    if (_s.items.isNotEmpty && _s.allExercisesDone) return SessionStage.finish;
+    return switch (_s.stage) {
+      SessionStage.rest => SessionStage.rest,
+      SessionStage.hold => SessionStage.hold,
+      SessionStage.finish => SessionStage.finish,
+      SessionStage.setUp when _s.upcomingSet != null => SessionStage.setUp,
+      _ => SessionStage.lift,
+    };
   }
 
   @override
   Widget build(BuildContext context) {
-    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeShowCoachingNotes());
-    final totalItems = _s.items.length;
-    // _s.currentItemIdx stays on the last item once everything is done, so fill
-    // the bar completely in that case.
-    final progressValue = totalItems == 0
-        ? 0.0
-        : _s.allExercisesDone ? 1.0 : _s.currentItemIdx / totalItems;
+    // The session is always iron and chalk, whatever the app's theme
+    // (session spec §5 "Always dark").
+    return Theme(
+      data: AppThemeData.session(),
+      child: Builder(builder: _buildSession),
+    );
+  }
 
-    final c = context.colors;
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
-    final headerMeta = () {
-      final prefix = widget.result.isFlashWorkout
-          ? 'Flash workout'
-          : 'Week ${widget.result.weekNumberInProgram}';
-      if (_loading || _s.items.isEmpty) return prefix;
-      final circuit = _s.currentCircuit;
-      if (circuit != null) {
-        final name = (circuit.name != null && circuit.name!.isNotEmpty) ? circuit.name! : 'Circuit';
-        return '$prefix · $name · Round ${_s.currentSetIdx + 1}/${circuit.rounds}';
-      }
-      final ts = _s.currentEntry.templateExercise.targetSets;
-      return '$prefix · Set ${_s.currentSetIdx + 1}/$ts';
-    }();
+  Widget _buildSession(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeShowCoachingNotes());
+    final floods = context.floods;
+    final stage = _shownStage;
+    final flood = _loading || _s.items.isEmpty
+        ? null
+        : switch (stage) {
+            SessionStage.rest =>
+              (_lastLogged?.isNewBest ?? false) ? floods.best : floods.rest,
+            SessionStage.hold => floods.hold,
+            SessionStage.setUp => floods.setUp,
+            _ => null,
+          };
 
     return Scaffold(
-      backgroundColor: c.background,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      backgroundColor: floods.ground.flood,
+      body: Stack(
         children: [
-          ScreenHeader.pushed(
-            title: widget.result.wodTemplate.name,
-            meta: headerMeta,
-            trailing: _saving
-                ? SizedBox.square(
-                    dimension: 44,
-                    child: Center(
-                      child: SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: c.accent),
-                      ),
-                    ),
-                  )
-                : TextAction(
-                    label: 'Finish',
-                    large: true,
-                    onPressed: _canFinish ? _reviewAndFinish : null,
-                  ),
-          ),
-          // Workout progress (exercises done / total).
-          Padding(
-            padding: const EdgeInsets.fromLTRB(AppSpace.gutter, 0, AppSpace.gutter, AppSpace.sm),
-            child: ProgressBar(value: progressValue),
-          ),
-          // Rest timer: slides in above the list while resting.
-          AnimatedSize(
-            duration: const Duration(milliseconds: 280),
-            curve: Curves.easeOut,
-            alignment: Alignment.topCenter,
-            child: (_resting && !_loading && _s.items.isNotEmpty)
-                ? Padding(
-                    padding: const EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.xs, AppSpace.gutter, AppSpace.xs),
-                    child: RestPill(
-                      secondsLeft: _restSecondsLeft,
-                      totalSeconds: _restTotalSeconds,
-                      nextLabel: _restNextLabel(),
-                      onSkip: _skipRest,
-                    ),
-                  )
-                : const SizedBox(width: double.infinity),
-          ),
-          Expanded(
-            child: Stack(
-              children: [
-                if (_loading)
-                  const Center(child: CircularProgressIndicator())
-                else
-                  ReorderableListView.builder(
-                    padding: EdgeInsets.fromLTRB(AppSpace.gutter, AppSpace.sm, AppSpace.gutter, AppSpace.xl + bottomInset),
-                    buildDefaultDragHandles: false,
-                    onReorder: _onReorder,
-                    proxyDecorator: (child, _, _) => Material(type: MaterialType.transparency, child: child),
-                    footer: _s.items.isEmpty
-                        ? null
-                        : Padding(
-                            key: const ValueKey('finish-workout'),
-                            padding: const EdgeInsets.only(top: AppSpace.md),
-                            child: PrimaryButton(
-                              label: 'Finish workout',
-                              onPressed: _canFinish ? _reviewAndFinish : null,
-                            ),
-                          ),
-                    itemCount: _s.items.length,
-                    itemBuilder: (_, itemIdx) {
-                      final state = _s.cardStateFor(itemIdx);
-                      final si = _s.items[itemIdx];
-                      return Padding(
-                        key: ValueKey(si.id),
-                        padding: const EdgeInsets.only(bottom: AppSpace.cardGap),
-                        child: switch (si.wodItem) {
-                          StandaloneWodExercise(:final entry) => ExerciseCard(
-                              entry: entry,
-                              cardState: state,
-                              itemIndex: itemIdx,
-                              dragIndex: state == CardState.completed ? null : itemIdx,
-                              setData: _s.setData[entry.templateExercise.id] ?? [],
-                              currentSetIdx: itemIdx == _s.currentItemIdx ? _s.currentSetIdx : si.savedSetIdx,
-                              lastSets: _lastSets[entry.templateExercise.exerciseId] ?? [],
-                              prKg: _prData[entry.templateExercise.exerciseId],
-                              prDurationSeconds: _prDurationData[entry.templateExercise.exerciseId],
-                              skippedSets: si.skippedSets,
-                              isAdHoc: si.isAdHoc,
-                              historyTabs: _swapHistory[si.id] ?? const [],
-                              infoIconKey: _infoIconKeys.putIfAbsent(si.id, () => GlobalKey()),
-                              onShowFigure: () => showExerciseMediaSheet(context, entry.exercise),
-                              timedRunning: itemIdx == _s.currentItemIdx ? _timedRunning : false,
-                              timedElapsed: itemIdx == _s.currentItemIdx ? _timedElapsed : 0,
-                              timedStopped: itemIdx == _s.currentItemIdx ? _timedStopped : false,
-                              historyExpanded: _historyExpanded[entry.templateExercise.exerciseId] ?? false,
-                              onToggleHistory: () => setState(() {
-                                final id = entry.templateExercise.exerciseId;
-                                _historyExpanded[id] = !(_historyExpanded[id] ?? false);
-                              }),
-                              onSetDataChanged: (setIdx, data) => _onSetChanged(entry.templateExercise.id, setIdx, data),
-                              onDoneSet: itemIdx == _s.currentItemIdx ? _onDoneSet : null,
-                              onStartTimer: itemIdx == _s.currentItemIdx ? _startExerciseTimer : null,
-                              onStopTimer: itemIdx == _s.currentItemIdx ? _stopExerciseTimer : null,
-                              onSkipSet: (setIdx) => _skipSet(itemIdx, setIdx),
-                              onEditSet: (setIdx) => _editSet(context, itemIdx, setIdx),
-                              onShowActions: () => _showExerciseActions(context, itemIdx),
-                            ),
-                          WodCircuit() => CircuitCard(
-                              circuit: si.wodItem as WodCircuit,
-                              cardState: state,
-                              itemIndex: itemIdx,
-                              dragIndex: state == CardState.completed ? null : itemIdx,
-                              currentItemIdx: _s.currentItemIdx,
-                              currentSetIdx: _s.currentSetIdx,
-                              currentCircuitExIdx: _s.circuitExerciseIdx,
-                              setData: _s.setData,
-                              lastSets: _lastSets,
-                              prData: _prData,
-                              prDurationData: _prDurationData,
-                              historyTabsByExerciseId: _circuitVariationHistory,
-                              historyExpanded: _historyExpanded,
-                              onToggleHistory: (exerciseId) => setState(() {
-                                _historyExpanded[exerciseId] = !(_historyExpanded[exerciseId] ?? false);
-                              }),
-                              onSetDataChanged: _onSetChanged,
-                              onDoneSet: itemIdx == _s.currentItemIdx ? _onDoneSet : null,
-                              onStartTimer: itemIdx == _s.currentItemIdx ? _startExerciseTimer : null,
-                              onStopTimer: itemIdx == _s.currentItemIdx ? _stopExerciseTimer : null,
-                              onShowCircuitActions: () => _showCircuitActions(context, itemIdx),
-                              onShowExerciseActions: (exIdx) => _showCircuitExerciseActions(context, itemIdx, exIdx),
-                              onEditRound: (exIdx, round) => _editCircuitRound(context, itemIdx, exIdx, round),
-                              timedRunning: itemIdx == _s.currentItemIdx ? _timedRunning : false,
-                              timedElapsed: itemIdx == _s.currentItemIdx ? _timedElapsed : 0,
-                              timedStopped: itemIdx == _s.currentItemIdx ? _timedStopped : false,
-                            ),
-                        },
-                      );
-                    },
-                  ),
-                if (_showResumePrompt && !_loading)
-                  ResumePromptOverlay(
-                    savedAtMs: _savedAtMs,
-                    onResume: _resumeWorkout,
-                    onRestart: _restartWorkout,
-                    onDiscard: _discardWorkout,
-                  ),
-                if (_countingDown && !_loading && _s.items.isNotEmpty)
-                  CountdownOverlay(
-                    secondsLeft: _countdownLeft,
-                    exerciseName: _s.currentEntry.exercise.name,
-                    setLabel: _s.circuitContext ?? 'Set ${_s.currentSetIdx + 1} / ${_s.currentEntry.templateExercise.targetSets}',
-                    circuitNextLabel: _s.circuitNextLabel,
-                  ),
-              ],
+          Positioned.fill(
+            // Built twice by the flood: nothing below holds a GlobalKey.
+            child: StateFlood(
+              flood: flood,
+              level: _level,
+              child: SafeArea(
+                child: _loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : _stageLayout(context, stage),
+              ),
             ),
           ),
+          if (_showResumePrompt && !_loading)
+            ResumePromptOverlay(
+              savedAtMs: _savedAtMs,
+              onResume: _resumeWorkout,
+              onRestart: _restartWorkout,
+              onDiscard: _discardWorkout,
+            ),
+          if (_countingDown && !_loading && _s.items.isNotEmpty)
+            CountdownOverlay(
+              secondsLeft: _countdownLeft,
+              exerciseName: _s.currentEntry.exercise.name,
+              setLabel: _s.circuitContext ?? 'Set ${_s.currentSetIdx + 1} / ${_s.currentEntry.templateExercise.targetSets}',
+              circuitNextLabel: _s.circuitNextLabel,
+            ),
         ],
       ),
     );
   }
 
-  /// "Next: Barbell Row · set 3" (circuits: "Next: Circuit · Round 2 / 3")
-  /// for the rest timer.
-  String _restNextLabel() {
-    if (_s.items.isEmpty || _s.currentItemIdx >= _s.items.length) return '';
-    final circuitContext = _s.circuitContext;
-    if (circuitContext != null) return 'Next: $circuitContext';
-    final entry = _s.currentEntry;
-    return 'Next: ${entry.exercise.name} · set ${_s.currentSetIdx + 1}';
+  /// Top bar, then the view of the current stage.
+  Widget _stageLayout(BuildContext context, SessionStage stage) {
+    Widget margins(Widget child) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: _stageMargin),
+          child: child,
+        );
+    // Finish stands alone: no top bar, the summary is the whole screen.
+    if (stage == SessionStage.finish && _s.items.isNotEmpty) {
+      return _finishView(context);
+    }
+    final Widget view;
+    if (_s.items.isEmpty) {
+      view = const SizedBox.shrink();
+    } else {
+      view = switch (stage) {
+        SessionStage.rest => margins(_restView(context)),
+        SessionStage.hold => _holdView(),
+        SessionStage.setUp => _setUpView(),
+        _ => margins(_liftView(context)),
+      };
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpace.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          margins(_topBar(context)),
+          const SizedBox(height: AppSpace.lg),
+          Expanded(child: view),
+        ],
+      ),
+    );
   }
+
+  // ── Top bar ───────────────────────────────────────────────────────────────────
+
+  Widget _topBar(BuildContext context) {
+    final total = _s.items.length;
+    final position = total == 0
+        ? 0
+        : _s.allExercisesDone ? total : min(_s.currentItemIdx + 1, total);
+    return SessionTopBar(
+      segments: [for (var i = 0; i < total; i++) _segmentFill(i)],
+      title: total == 0
+          ? widget.result.wodTemplate.name
+          : '${widget.result.wodTemplate.name} · exercise $position of $total',
+      elapsed: _fmtElapsed(DateTime.now().difference(_openedAt)),
+      segmentsSemantics: total == 0 ? null : 'Exercise $position of $total',
+      onOpenPlan: total == 0 || _showResumePrompt
+          ? null
+          : () => unawaited(_openPlan(context)),
+    );
+  }
+
+  /// How much of plan item [i] is logged, 0 to 1.
+  double _segmentFill(int i) {
+    final si = _s.items[i];
+    if (si.skipped || i < _s.currentItemIdx) return 1;
+    if (i == _s.currentItemIdx && _s.allExercisesDone) return 1;
+    final current = i == _s.currentItemIdx;
+    final setIdx = current ? _s.currentSetIdx : si.savedSetIdx;
+    final exIdx = current ? _s.circuitExerciseIdx : si.savedCircuitExIdx;
+    return switch (si.wodItem) {
+      StandaloneWodExercise(:final entry) =>
+        entry.templateExercise.targetSets <= 0
+            ? 0
+            : setIdx / entry.templateExercise.targetSets,
+      WodCircuit(:final rounds, :final exercises) =>
+        rounds * exercises.length <= 0
+            ? 0
+            : (setIdx * exercises.length + exIdx) / (rounds * exercises.length),
+    };
+  }
+
+  static String _fmtElapsed(Duration d) {
+    final h = d.inHours;
+    final m = d.inMinutes % 60;
+    final s = (d.inSeconds % 60).toString().padLeft(2, '0');
+    return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$s' : '$m:$s';
+  }
+
+  // ── Plan ──────────────────────────────────────────────────────────────────────
+
+  /// Opens the plan (spec §4 "The plan") from [sessionContext], which sits
+  /// under the session theme, so the sheet takes it. The sheet rebuilds on
+  /// every [setState] through [_planRevision]: a reorder shows in the same
+  /// frame and the row does not snap back.
+  Future<void> _openPlan(BuildContext sessionContext) async {
+    if (_loading || _s.items.isEmpty || _showResumePrompt || _planOpen) return;
+    _planOpen = true;
+    try {
+      await showAppSheet<void>(
+        sessionContext,
+        builder: (sheetContext) => ValueListenableBuilder<int>(
+          valueListenable: _planRevision,
+          builder: (_, _, _) => _planSheet(sheetContext),
+        ),
+      );
+    } finally {
+      _planOpen = false;
+    }
+  }
+
+  Widget _planSheet(BuildContext sheetContext) {
+    final items = _planItems();
+    final toGo = items
+        .where((i) =>
+            i.state == PlanItemState.current || i.state == PlanItemState.todo)
+        .length;
+    return PlanSheet(
+      title: widget.result.wodTemplate.name,
+      progress: PlanSheet.progressLabel(
+        setsDone: _loggedSets().length,
+        setsTotal: _plannedSetCount(),
+        exercisesToGo: toGo,
+      ),
+      elapsed: _fmtElapsed(DateTime.now().difference(_openedAt)),
+      items: items,
+      onReorder: _onReorder,
+      onItemActions: (i) {
+        if (i < 0 || i >= _s.items.length) return;
+        if (_s.items[i].wodItem is WodCircuit) {
+          _showCircuitActions(context, i);
+        } else {
+          _showExerciseActions(context, i);
+        }
+      },
+      onCircuitExerciseActions: (i, e) =>
+          _showCircuitExerciseActions(context, i, e),
+      onEditSet: (i, e, set) => unawaited(e == null
+          ? _editSet(context, i, set)
+          : _editCircuitRound(context, i, e, set)),
+      onAddExercise: () => _showAddExerciseSheet(_s.items.length),
+      onFinish: () {
+        Navigator.pop(sheetContext);
+        unawaited(_finishFromPlan());
+      },
+      onJump: (i) {
+        Navigator.pop(sheetContext);
+        _jumpTo(i);
+      },
+    );
+  }
+
+  List<PlanItem> _planItems() => [
+        for (var i = 0; i < _s.items.length; i++) _planItem(i),
+      ];
+
+  /// Index-based, like [ActiveSessionController.cardStateFor]; the current
+  /// item is done once every set of the workout is logged.
+  PlanItemState _planState(int i) {
+    if (_s.items[i].skipped) return PlanItemState.skipped;
+    if (i < _s.currentItemIdx) return PlanItemState.done;
+    if (i == _s.currentItemIdx) {
+      return _s.allExercisesDone ? PlanItemState.done : PlanItemState.current;
+    }
+    return PlanItemState.todo;
+  }
+
+  PlanItem _planItem(int i) {
+    final si = _s.items[i];
+    final state = _planState(i);
+    final skipped = state == PlanItemState.skipped;
+    switch (si.wodItem) {
+      case StandaloneWodExercise(:final entry):
+        final te = entry.templateExercise;
+        final mode = entry.exercise.mode;
+        final sets = _s.setData[te.id] ?? const <SetData>[];
+        final logged = [
+          if (!skipped)
+            for (var k = 0; k < te.targetSets && k < sets.length; k++)
+              if (!si.skippedSets.contains(k) &&
+                  _s.standaloneSetLogged(i, k) &&
+                  _hasValue(mode, sets[k]))
+                k,
+        ];
+        final values = [for (final k in logged) sets[k]];
+        final summary = switch (state) {
+          PlanItemState.skipped => 'Skipped',
+          PlanItemState.done => values.isEmpty
+              ? 'Done'
+              : 'Done · ${_valuesSummary(mode, values)}',
+          PlanItemState.current => [
+              'Set ${min(_s.currentSetIdx + 1, te.targetSets)} of ${te.targetSets}',
+              if (values.isNotEmpty) _valuesSummary(mode, values),
+            ].join(' · '),
+          PlanItemState.todo => _targetLine(entry, sets: te.targetSets),
+        };
+        return PlanItem.exercise(
+          id: si.id,
+          state: state,
+          exercise: PlanExercise(
+            name: entry.exercise.name,
+            summary: summary,
+            loggedSets: [
+              for (final k in logged)
+                PlanLoggedSet(
+                  index: k,
+                  label: 'Set ${k + 1} · ${_fmtValues(mode, sets[k])}',
+                ),
+            ],
+          ),
+        );
+      case final WodCircuit circuit:
+        final rounds = circuit.rounds;
+        final roundsLabel = '$rounds ${rounds == 1 ? 'round' : 'rounds'}';
+        final summary = switch (state) {
+          PlanItemState.skipped => 'Skipped',
+          PlanItemState.done => 'Done · $roundsLabel',
+          PlanItemState.current =>
+            'Round ${min(_s.currentSetIdx + 1, rounds)} of $rounds',
+          PlanItemState.todo => roundsLabel,
+        };
+        return PlanItem.circuit(
+          id: si.id,
+          state: state,
+          name: _circuitTitle(circuit),
+          summary: summary,
+          exercises: [
+            for (var x = 0; x < circuit.exercises.length; x++)
+              _planCircuitExercise(i, x, circuit, skipped: skipped),
+          ],
+        );
+    }
+  }
+
+  PlanExercise _planCircuitExercise(int i, int x, WodCircuit circuit,
+      {required bool skipped}) {
+    final entry = circuit.exercises[x];
+    final mode = entry.exercise.mode;
+    final sets = _s.setData[entry.templateExercise.id] ?? const <SetData>[];
+    final logged = [
+      if (!skipped)
+        for (var r = 0; r < circuit.rounds && r < sets.length; r++)
+          if (_s.circuitSlotLogged(i, r, x) && _hasValue(mode, sets[r])) r,
+    ];
+    return PlanExercise(
+      name: entry.exercise.name,
+      summary: logged.isEmpty
+          ? _targetLine(entry)
+          : _valuesSummary(mode, [for (final r in logged) sets[r]]),
+      loggedSets: [
+        for (final r in logged)
+          PlanLoggedSet(
+            index: r,
+            label: 'Round ${r + 1} · ${_fmtValues(mode, sets[r])}',
+          ),
+      ],
+    );
+  }
+
+  /// Planned sets of the items not skipped, less the skipped sets.
+  int _plannedSetCount() {
+    var n = 0;
+    for (final si in _s.items) {
+      if (si.skipped) continue;
+      switch (si.wodItem) {
+        case StandaloneWodExercise(:final entry):
+          final t = entry.templateExercise.targetSets;
+          n += t - si.skippedSets.where((k) => k < t).length;
+        case WodCircuit(:final rounds, :final exercises):
+          n += rounds * exercises.length;
+      }
+    }
+    return n;
+  }
+
+  static bool _hasValue(ExerciseTrackingMode mode, SetData d) =>
+      mode == ExerciseTrackingMode.timed ? d.durationSeconds > 0 : d.reps > 0;
+
+  /// "50 kg × 8, 8, 7", "60 kg × 10, 62.5 kg × 8", "12, 10 reps",
+  /// "0:45, 0:40".
+  static String _valuesSummary(
+      ExerciseTrackingMode mode, List<SetData> values) {
+    switch (mode) {
+      case ExerciseTrackingMode.weightedReps:
+        final w = values.first.weightKg;
+        if (values.every((d) => d.weightKg == w)) {
+          return '${fmtW(w)} kg × ${values.map((d) => d.reps).join(', ')}';
+        }
+        return values.map((d) => _fmtValues(mode, d)).join(', ');
+      case ExerciseTrackingMode.bodyweightReps:
+        return '${values.map((d) => d.reps).join(', ')} reps';
+      case ExerciseTrackingMode.timed:
+        return values.map((d) => fmtSec(d.durationSeconds)).join(', ');
+    }
+  }
+
+  /// "3 sets · 8–12 reps", "3 sets · 0:45 hold"; without [sets] (a circuit
+  /// station) only the range.
+  static String _targetLine(WodExerciseEntry entry, {int? sets}) {
+    final te = entry.templateExercise;
+    final lo = te.repRangeMin;
+    final hi = te.repRangeMax;
+    final String? range;
+    if (entry.exercise.isTimedMode) {
+      range = lo <= 0
+          ? null
+          : '${hi > lo ? '${fmtSec(lo)}–${fmtSec(hi)}' : fmtSec(lo)} hold';
+    } else {
+      range = lo <= 0 && hi <= 0
+          ? null
+          : hi > lo ? '$lo–$hi reps' : '${max(lo, hi)} reps';
+    }
+    return [
+      if (sets != null) '$sets ${sets == 1 ? 'set' : 'sets'}',
+      ?range,
+    ].join(' · ');
+  }
+
+  // ── Finish ────────────────────────────────────────────────────────────────────
+
+  /// Every set the session has logged: passed by the cursor, not skipped,
+  /// with a value. What the plan and the Finish view count.
+  Iterable<({WodExerciseEntry entry, SetData data})> _loggedSets() sync* {
+    for (var i = 0; i < _s.items.length; i++) {
+      final si = _s.items[i];
+      if (si.skipped) continue;
+      switch (si.wodItem) {
+        case StandaloneWodExercise(:final entry):
+          final sets =
+              _s.setData[entry.templateExercise.id] ?? const <SetData>[];
+          final total = entry.templateExercise.targetSets;
+          for (var k = 0; k < total && k < sets.length; k++) {
+            if (si.skippedSets.contains(k) || !_s.standaloneSetLogged(i, k)) {
+              continue;
+            }
+            if (_hasValue(entry.exercise.mode, sets[k])) {
+              yield (entry: entry, data: sets[k]);
+            }
+          }
+        case WodCircuit(:final rounds, :final exercises):
+          for (var x = 0; x < exercises.length; x++) {
+            final entry = exercises[x];
+            final sets =
+                _s.setData[entry.templateExercise.id] ?? const <SetData>[];
+            for (var r = 0; r < rounds && r < sets.length; r++) {
+              if (_s.circuitSlotLogged(i, r, x) &&
+                  _hasValue(entry.exercise.mode, sets[r])) {
+                yield (entry: entry, data: sets[r]);
+              }
+            }
+          }
+      }
+    }
+  }
+
+  static FinishSet _finishSet(ExerciseTrackingMode mode, SetData d) =>
+      FinishSet(
+        mode: mode,
+        weightKg: d.weightKg,
+        reps: d.reps,
+        durationSeconds: d.durationSeconds,
+      );
+
+  /// The heaviest set (then the most reps), the most reps, or the longest
+  /// hold; null when none has a value.
+  static SetData? _topSet(ExerciseTrackingMode mode, Iterable<SetData> sets) {
+    SetData? top;
+    for (final s in sets) {
+      if (!_hasValue(mode, s)) continue;
+      if (top == null) {
+        top = s;
+        continue;
+      }
+      final better = switch (mode) {
+        ExerciseTrackingMode.weightedReps => s.weightKg > top.weightKg ||
+            (s.weightKg == top.weightKg && s.reps > top.reps),
+        ExerciseTrackingMode.bodyweightReps => s.reps > top.reps,
+        ExerciseTrackingMode.timed => s.durationSeconds > top.durationSeconds,
+      };
+      if (better) top = s;
+    }
+    return top;
+  }
+
+  /// One Finish row: this session's top set against the top set of the
+  /// last session data the screen loaded for the exercise.
+  FinishExercise _finishExercise(WodExerciseEntry entry, List<SetData> sets) {
+    final mode = entry.exercise.mode;
+    final top = _topSet(mode, sets)!;
+    final last = _topSet(mode, [
+      for (final s in _lastSets[entry.templateExercise.exerciseId] ??
+          const <WorkoutSet>[])
+        SetData(
+          weightKg: s.weightKg,
+          reps: s.reps,
+          durationSeconds: s.durationSeconds ?? 0,
+        ),
+    ]);
+    final FinishChange? change = last == null
+        ? null
+        : switch (mode) {
+            ExerciseTrackingMode.weightedReps => top.weightKg != last.weightKg
+                ? FinishChange.weight(top.weightKg - last.weightKg)
+                : FinishChange.reps(top.reps - last.reps),
+            ExerciseTrackingMode.bodyweightReps =>
+              FinishChange.reps(top.reps - last.reps),
+            ExerciseTrackingMode.timed =>
+              FinishChange.seconds(top.durationSeconds - last.durationSeconds),
+          };
+    return FinishExercise(
+      name: entry.exercise.name,
+      topSet: _finishSet(mode, top),
+      change: change,
+    );
+  }
+
+  Widget _finishView(BuildContext context) {
+    final logged = _loggedSets().toList();
+    var volume = 0.0;
+    final byExercise = <int, List<SetData>>{};
+    final entries = <int, WodExerciseEntry>{};
+    for (final l in logged) {
+      if (l.entry.exercise.isWeightedReps) {
+        volume += l.data.weightKg * l.data.reps;
+      }
+      final id = l.entry.templateExercise.exerciseId;
+      (byExercise[id] ??= []).add(l.data);
+      entries[id] ??= l.entry;
+    }
+    final prior = _priorVolume;
+    final week = widget.result.weekNumberInProgram;
+    final end = _finishedAt ?? DateTime.now();
+    return FinishView(
+      workoutName: widget.result.wodTemplate.name,
+      detail: week == null ? null : 'week $week',
+      elapsed: end.difference(_openedAt),
+      sets: logged.length,
+      volumeKg: volume,
+      volumeChangePercent:
+          prior == null || prior <= 0 ? null : (volume - prior) / prior * 100,
+      newBests: [
+        for (final b in _newBests.values)
+          if (byExercise.containsKey(b.entry.templateExercise.exerciseId))
+            if (_loggedValues(b) case final v?)
+              if (_hasValue(b.entry.exercise.mode, v))
+                FinishBest(
+                  exerciseName: b.entry.exercise.name,
+                  set: _finishSet(b.entry.exercise.mode, v),
+                ),
+      ],
+      exercises: [
+        for (final e in byExercise.entries)
+          _finishExercise(entries[e.key]!, e.value),
+      ],
+      rir: _finishFollowsSet ? _rirRowFor(_lastLogged) : null,
+      onBack: () => _backToWorkout(context),
+      onSave: () => unawaited(_saveWorkout()),
+      saving: _saving,
+    );
+  }
+
+  // ── Lift ──────────────────────────────────────────────────────────────────────
+
+  static LiftMode _liftMode(ExerciseTrackingMode mode) => switch (mode) {
+        ExerciseTrackingMode.weightedReps => LiftMode.weighted,
+        ExerciseTrackingMode.bodyweightReps => LiftMode.bodyweight,
+        ExerciseTrackingMode.timed => LiftMode.timed,
+      };
+
+  /// "82.5 kg × 8", "14 reps", "0:45".
+  static String _fmtValues(ExerciseTrackingMode mode, SetData d) =>
+      switch (mode) {
+        ExerciseTrackingMode.weightedReps => '${fmtW(d.weightKg)} kg × ${d.reps}',
+        ExerciseTrackingMode.bodyweightReps => '${d.reps} reps',
+        ExerciseTrackingMode.timed => fmtSec(d.durationSeconds),
+      };
+
+  /// A chip's value: "82.5 × 8", "14", "0:45".
+  static String _fmtChip(ExerciseTrackingMode mode, SetData d) =>
+      switch (mode) {
+        ExerciseTrackingMode.weightedReps => '${fmtW(d.weightKg)} × ${d.reps}',
+        ExerciseTrackingMode.bodyweightReps => '${d.reps}',
+        ExerciseTrackingMode.timed => fmtSec(d.durationSeconds),
+      };
+
+  /// "1 minute 12 seconds", for screen readers.
+  static String _spokenDuration(int seconds) {
+    final m = seconds ~/ 60;
+    final s = seconds % 60;
+    return [
+      if (m > 0) '$m ${m == 1 ? 'minute' : 'minutes'}',
+      if (s > 0 || m == 0) '$s ${s == 1 ? 'second' : 'seconds'}',
+    ].join(' ');
+  }
+
+  /// "Last time 80 kg × 8 · RIR 2" for set [setIdx] of [entry], or null
+  /// without history.
+  String? _historyLine(WodExerciseEntry entry, int setIdx) {
+    final last = _lastSets[entry.templateExercise.exerciseId];
+    if (last == null || last.isEmpty) return null;
+    final s = setIdx < last.length ? last[setIdx] : last.last;
+    final values = switch (entry.exercise.mode) {
+      ExerciseTrackingMode.weightedReps => '${fmtW(s.weightKg)} kg × ${s.reps}',
+      ExerciseTrackingMode.bodyweightReps => '${s.reps} reps',
+      ExerciseTrackingMode.timed => fmtSec(s.durationSeconds ?? 0),
+    };
+    final rir = s.rir;
+    return rir == null
+        ? 'Last time $values'
+        : 'Last time $values · RIR ${fmtRir(rir)}';
+  }
+
+  Widget _liftView(BuildContext context) {
+    final itemIdx = _s.currentItemIdx;
+    final entry = _s.currentEntry;
+    final te = entry.templateExercise;
+    final circuit = _s.currentCircuit;
+    final setIdx = _s.currentSetIdx;
+    final sets = _s.setData[te.id] ?? const <SetData>[];
+    final d = setIdx < sets.length ? sets[setIdx] : SetData(weightKg: 0, reps: 0);
+    final mode = _liftMode(entry.exercise.mode);
+    final unit = circuit != null ? 'Round' : 'Set';
+    final total = circuit?.rounds ?? te.targetSets;
+    final targetRir = te.targetRir;
+    final subtitle = [
+      '$unit ${setIdx + 1} of $total',
+      if (mode == LiftMode.timed) 'hold',
+      if (targetRir != null && mode != LiftMode.timed)
+        'target RIR ${fmtRir(targetRir)}',
+    ].join(' · ');
+    var doneSub = mode == LiftMode.timed
+        ? 'Hold ${fmtSec(d.durationSeconds)}'
+        : 'Log ${_fmtValues(entry.exercise.mode, d)}';
+    final then = _circuitThen(circuit);
+    if (then != null) doneSub = '$doneSub · then $then';
+
+    return LiftView(
+      title: entry.exercise.name,
+      subtitle: subtitle,
+      mode: mode,
+      weight: fmtW(d.weightKg),
+      reps: '${d.reps}',
+      time: fmtSec(d.durationSeconds),
+      minimumFields: {
+        if (d.weightKg <= 0) LiftField.weight,
+        if (d.reps <= 0) LiftField.reps,
+        if (d.durationSeconds <= _minHoldSeconds) LiftField.time,
+      },
+      historyLine: _historyLine(entry, setIdx),
+      adviceLine: suggestionText(entry.suggestion),
+      sets: _setChips(itemIdx, entry, circuit),
+      circuitStrip: circuit == null
+          ? null
+          : CircuitStrip(items: _circuitStripItems(circuit)),
+      doneLabel: mode == LiftMode.timed ? 'Start' : 'Done',
+      doneSubLabel: doneSub,
+      onStep: (field, delta) => _stepValue(te.id, setIdx, field, delta),
+      onTapValue: (field) => _openKeypad(context, te.id, setIdx, field),
+      onChipTap: (i) => _onChipTap(context, itemIdx, i),
+      onDone: mode == LiftMode.timed ? _startExerciseTimer : _onDoneSet,
+    );
+  }
+
+  List<LiftSetChip> _setChips(
+      int itemIdx, WodExerciseEntry entry, WodCircuit? circuit) {
+    final te = entry.templateExercise;
+    final sets = _s.setData[te.id] ?? const <SetData>[];
+    final si = _s.items[itemIdx];
+    final total = circuit?.rounds ?? te.targetSets;
+    final unit = circuit != null ? 'Round' : 'Set';
+    final exIdx = _s.circuitExerciseIdx;
+    final chips = <LiftSetChip>[];
+    for (var i = 0; i < total; i++) {
+      final value =
+          i < sets.length ? _fmtChip(entry.exercise.mode, sets[i]) : null;
+      final LiftSetState state;
+      if (circuit == null && si.skippedSets.contains(i)) {
+        state = LiftSetState.skipped;
+      } else if (circuit == null
+          ? _s.standaloneSetLogged(itemIdx, i)
+          : _s.circuitSlotLogged(itemIdx, i, exIdx)) {
+        state = LiftSetState.done;
+      } else if (i == _s.currentSetIdx) {
+        state = LiftSetState.current;
+      } else {
+        state = LiftSetState.toDo;
+      }
+      chips.add(LiftSetChip(
+        label: '$unit ${i + 1}',
+        state: state,
+        value: value,
+        semanticsLabel: state == LiftSetState.done
+            ? 'Edit ${unit.toLowerCase()} ${i + 1}, $value'
+            : null,
+      ));
+    }
+    return chips;
+  }
+
+  /// Now / Then / Then from the current station, within the circuit.
+  List<CircuitStripItem> _circuitStripItems(WodCircuit c) {
+    final n = c.exercises.length;
+    final items = <CircuitStripItem>[];
+    var ex = _s.circuitExerciseIdx;
+    var round = _s.currentSetIdx;
+    for (var k = 0; k < 3 && k < n && round < c.rounds; k++) {
+      items.add(CircuitStripItem(
+        label: k == 0 ? 'Now' : 'Then',
+        title: c.exercises[ex].exercise.name,
+        isCurrent: k == 0,
+      ));
+      ex++;
+      if (ex >= n) {
+        ex = 0;
+        round++;
+      }
+    }
+    return items;
+  }
+
+  /// What follows the current station in its circuit, for the Done button.
+  String? _circuitThen(WodCircuit? c) {
+    if (c == null) return null;
+    final ex = _s.circuitExerciseIdx;
+    if (ex < c.exercises.length - 1) return c.exercises[ex + 1].exercise.name;
+    if (_s.currentSetIdx < c.rounds - 1) return 'round ${_s.currentSetIdx + 2}';
+    return null;
+  }
+
+  void _stepValue(int slotId, int setIdx, LiftField field, int delta) {
+    final sets = _s.setData[slotId];
+    if (sets == null || setIdx >= sets.length) return;
+    final d = sets[setIdx];
+    _onSetChanged(slotId, setIdx, switch (field) {
+      LiftField.weight => SetData(
+          weightKg: max(0.0, d.weightKg + delta * _weightStep),
+          reps: d.reps,
+          durationSeconds: d.durationSeconds,
+          rir: d.rir),
+      LiftField.reps => SetData(
+          weightKg: d.weightKg,
+          reps: max(0, d.reps + delta),
+          durationSeconds: d.durationSeconds,
+          rir: d.rir),
+      LiftField.time => SetData(
+          weightKg: d.weightKg,
+          reps: d.reps,
+          durationSeconds: (d.durationSeconds + delta * _timeStep)
+              .clamp(_minHoldSeconds, 3600),
+          rir: d.rir),
+    });
+  }
+
+  Future<void> _openKeypad(
+      BuildContext context, int slotId, int setIdx, LiftField field) async {
+    final sets = _s.setData[slotId];
+    if (sets == null || setIdx >= sets.length) return;
+    final d = sets[setIdx];
+    final subtitle = '${_s.isCircuit ? 'Round' : 'Set'} ${setIdx + 1}';
+    final result = await switch (field) {
+      LiftField.weight => showNumericKeypadSheet(
+          context,
+          title: 'Weight',
+          subtitle: subtitle,
+          initialValue: d.weightKg,
+          allowDecimal: true,
+          unit: 'kg',
+          quickAdjusts: const [-2.5, -2.0, -1.0, 1.0, 2.0, 2.5],
+        ),
+      LiftField.reps => showNumericKeypadSheet(
+          context,
+          title: 'Reps',
+          subtitle: subtitle,
+          initialValue: d.reps.toDouble(),
+          allowDecimal: false,
+          unit: 'reps',
+          quickAdjusts: const [-1.0, 1.0],
+          min: 1,
+          max: 999,
+        ),
+      LiftField.time => showNumericKeypadSheet(
+          context,
+          title: 'Duration',
+          subtitle: subtitle,
+          initialValue: d.durationSeconds.toDouble(),
+          allowDecimal: false,
+          unit: 'sec',
+          quickAdjusts: const [-15.0, -5.0, 5.0, 15.0],
+          min: _minHoldSeconds.toDouble(),
+          max: 3600,
+        ),
+    };
+    if (result == null || !mounted) return;
+    final cur = _s.setData[slotId]?[setIdx];
+    if (cur == null) return;
+    final v = result.value;
+    _onSetChanged(slotId, setIdx, switch (field) {
+      LiftField.weight => SetData(
+          weightKg: v,
+          reps: cur.reps,
+          durationSeconds: cur.durationSeconds,
+          rir: cur.rir),
+      LiftField.reps => SetData(
+          weightKg: cur.weightKg,
+          reps: v.round(),
+          durationSeconds: cur.durationSeconds,
+          rir: cur.rir),
+      LiftField.time => SetData(
+          weightKg: cur.weightKg,
+          reps: cur.reps,
+          durationSeconds: v.round(),
+          rir: cur.rir),
+    });
+  }
+
+  /// A logged set's chip: edit it.
+  void _onChipTap(BuildContext context, int itemIdx, int setIdx) {
+    if (_s.items[itemIdx].wodItem is WodCircuit) {
+      unawaited(_editCircuitRound(context, itemIdx, _s.circuitExerciseIdx, setIdx));
+    } else {
+      unawaited(_editSet(context, itemIdx, setIdx));
+    }
+  }
+
+  // ── Rest ──────────────────────────────────────────────────────────────────────
+
+  SetData? _loggedValues(_LoggedSet? logged) {
+    if (logged == null) return null;
+    final sets = _s.setData[logged.slotId];
+    if (sets == null || logged.setIdx >= sets.length) return null;
+    return sets[logged.setIdx];
+  }
+
+  /// The RIR row for [logged], or null when it is not asked (timed sets, a
+  /// set with no reps, nothing logged yet).
+  Widget? _rirRowFor(_LoggedSet? logged) {
+    final values = _loggedValues(logged);
+    if (logged == null || values == null) return null;
+    if (logged.entry.exercise.isTimedMode || values.reps <= 0) return null;
+    return RirRow(
+      value: values.rir,
+      onSelected: _setLoggedRir,
+      target: logged.entry.templateExercise.targetRir,
+    );
+  }
+
+  Widget _restView(BuildContext context) {
+    final logged = _lastLogged;
+    final values = _loggedValues(logged);
+    final String loggedLine;
+    if (logged == null || values == null) {
+      loggedLine = 'Back to your rest';
+    } else if (logged.isNewBest) {
+      loggedLine = 'New best · ${_fmtValues(logged.entry.exercise.mode, values)}';
+    } else {
+      loggedLine = '${logged.isCircuit ? 'Round' : 'Set'} ${logged.setIdx + 1} logged · '
+          '${_fmtValues(logged.entry.exercise.mode, values)}';
+    }
+
+    final next = _s.upcomingSet;
+    final nextValues = next?.values;
+    final sameSlot = next != null &&
+        logged != null &&
+        next.entry.templateExercise.id == logged.slotId;
+    final nextUnit = next?.circuitExerciseIdx != null ? 'round' : 'set';
+    final newExercise = next != null && !sameSlot;
+    final setUp = _setupAfterRest;
+
+    return RestView(
+      logged: loggedLine,
+      isNewBest: logged?.isNewBest ?? false,
+      beats: logged?.beats,
+      onEditLogged: logged == null
+          ? null
+          : () => unawaited(_editLoggedSet(context, logged.entry, logged.setIdx,
+              unitLabel: logged.isCircuit ? 'Round' : 'Set')),
+      countdown: fmtSec(_stageSecondsLeft),
+      countdownSemantics: '${_spokenDuration(_stageSecondsLeft)} of rest left',
+      total: 'of ${fmtSec(_stageTotalSeconds)}',
+      rir: _rirRowFor(logged),
+      nextLabel: next == null
+          ? 'Next'
+          : sameSlot
+              ? 'Next · $nextUnit ${next.setNumber} of ${next.totalSets}'
+              : 'Next up',
+      nextValue: next == null || nextValues == null
+          ? ''
+          : _fmtValues(next.entry.exercise.mode, nextValues),
+      nextExercise: newExercise ? next.entry.exercise.name : null,
+      nextDetail: newExercise
+          ? '${nextUnit == 'round' ? 'Round' : 'Set'} ${next.setNumber} of ${next.totalSets}'
+          : null,
+      nextHistory: newExercise ? _historyLine(next.entry, next.setIdx) : null,
+      nextAdvice: newExercise ? suggestionText(next.entry.suggestion) : null,
+      setUpHint: setUp > 0 ? '${fmtSec(setUp)} to set up after this rest' : null,
+      onAdjust: _adjustRest,
+      primaryLabel: setUp > 0
+          ? 'Skip to set-up'
+          : next == null
+              ? 'Start now'
+              : 'Start $nextUnit ${next.setNumber}',
+      onPrimary: _skipRest,
+    );
+  }
+
+  // ── Set up ────────────────────────────────────────────────────────────────────
+
+  /// "3 sets · 8–12 reps · target RIR 2"; in a circuit, the round instead
+  /// of the set count.
+  static String _planLine(UpcomingSet next) {
+    final te = next.entry.templateExercise;
+    final timed = next.entry.exercise.isTimedMode;
+    final count = next.circuitExerciseIdx != null
+        ? 'Round ${next.setNumber} of ${next.totalSets}'
+        : '${next.totalSets} ${next.totalSets == 1 ? 'set' : 'sets'}';
+    final lo = te.repRangeMin;
+    final hi = te.repRangeMax;
+    final String? range;
+    if (timed) {
+      range = lo <= 0 ? null : (hi > lo ? '${fmtSec(lo)}–${fmtSec(hi)}' : fmtSec(lo));
+    } else {
+      range = lo <= 0 && hi <= 0
+          ? null
+          : hi > lo ? '$lo–$hi reps' : '${max(lo, hi)} reps';
+    }
+    final rir = te.targetRir;
+    return [
+      count,
+      ?range,
+      if (rir != null && !timed) 'target RIR ${fmtRir(rir)}',
+    ].join(' · ');
+  }
+
+  Widget _setUpView() {
+    final next = _s.upcomingSet!;
+    final values = next.values;
+    final unit = next.circuitExerciseIdx != null ? 'round' : 'set';
+    final timed = next.entry.exercise.isTimedMode;
+    final note = _setUpNote;
+    return SetUpView(
+      name: next.entry.exercise.name,
+      plan: _planLine(next),
+      countdown: fmtSec(_stageSecondsLeft),
+      countdownSemantics:
+          '${_spokenDuration(_stageSecondsLeft)} of set-up time left',
+      load: values == null ? '' : _fmtValues(next.entry.exercise.mode, values),
+      loadLabel: '${timed ? 'Hold' : 'Load'} for $unit ${next.setNumber}',
+      note: note != null && note.exerciseId == next.exerciseId ? note.note : null,
+      rirRow: _setUpFollowsSet ? _rirRowFor(_lastLogged) : null,
+      onAdjust: _adjustRest,
+      onReady: _endSetUp,
+    );
+  }
+
+  // ── Hold ──────────────────────────────────────────────────────────────────────
+
+  Widget _holdView() {
+    final entry = _s.currentEntry;
+    final te = entry.templateExercise;
+    final circuit = _s.currentCircuit;
+    final best = _prDurationData[te.exerciseId];
+    return HoldView(
+      name: entry.exercise.name,
+      subtitle: '${circuit != null ? 'Round' : 'Set'} ${_s.currentSetIdx + 1} of '
+          '${circuit?.rounds ?? te.targetSets} · hold',
+      elapsed: fmtSec(_timedElapsed),
+      elapsedSemantics: '${_spokenDuration(_timedElapsed)} held',
+      targetLine: [
+        'Target ${fmtSec(_holdTargetSeconds)}',
+        if (best != null && best > 0) 'best ${fmtSec(best)}',
+      ].join(' · '),
+      onStop: _stopExerciseTimer,
+    );
+  }
+}
+
+/// The set the Rest stage reports on. Its values are read from the
+/// controller, so an edit or an RIR pick shows at once.
+class _LoggedSet {
+  const _LoggedSet({
+    required this.entry,
+    required this.slotId,
+    required this.setIdx,
+    required this.isCircuit,
+    required this.isNewBest,
+    this.beats,
+  });
+
+  final WodExerciseEntry entry;
+  final int slotId;
+  final int setIdx;
+  final bool isCircuit;
+  final bool isNewBest;
+
+  /// "Beats 80 kg × 8"; null when there was no earlier best.
+  final String? beats;
 }
 
 class _EditSetSheet extends StatefulWidget {
