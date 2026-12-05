@@ -11,7 +11,7 @@ import '../../weight/weight_goal_setup_screen.dart';
 import '../../weight/weight_hub_screen.dart';
 import '../../weight/widgets/weight_hub_cards.dart';
 
-/// Train's bodyweight card in "This week" (FR-027 – FR-030): the latest
+/// Today's bodyweight card in "This week" (FR-027 – FR-030): the latest
 /// weight, the goal and the verdict, the recent trend, progress from the
 /// start weight to the goal, and what's next (the next weigh-in, today's
 /// calories). Without a goal, a prompt to set one. Tapping opens the

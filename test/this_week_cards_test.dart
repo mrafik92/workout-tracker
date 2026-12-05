@@ -10,7 +10,7 @@ import 'package:workout_tracker/utils/weight_goal_calculations.dart';
 import 'package:workout_tracker/theme/app_theme.dart';
 import 'package:workout_tracker/widgets/ui/ui.dart';
 
-/// Train's "This week" cards share one anatomy: an icon and a title saying
+/// Today's "This week" cards share one anatomy: an icon and a title saying
 /// what the card is, then the value, a caption and a status line under it.
 /// The overload card keeps the breakdown and the weekly bars, and the
 /// bodyweight card the next weigh-in and today's calories.
