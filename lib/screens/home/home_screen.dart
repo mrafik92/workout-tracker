@@ -14,9 +14,7 @@ import 'widgets/challenges_home_section.dart';
 import 'widgets/supplements_home_card.dart';
 import 'widgets/flash_workout_home_card.dart';
 import 'widgets/next_workout_card.dart';
-import 'widgets/progressive_overload_card.dart';
-import 'widgets/weekly_pr_card.dart';
-import 'widgets/weight_goal_card.dart';
+import 'widgets/this_week_card.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -140,8 +138,7 @@ class HomeScreen extends ConsumerWidget {
         ],
       ),
       if (enabledTasks.isNotEmpty) SupplementsHomeCard(tasks: enabledTasks),
-      if (flashWorkouts.isNotEmpty)
-        FlashWorkoutsHomeCard(workouts: flashWorkouts),
+      FlashWorkoutsHomeCard(workouts: flashWorkouts),
       const ChallengesHomeSection(),
     ];
   }
@@ -152,13 +149,9 @@ class HomeScreen extends ConsumerWidget {
   ) {
     return [
       const NextWorkoutCard(),
-      const CardSection(
-        label: 'This week',
-        children: [ProgressiveOverloadCard(), WeightGoalCard(), WeeklyPRCard()],
-      ),
+      const CardSection(label: 'This week', children: [ThisWeekCard()]),
       if (enabledTasks.isNotEmpty) SupplementsHomeCard(tasks: enabledTasks),
-      if (flashWorkouts.isNotEmpty)
-        FlashWorkoutsHomeCard(workouts: flashWorkouts),
+      FlashWorkoutsHomeCard(workouts: flashWorkouts),
       const ChallengesHomeSection(),
     ];
   }

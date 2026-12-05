@@ -49,6 +49,7 @@ class ListRow extends StatelessWidget {
     this.chevron,
     this.done = false,
     this.destructive = false,
+    this.below,
   });
 
   final String title;
@@ -78,6 +79,9 @@ class ListRow extends StatelessWidget {
 
   /// Title in `danger`: a row that deletes or clears data.
   final bool destructive;
+
+  /// A small widget under the subtitle ([DayDots]).
+  final Widget? below;
 
   @override
   Widget build(BuildContext context) {
@@ -127,6 +131,10 @@ class ListRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: t.meta,
                     ),
+                  if (below != null) ...[
+                    const SizedBox(height: AppSpace.xs),
+                    below!,
+                  ],
                 ],
               ),
             ),

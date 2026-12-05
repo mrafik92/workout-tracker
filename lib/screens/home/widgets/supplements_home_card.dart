@@ -11,9 +11,12 @@ import '../../../widgets/glass_route.dart';
 import '../../../widgets/ui/ui.dart';
 import '../../tasks/daily_tasks_screen.dart';
 
-/// Today's "Supplements" section: today's enabled daily tasks as rows with a
-/// [DoneToggle]. Tap a row (or its toggle) to mark it taken; tap its icon
-/// (a tooltip says "Consistency") for the consistency sheet.
+/// Today's "Supplements" section: today's enabled daily tasks as rows that
+/// end in a round check ([RoundAction]), like the flash workout and
+/// challenge rows. Tap a row (or its check) to mark it taken; tap its icon
+/// (a tooltip says "Consistency") for the consistency sheet. "Take all"
+/// sits top right by the count; once all are taken it gives way to
+/// "Manage".
 class SupplementsHomeCard extends ConsumerWidget {
   final List<DailyTask> tasks;
   const SupplementsHomeCard({super.key, required this.tasks});
@@ -42,48 +45,56 @@ class SupplementsHomeCard extends ConsumerWidget {
         children: [
           Text('$takenCount / $total', style: context.type.meta),
           const SizedBox(width: AppSpace.md),
-          TextAction(
-            label: 'Manage',
-            onPressed: () => Navigator.of(
-              context,
-            ).push(glassRoute(const DailyTasksScreen())),
-          ),
+          if (allDone)
+            TextAction(
+              label: 'Manage',
+              onPressed: () => Navigator.of(
+                context,
+              ).push(glassRoute(const DailyTasksScreen())),
+            )
+          else
+            TextAction(label: 'Take all', onPressed: takeAll),
         ],
       ),
-      children: [_card(completions, takeAll, allDone)],
+      children: [_card(completions)],
     );
   }
 
-  Widget _card(
-    Set<int> completions,
-    Future<void> Function() takeAll,
-    bool allDone,
-  ) {
+  /// A row with its round action and padding, plus the hairline.
+  static const double _rowExtent = RoundAction.size + 2 * 10 + 1;
+
+  Widget _card(Set<int> completions) {
+    // The rows of [AppCard.rows], in a box that shows four and scrolls
+    // beyond that.
     return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Up to four rows show; the list scrolls beyond that.
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 4 * 56.0),
-            child: SingleChildScrollView(
-              physics: tasks.length > 4
-                  ? const BouncingScrollPhysics()
-                  : const NeverScrollableScrollPhysics(),
-              child: Column(
-                children: [
-                  for (final task in tasks)
-                    _SupplementRow(
-                      task: task,
-                      isDone: completions.contains(task.id),
+      padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
+      child: ListRowInset(
+        horizontal: AppSpace.card,
+        vertical: 10,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 4 * _rowExtent),
+          child: SingleChildScrollView(
+            physics: tasks.length > 4
+                ? const BouncingScrollPhysics()
+                : const NeverScrollableScrollPhysics(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < tasks.length; i++) ...[
+                  if (i > 0)
+                    const Divider(
+                      indent: AppSpace.card,
+                      endIndent: AppSpace.card,
                     ),
+                  _SupplementRow(
+                    task: tasks[i],
+                    isDone: completions.contains(tasks[i].id),
+                  ),
                 ],
-              ),
+              ],
             ),
           ),
-          if (!allDone)
-            TextAction(label: 'Take all', dense: true, onPressed: takeAll),
-        ],
+        ),
       ),
     );
   }
@@ -136,10 +147,11 @@ class _SupplementRow extends ConsumerWidget {
       subtitle: subtitleParts.isEmpty ? null : subtitleParts.join(' · '),
       done: isDone,
       onTap: () => toggle(!isDone),
-      trailing: DoneToggle(
-        value: isDone,
-        semanticLabel: task.name,
-        onChanged: toggle,
+      trailing: RoundAction(
+        icon: Icons.check_rounded,
+        label: isDone ? 'Undo ${task.name}' : 'Take ${task.name}',
+        state: isDone ? RoundActionState.done : RoundActionState.idle,
+        onPressed: () => toggle(!isDone),
       ),
     );
   }
