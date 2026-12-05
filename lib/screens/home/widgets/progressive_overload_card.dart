@@ -5,7 +5,7 @@ import '../../../widgets/glass_route.dart';
 import '../../../widgets/ui/ui.dart';
 import '../../reports/progressive_overload_detail_screen.dart';
 
-/// Train's progressive-overload card in "This week": how many of this
+/// Today's progressive-overload card in "This week": how many of this
 /// week's lifts beat their previous session, how (weight up, reps up, held,
 /// dropped), the change against week 1, and each week's strength as bars
 /// (week 1 is the reference, so one workout already shows a column). The

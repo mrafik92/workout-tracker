@@ -1070,8 +1070,7 @@ class _GalleryBodyState extends State<_GalleryBody> {
         const GroupLabel('Screen headers'),
         _Framed(
           child: ScreenHeader(
-            meta: 'Thursday, 3 December',
-            title: 'Train',
+            title: 'Today',
             trailing: IconAction(
               icon: Icons.person_rounded,
               tooltip: 'Profile',
@@ -1112,7 +1111,7 @@ class _GalleryBodyState extends State<_GalleryBody> {
           glass: false,
           items: const [
             AppTabItem(
-              'Train',
+              'Today',
               icon: Icons.fitness_center_outlined,
               selectedIcon: Icons.fitness_center_rounded,
             ),
@@ -2697,8 +2696,7 @@ class _LargeTitleDemo extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       body: LargeTitleScrollView(
-        meta: 'Thursday, 3 December',
-        title: 'Train',
+        title: 'Today',
         leading: IconAction(
           icon: Icons.chevron_left_rounded,
           tooltip: 'Back',
