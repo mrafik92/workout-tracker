@@ -1,17 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../database/app_database.dart';
+import '../../database/daos/fasting_dao.dart';
+import '../../models/fasting.dart';
+import '../../providers/fasting_actions.dart';
+import '../../providers/fasting_providers.dart';
 import '../../providers/program_providers.dart';
 import '../../providers/daily_tasks_providers.dart';
 import '../../providers/flash_workouts_providers.dart';
 import '../../providers/theme_provider.dart';
+import '../../providers/weight_goal_providers.dart';
+import '../../services/feature_flags.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/glass_route.dart';
+import '../../utils/fasting_calculations.dart';
 import '../../widgets/ui/ui.dart';
+import '../fasting/fasting_screen.dart';
+import '../fasting/widgets/end_fast_sheet.dart';
 import '../settings/profile_screen.dart';
 import '../settings/program_list_screen.dart';
 import 'widgets/challenges_home_section.dart';
 import 'widgets/supplements_home_card.dart';
+import 'widgets/fasting_card.dart';
 import 'widgets/flash_workout_home_card.dart';
 import 'widgets/next_workout_card.dart';
 import 'widgets/this_week_card.dart';
@@ -24,6 +34,7 @@ class HomeScreen extends ConsumerWidget {
     final activeProgramAsync = ref.watch(activeProgramProvider);
     final tasksAsync = ref.watch(dailyTasksProvider);
     final flashWorkoutsAsync = ref.watch(flashWorkoutsProvider);
+    final fasting = _fastingSlot(ref);
 
     final themeState = ref.watch(themeProvider);
     final backdrop =
@@ -67,8 +78,9 @@ class HomeScreen extends ConsumerWidget {
                       ref,
                       enabledTasks,
                       flashWorkouts,
+                      fasting,
                     )
-                  : _dashboardSections(enabledTasks, flashWorkouts);
+                  : _dashboardSections(enabledTasks, flashWorkouts, fasting);
               return SliverList.list(children: _spaced(sections));
             },
           ),
@@ -94,11 +106,34 @@ class HomeScreen extends ConsumerWidget {
     ],
   ];
 
+  /// Where Today's fasting card goes (spec §6.1): nowhere with the flag off
+  /// or no schedule; first while a timed fast runs; else after "This week"
+  /// (after the program card without a program). Only the slot is watched
+  /// here, so the minute clock rebuilds the card, not the whole screen.
+  static _FastingSlot _fastingSlot(WidgetRef ref) {
+    if (!ref.watch(featureEnabledProvider(AppFeature.fasting))) {
+      return _FastingSlot.none;
+    }
+    if (ref.watch(fastingScheduleModelProvider) == null) {
+      return _FastingSlot.none;
+    }
+    return ref.watch(
+      fastingNowProvider.select(
+        (s) => switch (s) {
+          FastingOff() => _FastingSlot.none,
+          FastingActive() => _FastingSlot.first,
+          _ => _FastingSlot.afterWeek,
+        },
+      ),
+    );
+  }
+
   List<Widget> _noProgramSections(
     BuildContext context,
     WidgetRef ref,
     List<DailyTask> enabledTasks,
     List<WodTemplate> flashWorkouts,
+    _FastingSlot fasting,
   ) {
     final allPrograms =
         ref.watch(allProgramsProvider).valueOrNull ?? const <Program>[];
@@ -106,6 +141,7 @@ class HomeScreen extends ConsumerWidget {
     final t = context.type;
 
     return [
+      if (fasting == _FastingSlot.first) const _TodayFastingSection(),
       CardSection(
         label: 'Program',
         children: [
@@ -137,6 +173,7 @@ class HomeScreen extends ConsumerWidget {
           ),
         ],
       ),
+      if (fasting == _FastingSlot.afterWeek) const _TodayFastingSection(),
       if (enabledTasks.isNotEmpty) SupplementsHomeCard(tasks: enabledTasks),
       FlashWorkoutsHomeCard(workouts: flashWorkouts),
       const ChallengesHomeSection(),
@@ -146,13 +183,87 @@ class HomeScreen extends ConsumerWidget {
   List<Widget> _dashboardSections(
     List<DailyTask> enabledTasks,
     List<WodTemplate> flashWorkouts,
+    _FastingSlot fasting,
   ) {
     return [
+      if (fasting == _FastingSlot.first) const _TodayFastingSection(),
       const NextWorkoutCard(),
       const CardSection(label: 'This week', children: [ThisWeekCard()]),
+      if (fasting == _FastingSlot.afterWeek) const _TodayFastingSection(),
       if (enabledTasks.isNotEmpty) SupplementsHomeCard(tasks: enabledTasks),
       FlashWorkoutsHomeCard(workouts: flashWorkouts),
       const ChallengesHomeSection(),
     ];
+  }
+}
+
+enum _FastingSlot { none, first, afterWeek }
+
+/// Today's fasting card with its data and actions (spec §6.1). Shown only
+/// where [HomeScreen] puts it, which already checked the flag and the
+/// schedule.
+class _TodayFastingSection extends ConsumerWidget {
+  const _TodayFastingSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(fastingNowProvider);
+    final schedule = ref.watch(fastingScheduleModelProvider);
+    final spans = ref.watch(fastSpansProvider).valueOrNull ?? const [];
+    final logs = ref.watch(fastDayLogsProvider).valueOrNull ?? const [];
+    final now = ref.watch(fastingClockProvider).valueOrNull ?? DateTime.now();
+    final weight = ref.watch(weightGoalHomeViewModelProvider);
+    final actions = ref.read(fastingActionsProvider);
+
+    Future<void> start() async {
+      try {
+        await actions.startFast();
+      } on FastAlreadyRunningException {
+        // Already running: the card shows it as soon as the data updates.
+      }
+      // The clock ticks on minute boundaries, so its last value is before
+      // the new fast's start, which would hide it until the next tick.
+      if (context.mounted) ref.invalidate(fastingClockProvider);
+    }
+
+    Future<void> end() async {
+      final s = state;
+      if (s is! FastingActive) return;
+      final result = await showEndFastSheet(context, s.span);
+      if (result == EndFastResult.discarded && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("Under a minute, so the fast wasn't saved."),
+          ),
+        );
+      }
+    }
+
+    Future<void> toggleFastDay() async {
+      final s = state;
+      if (s is! FastingFastDay) return;
+      await actions.logFastDay(
+        fastingDateOnly(now),
+        s.log?.status == FastDayStatus.done
+            ? FastDayStatus.broken
+            : FastDayStatus.done,
+        type: s.type,
+      );
+    }
+
+    return FastingCard(
+      state: state,
+      now: now,
+      streak: FastingCalculations.streak(spans, logs, schedule, now),
+      todayKcal: weight.hasPlan
+          ? (weight.todayTarget?.kcal ?? weight.todayCalories)
+          : null,
+      todayFastDay: FastingCalculations.resolveFastDay(now, schedule, logs),
+      onOpen: () =>
+          Navigator.of(context).push(glassRoute(const FastingScreen())),
+      onStart: start,
+      onEnd: end,
+      onToggleFastDay: toggleFastDay,
+    );
   }
 }
