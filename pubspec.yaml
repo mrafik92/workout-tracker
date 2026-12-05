@@ -37,6 +37,8 @@ dependencies:
   flutter_local_notifications: ^18.0.0
   timezone: ^0.9.4
 
+  # Exercise pictures: attach a GIF or image to a custom exercise
+  image_picker: ^1.2.4
   # Keeps the screen on during a session (lib/services/screen_wake_lock.dart)
   # Held below 1.6: 1.6+ pulls win32 6.4 -> ffi_leak_tracker, whose dot shorthands
   # crash the analyzer inside build_runner (CI hangs). Lift when drift_dev's analyzer allows.

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../database/app_database.dart';
+import '../../../widgets/exercise_media.dart';
 import '../../../widgets/ui/ui.dart';
 
 /// Picks one lift from a searchable list ("Choose a lift for a goal",
@@ -16,12 +17,16 @@ class LiftPickerSheet extends StatefulWidget {
     required this.search,
     required this.subtitleFor,
     required this.goalFor,
+    this.addMarker = true,
   });
 
   final String title;
   final List<Exercise> Function(String query) search;
   final String Function(Exercise exercise) subtitleFor;
   final String? Function(Exercise exercise) goalFor;
+
+  /// Show a "+" on rows without a goal (the pick adds the lift somewhere).
+  final bool addMarker;
 
   @override
   State<LiftPickerSheet> createState() => _LiftPickerSheetState();
@@ -71,10 +76,11 @@ class _LiftPickerSheetState extends State<LiftPickerSheet> {
                       final ex = results[i];
                       final goal = widget.goalFor(ex);
                       return ListRow(
+                        leading: ExerciseMedia.thumbnail(exercise: ex),
                         title: ex.name,
                         subtitle: widget.subtitleFor(ex),
                         value: goal,
-                        trailing: goal == null
+                        trailing: goal == null && widget.addMarker
                             ? Icon(Icons.add_rounded, size: 20, color: c.accent)
                             : null,
                         chevron: false,

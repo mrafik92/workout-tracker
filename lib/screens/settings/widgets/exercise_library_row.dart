@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import '../../../database/app_database.dart';
 import '../../../models/exercise_tracking_mode.dart';
 import '../../../utils/constants.dart';
+import '../../../widgets/exercise_media.dart';
 import '../../../widgets/ui/ui.dart';
 
-/// One exercise in the exercise library: the name over one muted line
+/// One exercise in the exercise library: a still of its figure, the name
+/// over one muted line
 /// ("Chest · Weighted · also Triceps, Front Delts · custom"), and a quiet
 /// merge action on the right. Archived exercises have a muted name. Tap
 /// edits, long press deletes or archives.
@@ -59,6 +61,7 @@ class ExerciseLibraryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListRow(
+      leading: ExerciseMedia.thumbnail(exercise: exercise),
       title: exercise.name,
       subtitle: metaLine(exercise, muscles),
       done: exercise.archived,

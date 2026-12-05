@@ -6,6 +6,8 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Attach a picture or GIF to show how one of your exercises is done.</string>
 	<key>CFBundleDisplayName</key>
 	<string>Workout Tracker</string>
 	<key>CFBundleExecutable</key>

@@ -106,7 +106,7 @@ class AppDatabase extends _$AppDatabase {
   ];
 
   @override
-  int get schemaVersion => 30;
+  int get schemaVersion => 31;
 
   /// Deletions of synced rows, recorded by the `trg_sync_del_<table>`
   /// triggers (#42): `(table_name, sync_id, deleted_at)` with `deleted_at` in
@@ -682,10 +682,45 @@ class AppDatabase extends _$AppDatabase {
             await _ensureSyncTriggers();
           }
           if (from < 30) {
+            // Exercise figures: "Moves like" and an attached image/GIF.
             final tables = await customSelect(
               "SELECT name FROM sqlite_master WHERE type='table'",
             ).get();
-            final tableNames = tables.map((r) => r.read<String>('name')).toSet();
+            final tableNames =
+                tables.map((r) => r.read<String>('name')).toSet();
+            if (tableNames.contains('exercises')) {
+              final cols =
+                  await customSelect('PRAGMA table_info(exercises)').get();
+              final colNames = cols.map((r) => r.read<String>('name')).toSet();
+              if (!colNames.contains('motion_key')) {
+                await m.addColumn(exercises, exercises.motionKey);
+              }
+              if (!colNames.contains('media_file')) {
+                await m.addColumn(exercises, exercises.mediaFile);
+              }
+            }
+          }
+          if (from < 31) {
+            // Per-workout set-up time (session loop). Two branches both
+            // shipped a "v30": main's added the exercise media columns, and
+            // pre-release session-loop builds added `setup_seconds` instead.
+            // Ensure all three, so a device on either v30 ends up complete.
+            final tables = await customSelect(
+              "SELECT name FROM sqlite_master WHERE type='table'",
+            ).get();
+            final tableNames =
+                tables.map((r) => r.read<String>('name')).toSet();
+            if (tableNames.contains('exercises')) {
+              final cols =
+                  await customSelect('PRAGMA table_info(exercises)').get();
+              final colNames = cols.map((r) => r.read<String>('name')).toSet();
+              if (!colNames.contains('motion_key')) {
+                await m.addColumn(exercises, exercises.motionKey);
+              }
+              if (!colNames.contains('media_file')) {
+                await m.addColumn(exercises, exercises.mediaFile);
+              }
+            }
             if (tableNames.contains('wod_templates')) {
               final cols =
                   await customSelect('PRAGMA table_info(wod_templates)').get();

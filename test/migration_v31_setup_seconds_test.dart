@@ -4,10 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:workout_tracker/database/app_database.dart';
 
-/// Schema v29 -> v30: `wod_templates.setup_seconds` (INTEGER, default 60),
+/// Schema v29 -> v31: `wod_templates.setup_seconds` (INTEGER, default 60),
 /// the per-workout Set up stage length (#57). Additive only.
 ///
-/// Seeds a v29 database (today's schema minus the new column, with a
+/// Seeds a v29 database (today's schema minus the v30 exercise media columns
+/// and the new column, with a
 /// program workout, a flash workout and a template exercise), opens it
 /// through [AppDatabase] so `beforeOpen` runs, and checks:
 ///   - the column exists and defaults to 60 for every existing workout
@@ -31,6 +32,8 @@ void main() {
     await seed.close();
 
     raw.execute('ALTER TABLE wod_templates DROP COLUMN setup_seconds');
+    raw.execute('ALTER TABLE exercises DROP COLUMN motion_key');
+    raw.execute('ALTER TABLE exercises DROP COLUMN media_file');
     raw.execute('''
       INSERT INTO programs (id, name, status, sync_id, updated_at)
       VALUES (1, 'Strength', 0, 'p-1', 1700000000);
@@ -65,7 +68,7 @@ void main() {
     NativeDatabase.opened(raw, closeUnderlyingOnClose: false),
   );
 
-  test('v29 -> v30 adds setup_seconds defaulting to 60', () async {
+  test('v29 -> v31 adds setup_seconds defaulting to 60', () async {
     final db = open();
     addTearDown(db.close);
 
@@ -78,10 +81,14 @@ void main() {
       raw.select('PRAGMA user_version').single.values.single,
       db.schemaVersion,
     );
-    expect(db.schemaVersion, 30);
+    expect(db.schemaVersion, 31);
+    expect(
+      await columnsOf(db, 'exercises'),
+      containsAll(['motion_key', 'media_file']),
+    );
   });
 
-  test('v29 -> v30 keeps every row and value', () async {
+  test('v29 -> v31 keeps every row and value', () async {
     final db = open();
     addTearDown(db.close);
 
@@ -144,7 +151,7 @@ void main() {
     }
   });
 
-  test('a fresh v30 database has the column and the default', () async {
+  test('a fresh v31 database has the column and the default', () async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     addTearDown(db.close);
     final id = await db.programsDao.insertWodTemplate(
@@ -158,5 +165,57 @@ void main() {
       db.wodTemplates,
     )..where((w) => w.id.equals(id))).getSingle();
     expect(wod.setupSeconds, 60);
+  });
+
+  // Two branches both shipped a "v30". Whichever one a device ran, v31 must
+  // leave it with all three columns and keep its values.
+  group('either v30 -> v31', () {
+    test('session-loop v30 (setup_seconds, no media columns) gains them',
+        () async {
+      raw.execute(
+        'ALTER TABLE wod_templates ADD COLUMN setup_seconds INTEGER '
+        'NOT NULL DEFAULT 60',
+      );
+      raw.execute('UPDATE wod_templates SET setup_seconds = 0 WHERE id = 2');
+      raw.execute('PRAGMA user_version = 30');
+
+      final db = open();
+      addTearDown(db.close);
+      expect(
+        await columnsOf(db, 'exercises'),
+        containsAll(['motion_key', 'media_file']),
+      );
+      final rows = await db
+          .customSelect('SELECT setup_seconds FROM wod_templates ORDER BY id')
+          .get();
+      expect(rows.map((r) => r.read<int>('setup_seconds')), [60, 0]);
+      final ex = await (db.select(db.exercises)
+            ..where((e) => e.id.equals(1000)))
+          .getSingle();
+      expect(ex.name, 'Test press');
+      expect(ex.motionKey, isNull);
+    });
+
+    test('main v30 (media columns, no setup_seconds) gains setup_seconds',
+        () async {
+      raw.execute('ALTER TABLE exercises ADD COLUMN motion_key TEXT');
+      raw.execute('ALTER TABLE exercises ADD COLUMN media_file TEXT');
+      raw.execute(
+        "UPDATE exercises SET motion_key = 'bench_press' WHERE id = 1000",
+      );
+      raw.execute('PRAGMA user_version = 30');
+
+      final db = open();
+      addTearDown(db.close);
+      expect(await columnsOf(db, 'wod_templates'), contains('setup_seconds'));
+      final rows = await db
+          .customSelect('SELECT setup_seconds FROM wod_templates ORDER BY id')
+          .get();
+      expect(rows.map((r) => r.read<int>('setup_seconds')), [60, 60]);
+      final ex = await (db.select(db.exercises)
+            ..where((e) => e.id.equals(1000)))
+          .getSingle();
+      expect(ex.motionKey, 'bench_press');
+    });
   });
 }

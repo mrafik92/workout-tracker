@@ -41,6 +41,9 @@ void main() {
 
     await tester.scrollUntilVisible(find.text('82.5'), 200, scrollable: list);
     expect(find.byType(NumeralStepper), findsNWidgets(2));
+    // Scroll the button itself into view: sections above it move it around.
+    await tester.ensureVisible(find.bySemanticsLabel('More weight'));
+    await tester.pump();
     await tester.tap(find.bySemanticsLabel('More weight'));
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('85'), findsOneWidget);
