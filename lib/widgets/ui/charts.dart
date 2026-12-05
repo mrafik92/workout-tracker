@@ -180,21 +180,55 @@ class AppChartStyle {
 /// A small bar chart without axes for a card ("Volume this week").
 /// Bars with a null or zero value draw as `surfaceHigh` stubs. [dimmed]
 /// indices are shown at reduced emphasis (earlier weeks beside the current
-/// one).
+/// one). Optional [labels] ("W1"…) sit under the bars in `axis`; the label
+/// of a bar that isn't dimmed is drawn in `accent`.
 class MiniBars extends StatelessWidget {
   const MiniBars({
     super.key,
     required this.values,
     this.height = 48,
     this.dimmed = const {},
-  });
+    this.labels,
+  }) : assert(labels == null || labels.length == values.length);
 
   final List<double?> values;
   final double height;
   final Set<int> dimmed;
+  final List<String>? labels;
 
   @override
   Widget build(BuildContext context) {
+    final names = labels;
+    if (names == null) return _bars(context);
+    final c = context.colors;
+    final t = context.type;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _bars(context),
+        const SizedBox(height: AppSpace.xs),
+        Row(
+          children: [
+            for (var i = 0; i < names.length; i++) ...[
+              if (i > 0) const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  names[i],
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  style: dimmed.contains(i)
+                      ? t.axis
+                      : t.axis.copyWith(color: c.accent),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _bars(BuildContext context) {
     final c = context.colors;
     final max = values.fold<double>(0, (m, v) => v != null && v > m ? v : m);
     return SizedBox(
