@@ -103,8 +103,7 @@ const _listPadding = EdgeInsets.fromLTRB(
 );
 
 /// The current time for the fasting screens, ticking once a minute.
-DateTime _now(WidgetRef ref) =>
-    ref.watch(fastingClockProvider).valueOrNull ?? DateTime.now();
+DateTime _now(WidgetRef ref) => watchFastingNowIn(ref);
 
 /// No schedule yet: the empty state, then any history kept from before.
 class _EmptyContent extends ConsumerWidget {

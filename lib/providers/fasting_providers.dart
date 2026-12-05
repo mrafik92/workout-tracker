@@ -76,8 +76,12 @@ final fastingScheduleModelProvider = Provider<FastingSchedule?>((ref) {
 
 // ── Live state ────────────────────────────────────────────────────────────
 
-/// The current time, emitted now and then on every minute boundary. Only
-/// listened to while something shows a live fasting state.
+/// Ticks now and then on every minute boundary. Only listened to while
+/// something shows a live fasting state.
+///
+/// Watch it for the tick, but read the time with [watchFastingNow]: the
+/// value it emits goes stale within the minute, and a fast started after
+/// the last tick would read as not started yet.
 final fastingClockProvider = StreamProvider.autoDispose<DateTime>((ref) async* {
   yield DateTime.now();
   while (true) {
@@ -103,7 +107,7 @@ final fastingNowProvider = Provider.autoDispose<FastingNow>((ref) {
   final spans = ref.watch(fastSpansProvider).valueOrNull;
   final days = ref.watch(fastDayLogsProvider).valueOrNull;
   if (spans == null || days == null) return const FastingOff();
-  final now = ref.watch(fastingClockProvider).valueOrNull ?? DateTime.now();
+  final now = watchFastingNow(ref);
   return FastingCalculations.currentState(
     ref.watch(fastingScheduleModelProvider),
     spans,
@@ -111,3 +115,23 @@ final fastingNowProvider = Provider.autoDispose<FastingNow>((ref) {
     now,
   );
 });
+
+/// Where live fasting state reads the time. Tests pin it; the app reads
+/// the real clock.
+final fastingTimeSourceProvider = Provider<DateTime Function()>(
+  (ref) => DateTime.now,
+);
+
+/// The current time for live fasting state: rebuilds on every minute tick
+/// of [fastingClockProvider], and reads the time afresh whenever anything
+/// else (a fast just started) rebuilds the caller.
+DateTime watchFastingNow(Ref ref) {
+  ref.watch(fastingClockProvider);
+  return ref.watch(fastingTimeSourceProvider)();
+}
+
+/// [watchFastingNow] for widgets.
+DateTime watchFastingNowIn(WidgetRef ref) {
+  ref.watch(fastingClockProvider);
+  return ref.watch(fastingTimeSourceProvider)();
+}

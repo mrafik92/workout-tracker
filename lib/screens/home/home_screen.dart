@@ -211,7 +211,7 @@ class _TodayFastingSection extends ConsumerWidget {
     final schedule = ref.watch(fastingScheduleModelProvider);
     final spans = ref.watch(fastSpansProvider).valueOrNull ?? const [];
     final logs = ref.watch(fastDayLogsProvider).valueOrNull ?? const [];
-    final now = ref.watch(fastingClockProvider).valueOrNull ?? DateTime.now();
+    final now = watchFastingNowIn(ref);
     final weight = ref.watch(weightGoalHomeViewModelProvider);
     final actions = ref.read(fastingActionsProvider);
 
@@ -221,9 +221,6 @@ class _TodayFastingSection extends ConsumerWidget {
       } on FastAlreadyRunningException {
         // Already running: the card shows it as soon as the data updates.
       }
-      // The clock ticks on minute boundaries, so its last value is before
-      // the new fast's start, which would hide it until the next tick.
-      if (context.mounted) ref.invalidate(fastingClockProvider);
     }
 
     Future<void> end() async {

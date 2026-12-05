@@ -59,6 +59,7 @@ void main() {
         databaseProvider.overrideWithValue(db),
         // A fixed minute: no ticking timer in tests.
         fastingClockProvider.overrideWith((ref) => Stream.value(clock())),
+        fastingTimeSourceProvider.overrideWithValue(() => clock()),
       ],
     );
     addTearDown(container.dispose);
@@ -315,8 +316,9 @@ void main() {
         testWidgets('play starts the default protocol now', (tester) async {
           await seedSchedule(protocol: FastingProtocol.eighteenSix);
           await pump(tester, today(), theme: theme);
-          // The fast starts at the real time, after the pinned minute; the
-          // card refreshes the clock so it shows at once.
+          // The fast starts at the real time, after the pinned minute. The
+          // card reads the time afresh when the new fast arrives, so it shows
+          // at once without waiting for the next minute tick.
           clock = DateTime.now;
 
           await tester.tap(find.byTooltip('Start fast'));
