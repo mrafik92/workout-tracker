@@ -31,6 +31,7 @@ import 'package:workout_tracker/screens/log/widgets/set_up_view.dart';
 import 'package:workout_tracker/services/notification_service.dart';
 import 'package:workout_tracker/services/screen_wake_lock.dart';
 import 'package:workout_tracker/widgets/ui/ui.dart';
+import 'package:workout_tracker/widgets/exercise_media.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -2360,6 +2361,135 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  group('exercise figures', () {
+    // "bench_press" is a catalog key with a drawn figure; a custom exercise
+    // shows it through "moves like" (motion_key).
+    const figureKey = 'bench_press';
+
+    Finder figureIn(Type view) => find.descendant(
+      of: find.byType(view).first,
+      matching: find.byType(MotionFigure),
+    );
+
+    testWidgets('Lift shows the figure and a tap opens it large', (
+      tester,
+    ) async {
+      await _pumpActiveSession(
+        tester,
+        configure: (builder) async {
+          await builder.addStandalone('Bench', sets: 2, motionKey: figureKey);
+          return null;
+        },
+      );
+      expect(figureIn(LiftView), findsOneWidget);
+
+      await tester.tap(find.bySemanticsLabel('Show how Bench moves').first);
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.byType(AppSheet), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(AppSheet),
+          matching: find.byType(MotionFigure),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('an exercise with nothing to show gets no figure tile', (
+      tester,
+    ) async {
+      await _pumpActiveSession(
+        tester,
+        configure: (builder) async {
+          await builder.addStandalone('Bench', sets: 2);
+          return null;
+        },
+      );
+      expect(find.byType(LiftView), findsWidgets);
+      expect(find.byType(ExerciseMedia), findsNothing);
+      expect(find.bySemanticsLabel(RegExp('Show how')), findsNothing);
+    });
+
+    testWidgets('the rest before a new exercise and its set-up show the '
+        'next figure', (tester) async {
+      await _pumpActiveSession(
+        tester,
+        restSeconds: 60,
+        configure: (builder) async {
+          await builder.addStandalone('Squat', restSeconds: null);
+          await builder.addStandalone('Bench', motionKey: figureKey);
+          return null;
+        },
+      );
+      // Squat has no figure.
+      expect(find.byType(MotionFigure), findsNothing);
+      await _tapDone(tester);
+      expect(find.byType(RestView), findsWidgets);
+      expect(figureIn(RestView), findsOneWidget);
+
+      await tester.tap(find.text('Skip to set-up').first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(SetUpView), findsWidgets);
+      expect(figureIn(SetUpView), findsOneWidget);
+    });
+
+    testWidgets('Hold shows the figure without its own tap target', (
+      tester,
+    ) async {
+      await _pumpActiveSession(
+        tester,
+        configure: (builder) async {
+          await builder.addStandalone(
+            'Plank',
+            isTimed: true,
+            repRangeMin: 30,
+            repRangeMax: 30,
+            motionKey: figureKey,
+          );
+          return null;
+        },
+      );
+      await tester.tap(find.text('Start'));
+      for (var i = 0; i < 40 && find.byType(HoldView).evaluate().isEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byType(HoldView), findsWidgets);
+      expect(figureIn(HoldView), findsOneWidget);
+      expect(find.bySemanticsLabel('Show how Plank moves'), findsNothing);
+    });
+
+    testWidgets('plan rows show still thumbnails', (tester) async {
+      await _pumpActiveSession(
+        tester,
+        configure: (builder) async {
+          await builder.addStandalone('Bench', motionKey: figureKey);
+          await builder.addStandalone('Squat');
+          return null;
+        },
+      );
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byType(SessionTopBar).first,
+              matching: find.byType(InkWell),
+            )
+            .last,
+      );
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      final inPlan = find.descendant(
+        of: find.byType(PlanSheet),
+        matching: find.byType(MotionFigure),
+      );
+      expect(inPlan, findsOneWidget);
+      expect(tester.widget<MotionFigure>(inPlan).animate, isFalse);
+    });
+  });
 }
 
 Future<_Harness> _pumpActiveSession(
@@ -2766,6 +2896,7 @@ class _WorkoutBuilder {
     String? mode,
     int? reuseExerciseId,
     int? restSeconds = 0,
+    String? motionKey,
   }) async {
     final entry = await _addExercise(
       name,
@@ -2776,6 +2907,7 @@ class _WorkoutBuilder {
       targetRir: targetRir,
       mode: mode ?? (isTimed ? 'timed' : 'weighted_reps'),
       reuseExerciseId: reuseExerciseId,
+      motionKey: motionKey,
     );
     // A null rest uses the workout's.
     _items.add(StandaloneWodExercise(entry: entry, restSeconds: restSeconds));
@@ -2845,6 +2977,7 @@ class _WorkoutBuilder {
     int? groupId,
     String mode = 'weighted_reps',
     int? reuseExerciseId,
+    String? motionKey,
   }) async {
     final isTimed = mode == 'timed';
     final exerciseId = reuseExerciseId ?? _nextExerciseId++;
@@ -2858,6 +2991,7 @@ class _WorkoutBuilder {
               category: const Value('Strength'),
               isTimed: Value(isTimed),
               trackingMode: Value(mode),
+              motionKey: Value(motionKey),
             ),
           );
     }
@@ -2906,6 +3040,7 @@ class _WorkoutBuilder {
         muscleReviewNote: null,
         archived: false,
         deprecated: false,
+        motionKey: motionKey,
         syncId: 'ex-$exerciseId',
         updatedAt: epoch,
       ),

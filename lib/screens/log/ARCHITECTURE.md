@@ -217,6 +217,13 @@ the screen moves it and runs the timers. What each stage shows:
 - **Wake lock**: held through `screenWakeLockProvider` from `initState`,
   released on pause and dispose, taken again on resume. Tests override the
   provider with `FakeScreenWakeLock`.
+- **Figures**: `_figureFor(exercise)` fills the figure slot of Lift, Set up,
+  Hold and the next-exercise Rest with `ExerciseMedia` (drawn motion or
+  attached picture), or null when `exerciseHasMedia` is false so the view
+  keeps its no-figure layout. A tap opens `showExerciseMediaSheet`, except on
+  Hold (any tap there stops the set). The flood builds the view twice, so
+  two figures loop; both start in the same frame and stay in step. Plan rows
+  get still thumbnails (`_planThumbnail`).
 
 ## The notification
 
