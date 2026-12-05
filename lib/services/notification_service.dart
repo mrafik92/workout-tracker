@@ -82,6 +82,28 @@ class NotificationService {
     icon: _androidSmallIcon,
   );
 
+  // Fasting channel (fasting spec §7): the goal-reached alert and the daily
+  // "fast starts" reminder. Same delivery as weigh-in reminders.
+  static const _fastingChannelId = 'fasting_reminders';
+  static const _fastingChannelName = 'Fasting';
+  static const _fastingChannelDesc =
+      'When a fast reaches its goal, and when your usual fast starts';
+  static const fastGoalReachedId = 3002;
+  static const fastStartReminderId = 3003;
+
+  static const _fastingAndroidDetails = AndroidNotificationDetails(
+    _fastingChannelId,
+    _fastingChannelName,
+    channelDescription: _fastingChannelDesc,
+    importance: Importance.high,
+    priority: Priority.high,
+    playSound: true,
+    enableVibration: true,
+    visibility: NotificationVisibility.public,
+    category: AndroidNotificationCategory.reminder,
+    icon: _androidSmallIcon,
+  );
+
   static const _darwinDetails = DarwinNotificationDetails(
     presentAlert: true,
     presentBadge: true,
@@ -101,6 +123,12 @@ class NotificationService {
 
   static const _defaultDetails = NotificationDetails(
     android: _androidDetails,
+    iOS: _darwinDetails,
+    macOS: _darwinDetails,
+  );
+
+  static const _fastingDetails = NotificationDetails(
+    android: _fastingAndroidDetails,
     iOS: _darwinDetails,
     macOS: _darwinDetails,
   );
@@ -159,6 +187,16 @@ class NotificationService {
           _weighInChannelId,
           _weighInChannelName,
           description: _weighInChannelDesc,
+          importance: Importance.high,
+          playSound: true,
+          enableVibration: true,
+        ),
+      );
+      await androidImpl.createNotificationChannel(
+        const AndroidNotificationChannel(
+          _fastingChannelId,
+          _fastingChannelName,
+          description: _fastingChannelDesc,
           importance: Importance.high,
           playSound: true,
           enableVibration: true,
@@ -322,7 +360,7 @@ class NotificationService {
   // Each recurring reminder owns a block of 8 IDs: `base + 0` for a daily
   // reminder and `base + weekday` (1 = Mon … 7 = Sun) for chosen weekdays.
   // Each kind has its own range, so no two reminders (or kinds) share an ID,
-  // and every range sits above the fixed IDs (2001, 2002, 3001):
+  // and every range sits above the fixed IDs (2001, 2002, 3001, 3002, 3003):
   //
   //   supplements     1,000,000 + taskId * 8 + slot
   //   flash workouts  100,000,000 + wodId * 8 + slot
@@ -348,6 +386,8 @@ class NotificationService {
     _workoutNotifId,
     restAlertNotifId,
     weighInReminderId,
+    fastGoalReachedId,
+    fastStartReminderId,
   };
 
   /// The notification IDs a reminder block starting at [baseId] uses for
@@ -732,6 +772,120 @@ class NotificationService {
       await _plugin.cancel(weighInReminderId);
     } catch (e) {
       debugPrint('NotificationService.cancelWeighInReminder failed: $e');
+    }
+  }
+
+  // ── Fasting (fasting spec §7) ─────────────────────────────────────────────
+
+  /// Schedules the one-off "fast goal reached" alert (ID 3002) at [at],
+  /// replacing any earlier one. [targetLabel] is the fast's target ("16 h").
+  /// Does nothing but cancel when [at] is not in the future. Returns null on
+  /// success, or an error string.
+  static Future<String?> scheduleFastGoalReached({
+    required DateTime at,
+    required String targetLabel,
+  }) async {
+    try {
+      if (!_initialized) {
+        await init();
+      }
+      if (!at.isAfter(DateTime.now())) {
+        await _plugin.cancel(fastGoalReachedId);
+        return null;
+      }
+      tz.setLocalLocation(resolveLocalLocationFor(DateTime.now()));
+      final mode = await _resolveAndroidScheduleMode();
+      await _plugin.zonedSchedule(
+        fastGoalReachedId,
+        'Fast goal reached',
+        fastGoalReachedBody(targetLabel),
+        tz.TZDateTime.from(at, tz.local),
+        _fastingDetails,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+        androidScheduleMode: mode,
+      );
+      return null;
+    } catch (e) {
+      debugPrint('NotificationService.scheduleFastGoalReached failed: $e');
+      return e.toString();
+    }
+  }
+
+  /// The goal-reached alert's text: "16 h fast done. End it whenever you're
+  /// ready."
+  static String fastGoalReachedBody(String targetLabel) =>
+      "$targetLabel fast done. End it whenever you're ready.";
+
+  static Future<void> cancelFastGoalReached() async {
+    try {
+      if (!_initialized) {
+        await init();
+      }
+      await _plugin.cancel(fastGoalReachedId);
+    } catch (e) {
+      debugPrint('NotificationService.cancelFastGoalReached failed: $e');
+    }
+  }
+
+  /// Cancels the goal-reached alert (ID 3002) only while it is still
+  /// pending. Once it has fired it is left alone, so cancelling never sweeps
+  /// a delivered alert out of the tray.
+  static Future<void> cancelFastGoalReachedIfPending() async {
+    try {
+      if (!_initialized) {
+        await init();
+      }
+      final pending = await _plugin.pendingNotificationRequests();
+      if (pending.any((r) => r.id == fastGoalReachedId)) {
+        await _plugin.cancel(fastGoalReachedId);
+      }
+    } catch (e) {
+      debugPrint(
+        'NotificationService.cancelFastGoalReachedIfPending failed: $e',
+      );
+    }
+  }
+
+  /// Schedules the daily "fast starts" reminder (ID 3003) at [minuteOfDay]
+  /// minutes after local midnight, replacing any earlier one. Returns null
+  /// on success, or an error string.
+  static Future<String?> scheduleFastStartReminder({
+    required int minuteOfDay,
+  }) async {
+    try {
+      if (!_initialized) {
+        await init();
+      }
+      final minute = minuteOfDay.clamp(0, 24 * 60 - 1);
+      tz.setLocalLocation(resolveLocalLocationFor(DateTime.now()));
+      final mode = await _resolveAndroidScheduleMode();
+      await _plugin.zonedSchedule(
+        fastStartReminderId,
+        'Time to start your fast',
+        'Start the timer when you finish your last meal.',
+        _nextInstanceOfTime(minute ~/ 60, minute % 60),
+        _fastingDetails,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+        androidScheduleMode: mode,
+        matchDateTimeComponents: DateTimeComponents.time,
+      );
+      return null;
+    } catch (e) {
+      debugPrint('NotificationService.scheduleFastStartReminder failed: $e');
+      return e.toString();
+    }
+  }
+
+  static Future<void> cancelFastStartReminder() async {
+    try {
+      if (!_initialized) {
+        await init();
+      }
+      await _plugin.cancel(fastStartReminderId);
+    } catch (e) {
+      debugPrint('NotificationService.cancelFastStartReminder failed: $e');
     }
   }
 

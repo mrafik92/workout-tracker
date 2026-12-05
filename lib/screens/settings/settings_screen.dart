@@ -5,6 +5,7 @@ import '../../database/app_database.dart';
 import '../../providers/daily_tasks_providers.dart';
 import '../../providers/database_provider.dart';
 import '../../providers/exercise_providers.dart';
+import '../../providers/fasting_providers.dart';
 import '../../providers/flash_workouts_providers.dart';
 import '../../providers/home_providers.dart';
 import '../../providers/program_providers.dart';
@@ -12,10 +13,12 @@ import '../../providers/session_providers.dart';
 import '../../providers/theme_provider.dart';
 import '../../providers/user_profile_provider.dart';
 import '../../providers/weight_goal_providers.dart';
+import '../../services/feature_flags.dart';
 import '../../utils/profile_calculations.dart';
 import '../../widgets/glass_route.dart';
 import '../../widgets/ui/ui.dart';
 import '../debug/ui_gallery_screen.dart';
+import '../fasting/fasting_screen.dart';
 import 'exercise_library_screen.dart';
 import 'widgets/appearance_sheets.dart';
 import 'profile_screen.dart';
@@ -26,7 +29,7 @@ import '../history/session_history_screen.dart';
 import '../weight/weight_hub_screen.dart';
 
 /// The Hub tab: every place and setting that is not Today or Progress, as
-/// grouped [ListRow]s (profile, training, tracking, appearance, data) under
+/// grouped [ListRow]s (profile, training, tracking, appearance, labs, data) under
 /// a large title, with a short live value on the right where the app
 /// already knows one.
 class SettingsScreen extends ConsumerWidget {
@@ -55,6 +58,8 @@ class SettingsScreen extends ConsumerWidget {
     final isDarkMode = themeState.brightness == Brightness.dark;
     final accent = themeState.accent;
     final background = themeState.background;
+    final flags = ref.watch(featureFlagsProvider);
+    final fastingOn = ref.watch(featureEnabledProvider(AppFeature.fasting));
 
     void push(Widget screen) => Navigator.of(context).push(glassRoute(screen));
 
@@ -133,6 +138,13 @@ class SettingsScreen extends ConsumerWidget {
                 value: _count(taskCount),
                 onTap: () => push(const DailyTasksScreen()),
               ),
+              if (fastingOn)
+                ListRow(
+                  icon: Icons.timer_outlined,
+                  title: 'Fasting',
+                  value: _fastingValue(ref),
+                  onTap: () => push(const FastingScreen()),
+                ),
             ],
           ),
         ],
@@ -189,6 +201,34 @@ class SettingsScreen extends ConsumerWidget {
           ),
         ],
       ),
+      // ── Labs: one switch per feature flag, in release builds too ──
+      if (AppFeature.values.isNotEmpty)
+        CardSection(
+          label: 'Labs',
+          children: [
+            AppCard.rows(
+              children: [
+                for (final feature in AppFeature.values)
+                  ListRow(
+                    icon: Icons.science_outlined,
+                    title: feature.label,
+                    subtitle: feature.description,
+                    chevron: false,
+                    onTap: () =>
+                        ref.read(featureFlagsProvider.notifier).toggle(feature),
+                    trailing: Switch(
+                      key: ValueKey('labs-switch-${feature.name}'),
+                      value: flags[feature] ?? false,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      onChanged: (on) => ref
+                          .read(featureFlagsProvider.notifier)
+                          .setEnabled(feature, on),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
       CardSection(
         label: 'Data',
         children: [
@@ -275,6 +315,18 @@ class SettingsScreen extends ConsumerWidget {
     );
     return 'BMI ${calc.bmi.toStringAsFixed(1)} · ${calc.bmiCategory} · '
         '${calc.dailyCalories.round()} kcal';
+  }
+
+  /// The Fasting row's value: the timed protocol ("16:8"), or the fast
+  /// days a week ("2 fast days"); nothing before a schedule exists.
+  static String? _fastingValue(WidgetRef ref) {
+    final schedule = ref.watch(fastingScheduleModelProvider);
+    if (schedule == null) return null;
+    final protocol = schedule.protocol;
+    if (protocol != null) return protocol.label;
+    final n = schedule.fastDaysPerWeek;
+    if (n == 0) return null;
+    return n == 1 ? '1 fast day' : '$n fast days';
   }
 
   static String? _count(int? n) => (n == null || n == 0) ? null : '$n';

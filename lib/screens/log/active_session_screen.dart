@@ -5,6 +5,8 @@ import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:drift/drift.dart' show Value;
 import '../../database/app_database.dart';
+import '../../database/daos/fasting_mappers.dart';
+import '../../services/feature_flags.dart';
 import '../../services/notification_service.dart';
 import '../../services/screen_wake_lock.dart';
 import '../../services/workout_progress_store.dart';
@@ -14,7 +16,10 @@ import '../../models/next_wod_result.dart';
 import '../../models/weight_suggestion.dart';
 import '../../models/wod_item.dart';
 import '../../providers/database_provider.dart';
+import '../../providers/fasted_training_providers.dart';
+import '../../providers/fasting_providers.dart';
 import '../../providers/next_workout_provider.dart';
+import '../../utils/fasting_calculations.dart';
 import '../../utils/rir_conversion.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/exercise_media.dart';
@@ -1323,6 +1328,8 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     final db = ref.read(databaseProvider);
     final wod = widget.result.wodTemplate;
 
+    final fastedMinutes = await _fastedMinutesAtStart(db);
+
     // Save the whole session atomically first; the saved in-progress copy is
     // cleared only once the save has committed, so a crash or a failed insert
     // never loses the workout (#38).
@@ -1333,6 +1340,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
           workoutName: wod.name,
           wodTemplateId: Value(wod.id),
           weekNumber: Value(widget.result.weekNumberInProgram),
+          fastedMinutes: Value(fastedMinutes),
         ),
         _s.completedSetRows,
       );
@@ -1360,6 +1368,29 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     if (mounted) Navigator.of(context).pop();
   }
 
+
+  /// Minutes into the timed fast that was running when the workout started
+  /// (`startedAtMs`, so a resumed workout keeps its original start), for
+  /// `workout_sessions.fastedMinutes` (fasting spec §3.3, §5.4). Null when
+  /// no fast was running, while the fasting flag is off, or when the fasts
+  /// cannot be read: the workout is saved either way.
+  Future<int?> _fastedMinutesAtStart(AppDatabase db) async {
+    try {
+      final flags = ref.read(featureFlagsProvider.notifier);
+      await flags.ready;
+      if (!flags.isEnabled(AppFeature.fasting)) return null;
+      final started = _s.startedAtMs;
+      if (started == null) return null;
+      final fasts = await db.fastingDao.getFasts();
+      return FastingCalculations.fastedMinutesAt(
+        DateTime.fromMillisecondsSinceEpoch(started),
+        [for (final f in fasts) f.toModel()],
+      );
+    } catch (e) {
+      debugPrint('ActiveSession: reading the fast at the start failed: $e');
+      return null;
+    }
+  }
 
   // ── Mutations ─────────────────────────────────────────────────────────────────
 
@@ -2566,6 +2597,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
             setupSeconds: wod.setupSeconds,
           )}',
         ),
+        ?_fastingReadyStat(),
       ];
     }
     return ReadyView(
@@ -2582,6 +2614,30 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       onStartOver: resume ? () => unawaited(_restartWorkout()) : null,
       onDiscard: resume ? () => unawaited(_discardWorkout()) : null,
     );
+  }
+
+  /// Ready's fourth stat (fasting spec §5.4, §6.6): "Fasted" over "16 h"
+  /// while a timed fast is running, else "Today" over "Fast day" on a fast
+  /// day; null (three stats, as before) otherwise or with the flag off.
+  ReadyStat? _fastingReadyStat() {
+    if (!ref.watch(featureEnabledProvider(AppFeature.fasting))) return null;
+    final spans = ref.watch(fastSpansProvider).valueOrNull;
+    final days = ref.watch(fastDayLogsProvider).valueOrNull;
+    if (spans == null || days == null) return null;
+    final fast = FastingCalculations.trainingContextAt(
+      DateTime.now(),
+      spans,
+      days,
+      ref.watch(fastingScheduleModelProvider),
+    );
+    final minutes = fast.fastedMinutes;
+    if (minutes != null) {
+      return ReadyStat(label: 'Fasted', value: fastedDurationText(minutes));
+    }
+    if (fast.fastDayType != null) {
+      return const ReadyStat(label: 'Today', value: 'Fast day');
+    }
+    return null;
   }
 
   /// "Hypertrophy · week 3 of 8" for a program workout, "Flash workout"

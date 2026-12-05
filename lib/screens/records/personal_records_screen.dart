@@ -3,19 +3,26 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../database/app_database.dart';
 import '../../models/exercise_tracking_mode.dart';
+import '../../models/fasting.dart';
 import '../../models/personal_record_entry.dart';
 import '../../models/weekly_pr_entry.dart';
 import '../../models/weight_history_point.dart';
 import '../../providers/database_provider.dart';
 import '../../providers/exercise_providers.dart';
+import '../../providers/fasting_providers.dart';
 import '../../providers/home_providers.dart';
 import '../../providers/muscle_volume_provider.dart';
 import '../../providers/session_providers.dart';
 import '../../providers/shell_providers.dart';
 import '../../providers/user_profile_provider.dart';
+import '../../services/feature_flags.dart';
 import '../../utils/constants.dart';
+import '../../utils/fasting_calculations.dart';
 import '../../widgets/glass_route.dart';
 import '../../widgets/ui/ui.dart';
+import '../fasting/fasting_screen.dart';
+import '../fasting/widgets/fasting_setup_sheet.dart';
+import '../home/widgets/fasting_card.dart';
 import 'exercise_history_screen.dart';
 import 'widgets/lift_goal_card.dart';
 import 'widgets/lift_goal_sheet.dart';
@@ -595,6 +602,11 @@ class _PersonalRecordsScreenState extends ConsumerState<PersonalRecordsScreen>
                   },
                 ),
               ),
+          // Fasting (spec §6.4), behind the flag.
+          if (ref.watch(featureEnabledProvider(AppFeature.fasting))) ...[
+            const SizedBox(height: AppSpace.lg),
+            const GoalsFastingSection(),
+          ],
         ],
       ),
     );
@@ -980,5 +992,109 @@ class _PersonalRecordsScreenState extends ConsumerState<PersonalRecordsScreen>
         ),
       ],
     );
+  }
+}
+
+/// Progress → Goals: the "Fasting" section (fasting spec §6.4). One card
+/// with the streak and the last seven days that opens the Fasting screen,
+/// or before any schedule exists the empty state with "Set up fasting".
+/// The caller checks the feature flag.
+class GoalsFastingSection extends ConsumerWidget {
+  const GoalsFastingSection({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scheduleRows = ref.watch(fastingScheduleProvider);
+    if (!scheduleRows.hasValue) return const SizedBox.shrink();
+    final schedule = ref.watch(fastingScheduleModelProvider);
+
+    if (schedule == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const GroupLabel('Fasting'),
+          AppCard(
+            child: EmptyState(
+              icon: Icons.timer_outlined,
+              title: 'Track your fasts',
+              message:
+                  'Timed fasts and fast days feed your calorie targets and '
+                  'weigh-in trend.',
+              action: SecondaryButton(
+                label: 'Set up fasting',
+                expand: false,
+                onPressed: () => showFastingSetupSheet(context),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    final t = context.type;
+    final c = context.colors;
+    final spans = ref.watch(fastSpansProvider).valueOrNull ?? const [];
+    final logs = ref.watch(fastDayLogsProvider).valueOrNull ?? const [];
+    final now = watchFastingNowIn(ref);
+    final streak = FastingCalculations.streak(spans, logs, schedule, now);
+    final lastSeven = _lastSevenDays(spans, logs, schedule, now);
+    final done = lastSeven.where((d) => d).length;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const GroupLabel('Fasting'),
+        AppCard(
+          onTap: () =>
+              Navigator.of(context).push(glassRoute(const FastingScreen())),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      FastingCard.streakLabel(streak) ?? 'No streak yet',
+                      style: t.statSmall,
+                    ),
+                    const SizedBox(height: 2),
+                    Text('$done of the last 7 days', style: t.meta),
+                    const SizedBox(height: AppSpace.md),
+                    DayDots(days: lastSeven, today: now),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, size: 20, color: c.textFaint),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// The last seven days, today last: a fast reached its target (on the
+  /// day it ended) or a fast day was done.
+  static List<bool> _lastSevenDays(
+    List<FastSpan> spans,
+    List<FastDayLog> logs,
+    FastingSchedule schedule,
+    DateTime now,
+  ) {
+    final from = fastingAddDays(fastingDateOnly(now), -6);
+    final weekStart = fastingWeekStartOf(from);
+    final success = <DateTime, bool>{
+      for (final start in [weekStart, fastingAddDays(weekStart, 7)])
+        for (final m in FastingCalculations.weekMarks(
+          start,
+          spans,
+          logs,
+          schedule,
+          now,
+        ))
+          m.day: m.success,
+    };
+    return [
+      for (var i = 0; i < 7; i++) success[fastingAddDays(from, i)] ?? false,
+    ];
   }
 }

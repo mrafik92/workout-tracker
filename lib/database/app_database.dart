@@ -22,6 +22,8 @@ import 'tables/user_profile_table.dart';
 import 'tables/user_exercise_settings_table.dart';
 import 'tables/exercise_muscles_table.dart';
 import 'tables/challenges_table.dart';
+import 'tables/fasts_table.dart';
+import 'tables/fasting_days_table.dart';
 import '../utils/sync_ids.dart';
 import 'daos/exercises_dao.dart';
 import 'daos/exercise_notes_dao.dart';
@@ -34,6 +36,7 @@ import 'daos/daily_tasks_dao.dart';
 import 'daos/user_profile_dao.dart';
 import 'daos/muscle_volume_dao.dart';
 import 'daos/challenges_dao.dart';
+import 'daos/fasting_dao.dart';
 
 part 'app_database.g.dart';
 
@@ -58,6 +61,8 @@ part 'app_database.g.dart';
     ChallengeAttempts,
     ChallengeMilestones,
     UserExerciseSettings,
+    Fasts,
+    FastingDays,
   ],
   daos: [
     ExercisesDao,
@@ -71,6 +76,7 @@ part 'app_database.g.dart';
     ExerciseVariationsDao,
     MuscleVolumeDao,
     ChallengesDao,
+    FastingDao,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -103,10 +109,12 @@ class AppDatabase extends _$AppDatabase {
     'challenge_attempts',
     'challenge_milestones',
     'user_exercise_settings',
+    'fasts',
+    'fasting_days',
   ];
 
   @override
-  int get schemaVersion => 31;
+  int get schemaVersion => 32;
 
   /// Deletions of synced rows, recorded by the `trg_sync_del_<table>`
   /// triggers (#42): `(table_name, sync_id, deleted_at)` with `deleted_at` in
@@ -730,6 +738,9 @@ class AppDatabase extends _$AppDatabase {
               }
             }
           }
+          if (from < 32) {
+            await _migrateToV32(m);
+          }
           if (from >= 3 && from < 8) {
             final cols = await customSelect(
               'PRAGMA table_info(daily_tasks)',
@@ -802,6 +813,64 @@ class AppDatabase extends _$AppDatabase {
           VALUES ('$t', OLD.sync_id, CAST(strftime('%s', 'now') AS INTEGER));
         END;
       ''');
+    }
+  }
+
+  /// Fasting (schema v32): the `fasts` and `fasting_days` tables, the live
+  /// `day` unique index, and the schedule / fasted columns on
+  /// `user_profiles`, `bodyweight_entries` and `workout_sessions`. Additive
+  /// and guarded on existence. The sync triggers on the new tables come from
+  /// `beforeOpen`.
+  Future<void> _migrateToV32(Migrator m) async {
+    final tableNames = (await customSelect(
+      "SELECT name FROM sqlite_master WHERE type='table'",
+    ).get())
+        .map((r) => r.read<String>('name'))
+        .toSet();
+    if (!tableNames.contains('fasts')) {
+      await m.createTable(fasts);
+      tableNames.add('fasts');
+    }
+    if (!tableNames.contains('fasting_days')) {
+      await m.createTable(fastingDays);
+      tableNames.add('fasting_days');
+    }
+    final hasLiveDayIndex = (await customSelect(
+      "SELECT 1 FROM sqlite_master WHERE type='index' "
+      "AND name='idx_fasting_days_live_day'",
+    ).get())
+        .isNotEmpty;
+    if (!hasLiveDayIndex) await m.createIndex(idxFastingDaysLiveDay);
+    await _ensureSyncUniqueIndexes(tableNames);
+
+    Future<Set<String>> columnsOf(String table) async =>
+        (await customSelect('PRAGMA table_info($table)').get())
+            .map((r) => r.read<String>('name'))
+            .toSet();
+
+    if (tableNames.contains('user_profiles')) {
+      final cols = await columnsOf('user_profiles');
+      for (final (name, column) in <(String, GeneratedColumn)>[
+        ('fasting_protocol', userProfiles.fastingProtocol),
+        ('fasting_target_minutes', userProfiles.fastingTargetMinutes),
+        ('fasting_start_minute_of_day', userProfiles.fastingStartMinuteOfDay),
+        ('fast_days_mask', userProfiles.fastDaysMask),
+        ('fast_day_type', userProfiles.fastDayType),
+        ('fast_day_kcal', userProfiles.fastDayKcal),
+        ('fasting_calorie_mode', userProfiles.fastingCalorieMode),
+        ('fasting_schedule_since', userProfiles.fastingScheduleSince),
+        ('fasting_reminders_enabled', userProfiles.fastingRemindersEnabled),
+      ]) {
+        if (!cols.contains(name)) await m.addColumn(userProfiles, column);
+      }
+    }
+    if (tableNames.contains('bodyweight_entries') &&
+        !(await columnsOf('bodyweight_entries')).contains('fasted_override')) {
+      await m.addColumn(bodyweightEntries, bodyweightEntries.fastedOverride);
+    }
+    if (tableNames.contains('workout_sessions') &&
+        !(await columnsOf('workout_sessions')).contains('fasted_minutes')) {
+      await m.addColumn(workoutSessions, workoutSessions.fastedMinutes);
     }
   }
 

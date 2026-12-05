@@ -19,7 +19,10 @@ enum DataScope {
   dailyTasks,
 
   /// Challenges, attempts and milestones.
-  challenges;
+  challenges,
+
+  /// Timed fasts and logged fast days (schema v32).
+  fasting;
 
   Iterable<TableInfo> tablesOf(AppDatabase db) => switch (this) {
         sessions => [db.workoutSessions, db.workoutSets],
@@ -42,6 +45,7 @@ enum DataScope {
             db.challengeAttempts,
             db.challengeMilestones,
           ],
+        fasting => [db.fasts, db.fastingDays],
       };
 }
 

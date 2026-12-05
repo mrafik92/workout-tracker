@@ -371,8 +371,13 @@ class StatBlock extends StatelessWidget {
 /// (1 → full ring at the start of the rest).
 ///
 /// [RingTimer.large] is the 144 ring with the label in `stat`, for a
-/// full-screen countdown ("3, 2, 1" before a circuit). [color] overrides
-/// the label colour (the `success` "Go").
+/// full-screen countdown ("3, 2, 1" before a circuit) or the fasting hero
+/// ("14:20" of a 16 h fast). [color] overrides the label colour (the
+/// `success` "Go").
+///
+/// [complete] draws the arc in `success` instead of `accent`: a target
+/// reached (a fast past its goal). [caption] adds one `meta` line under the
+/// label inside the ring ("of 16 h").
 class RingTimer extends StatelessWidget {
   const RingTimer({
     super.key,
@@ -380,6 +385,8 @@ class RingTimer extends StatelessWidget {
     required this.label,
     this.size = 64,
     this.color,
+    this.complete = false,
+    this.caption,
   }) : large = false;
 
   const RingTimer.large({
@@ -388,6 +395,8 @@ class RingTimer extends StatelessWidget {
     required this.label,
     this.size = 144,
     this.color,
+    this.complete = false,
+    this.caption,
   }) : large = true;
 
   final double progress;
@@ -402,20 +411,37 @@ class RingTimer extends StatelessWidget {
   /// Label colour; defaults to `text`.
   final Color? color;
 
+  /// The target is reached: the arc is `success`.
+  final bool complete;
+
+  /// One `meta` line under the label ("of 16 h").
+  final String? caption;
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     final base = large ? context.type.stat : context.type.statSmall;
     final style = color == null ? base : base.copyWith(color: color);
+    final text = Text(label, style: style, maxLines: 1);
     return SizedBox.square(
       dimension: size,
       child: CustomPaint(
         painter: _RingPainter(
           progress: progress.isNaN ? 0 : progress.clamp(0.0, 1.0),
           track: c.surfaceHigh,
-          fill: c.accent,
+          fill: complete ? c.success : c.accent,
         ),
-        child: Center(child: Text(label, style: style)),
+        child: Center(
+          child: caption == null
+              ? text
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    text,
+                    Text(caption!, style: context.type.meta, maxLines: 1),
+                  ],
+                ),
+        ),
       ),
     );
   }

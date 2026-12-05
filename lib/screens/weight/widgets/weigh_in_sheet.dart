@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../models/fasting.dart';
 import '../../../providers/home_providers.dart';
 import '../../../providers/weight_goal_providers.dart';
+import '../../../utils/fasting_calculations.dart';
 import '../../../utils/weight_goal_calculations.dart';
 import '../../../utils/weight_goal_ui.dart';
 import '../../../widgets/ui/ui.dart';
+import 'weight_hub_cards.dart';
 import 'weight_wheel.dart';
 
 /// Opens the "Log weigh-in" sheet. After saving, the same sheet switches to
@@ -29,6 +32,10 @@ class _WeighInSheetState extends ConsumerState<_WeighInSheet> {
   DateTime _date = DateTime.now();
   bool _saving = false;
   WeightGoalProgress? _result;
+
+  /// The user's call on a fasted weigh-in (fasting spec §5.2): null leaves
+  /// it to the rule, false counts it in the trend anyway.
+  bool? _fastedOverride;
 
   @override
   void initState() {
@@ -71,6 +78,7 @@ class _WeighInSheetState extends ConsumerState<_WeighInSheet> {
     final progress = ref.watch(weightGoalProgressProvider);
     final expected = progress.expectedWeightTodayKg;
     final latest = ref.watch(latestBodyweightProvider).valueOrNull;
+    final fasted = _fastedCheck();
 
     final info = expected != null
         ? 'Expected today ${expected.toStringAsFixed(1)} kg'
@@ -119,6 +127,7 @@ class _WeighInSheetState extends ConsumerState<_WeighInSheet> {
             onTap: _pickDate,
           ),
         ),
+        if (fasted != null) _fastedRow(context, fasted),
         LabeledField(
           label: 'Note',
           hint: 'optional',
@@ -132,6 +141,52 @@ class _WeighInSheetState extends ConsumerState<_WeighInSheet> {
     );
   }
 
+  /// The §5.2 rule for the weigh-in being entered, when it fires; null
+  /// while the fasting flag is off or the weigh-in is not fasted.
+  FastedWeighInCheck? _fastedCheck() {
+    final fasting = ref.watch(weightGoalFastingContextProvider);
+    if (fasting == null) return null;
+    final check = FastingCalculations.checkWeighIn(
+      _date,
+      fasting.spans,
+      fasting.days,
+      fasting.schedule,
+    );
+    return check.fasted ? check : null;
+  }
+
+  /// "Fasted 22 h, so the trend leaves this out", with a switch to count it
+  /// in the trend anyway.
+  Widget _fastedRow(BuildContext context, FastedWeighInCheck check) {
+    final t = context.type;
+    final leftOut = _fastedOverride ?? true;
+    final label = fastedWeighInLabel(check);
+    return Row(
+      spacing: AppSpace.md,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 2,
+            children: [
+              Text('Leave out of the trend', style: t.body),
+              Text(
+                leftOut
+                    ? '$label, so the trend leaves this out'
+                    : '$label, but the trend counts it',
+                style: t.meta,
+              ),
+            ],
+          ),
+        ),
+        Switch(
+          value: leftOut,
+          onChanged: (v) => setState(() => _fastedOverride = v ? null : false),
+        ),
+      ],
+    );
+  }
+
   Future<void> _pickDate() async {
     final picked = await showDatePicker(
       context: context,
@@ -139,7 +194,21 @@ class _WeighInSheetState extends ConsumerState<_WeighInSheet> {
       firstDate: DateTime(2020),
       lastDate: DateTime.now(),
     );
-    if (picked != null) setState(() => _date = picked);
+    if (picked == null) return;
+    // With fasting on, keep the time of day: the §5.2 rule depends on it
+    // (a fast running at the weigh-in, the morning after a fast day).
+    final keepTime = ref.read(weightGoalFastingContextProvider) != null;
+    setState(
+      () => _date = keepTime
+          ? DateTime(
+              picked.year,
+              picked.month,
+              picked.day,
+              _date.hour,
+              _date.minute,
+            )
+          : picked,
+    );
   }
 
   Future<void> _save() async {
@@ -148,12 +217,15 @@ class _WeighInSheetState extends ConsumerState<_WeighInSheet> {
 
     setState(() => _saving = true);
     final notes = _noteCtrl.text.trim();
+    // An override only means something while the rule fires.
+    final fastedOverride = _fastedOverrideFor(_date);
     await ref
         .read(weightGoalActionsProvider)
         .logWeighIn(
           weightKg: kg,
           date: _date,
           notes: notes.isEmpty ? null : notes,
+          fastedOverride: fastedOverride,
         );
 
     if (!mounted) return;
@@ -163,11 +235,25 @@ class _WeighInSheetState extends ConsumerState<_WeighInSheet> {
     final result = WeightGoalCalculations.evaluate(
       plan: plan,
       weighIns: weighIns,
+      fasting: ref.read(weightGoalFastingContextProvider),
     );
     setState(() {
       _saving = false;
       _result = result;
     });
+  }
+
+  /// [_fastedOverride] when the §5.2 rule fires for [date], else null.
+  bool? _fastedOverrideFor(DateTime date) {
+    final fasting = ref.read(weightGoalFastingContextProvider);
+    if (fasting == null) return null;
+    final fires = FastingCalculations.isFastedWeighIn(
+      date,
+      fasting.spans,
+      fasting.days,
+      fasting.schedule,
+    );
+    return fires ? _fastedOverride : null;
   }
 
   Widget _buildResult(BuildContext context, WeightGoalProgress result) {

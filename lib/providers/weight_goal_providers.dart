@@ -2,10 +2,13 @@ import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../database/app_database.dart';
+import '../models/fasting.dart';
 import '../models/weight_goal_plan.dart';
+import '../services/feature_flags.dart';
 import '../services/notification_service.dart';
 import '../utils/weight_goal_calculations.dart';
 import 'database_provider.dart';
+import 'fasting_providers.dart';
 import 'home_providers.dart';
 import 'user_profile_provider.dart';
 
@@ -16,12 +19,30 @@ final weightGoalPlanProvider = Provider<WeightGoalPlan?>((ref) {
   return WeightGoalPlan.fromProfile(profile);
 });
 
+/// The fasting data the coach accounts for (fasting spec §5), or null
+/// while the fasting flag is off, so the coach behaves exactly as it did
+/// before fasting existed (spec §8). Also for screens that call
+/// [WeightGoalCalculations.evaluate] themselves (the weigh-in sheet).
+final weightGoalFastingContextProvider = Provider<FastingContext?>((ref) {
+  if (!ref.watch(featureEnabledProvider(AppFeature.fasting))) return null;
+  return FastingContext(
+    schedule: ref.watch(fastingScheduleModelProvider),
+    spans: ref.watch(fastSpansProvider).valueOrNull ?? const [],
+    days: ref.watch(fastDayLogsProvider).valueOrNull ?? const [],
+  );
+});
+
 /// Full coaching evaluation — trend, on-track status, guidance, calories
-/// and macros — for the active plan against all logged weigh-ins.
+/// and macros — for the active plan against all logged weigh-ins, with
+/// fasting taken into account while the fasting flag is on.
 final weightGoalProgressProvider = Provider<WeightGoalProgress>((ref) {
   final plan = ref.watch(weightGoalPlanProvider);
   final weighIns = ref.watch(allBodyweightsProvider).valueOrNull ?? const [];
-  return WeightGoalCalculations.evaluate(plan: plan, weighIns: weighIns);
+  return WeightGoalCalculations.evaluate(
+    plan: plan,
+    weighIns: weighIns,
+    fasting: ref.watch(weightGoalFastingContextProvider),
+  );
 });
 
 /// Next weigh-in due date, derived from the plan's cadence anchored at the
@@ -70,7 +91,13 @@ class WeightGoalHomeViewModel {
   final String statusMessage;
   final int? daysUntilNextWeighIn;
   final bool weighInOverdue;
+
+  /// Today's calorie target: the plan's, or with fasting on, today's entry
+  /// of the plan week (a fast day's own target, or a re-banked eating day).
   final double? todayCalories;
+
+  /// Today's target with its fast-day type, while fasting is on.
+  final DayTarget? todayTarget;
   final List<WeightChartPoint> sparkline;
 
   const WeightGoalHomeViewModel({
@@ -82,6 +109,7 @@ class WeightGoalHomeViewModel {
     this.daysUntilNextWeighIn,
     this.weighInOverdue = false,
     this.todayCalories,
+    this.todayTarget,
     this.sparkline = const [],
   });
 }
@@ -112,6 +140,7 @@ final weightGoalHomeViewModelProvider = Provider<WeightGoalHomeViewModel>((ref) 
     daysUntilNextWeighIn: due.daysRemaining,
     weighInOverdue: due.overdue,
     todayCalories: progress.dailyCalories,
+    todayTarget: progress.todayTarget,
     sparkline: progress.chartPoints,
   );
 });
@@ -173,17 +202,23 @@ class WeightGoalActions {
     await rescheduleReminder();
   }
 
-  /// Logs a new weigh-in and rolls the reminder forward.
+  /// Logs a new weigh-in and rolls the reminder forward. [fastedOverride]
+  /// is the user's call on whether the trend leaves it out as fasted
+  /// (fasting spec §5.2); null lets the rule decide.
   Future<void> logWeighIn({
     required double weightKg,
     required DateTime date,
     String? notes,
+    bool? fastedOverride,
   }) async {
     await _db.bodyweightDao.insertBodyweight(
       BodyweightEntriesCompanion(
         date: Value(date),
         weightKg: Value(weightKg),
         notes: Value(notes),
+        fastedOverride: fastedOverride == null
+            ? const Value.absent()
+            : Value(fastedOverride),
       ),
     );
     await rescheduleReminder();
