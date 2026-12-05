@@ -7,11 +7,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'database/app_database.dart';
+import 'database/daos/fasting_mappers.dart';
+import 'models/fasting.dart';
 import 'providers/database_provider.dart';
+import 'providers/fasting_notifications_provider.dart';
 import 'providers/theme_provider.dart';
 import 'providers/weight_goal_providers.dart';
 import 'screens/shell_screen.dart';
 import 'screens/settings/program_list_screen.dart';
+import 'services/feature_flags.dart';
 import 'services/notification_service.dart';
 import 'theme/app_theme.dart';
 
@@ -41,7 +45,8 @@ class StartupResult {
 /// instead of a full widget tree.
 ///
 /// Every non-critical step below (audio context, notifications init,
-/// first-launch seeding, weigh-in reminder reschedule) is wrapped in its
+/// first-launch seeding, the feature-flag preload, the fasting notification
+/// sync, weigh-in reminder reschedule) is wrapped in its
 /// own try/catch so a single failure can never abort the others or block
 /// the app from reaching [ShellScreen] — this is what caused the
 /// production "infinite spinner" bug (an unguarded async chain where any
@@ -120,6 +125,58 @@ Future<StartupResult> runAppStartup(ProviderContainer container) async {
     debugPrint(
       'Startup: first-launch seeding failed, will retry next launch (non-fatal): $e',
     );
+  }
+
+  // Feature flags: load the saved values before the first frame, so screens
+  // and the fasting sync below see the real flags instead of all-off. On a
+  // timeout the flags read off until they load, and everything that watches
+  // them catches up then.
+  try {
+    await container
+        .read(featureFlagsProvider.notifier)
+        .ready
+        .timeout(_nonCriticalStepTimeout);
+  } catch (e) {
+    debugPrint('Startup: feature flag preload failed (non-fatal): $e');
+  }
+
+  // Fasting notifications (fasting spec §7): one sync from the DB now, then
+  // fastingNotificationsProvider keeps them in step with the data for the
+  // app's life. With the flag off, both are cancelled. The sync is queued
+  // before the provider is listened to, so the provider's newer data always
+  // lands last.
+  try {
+    final flagOn = container.read(featureEnabledProvider(AppFeature.fasting));
+    FastingSchedule? schedule;
+    FastSpan? openFast;
+    if (flagOn) {
+      schedule = (await db.userProfileDao
+              .getFastingSchedule()
+              .timeout(_nonCriticalStepTimeout))
+          ?.toModel();
+      openFast = (await db.fastingDao
+              .getOpenFast()
+              .timeout(_nonCriticalStepTimeout))
+          ?.toModel();
+    }
+    unawaited(
+      syncFastingNotifications(
+        flagOn: flagOn,
+        schedule: schedule,
+        openFast: openFast,
+        now: DateTime.now(),
+      ).timeout(_nonCriticalStepTimeout).catchError((Object e) {
+        debugPrint('Startup: fasting notification sync failed (non-fatal): $e');
+        return FastingNotificationPlan.none;
+      }),
+    );
+  } catch (e) {
+    debugPrint('Startup: fasting notification sync failed (non-fatal): $e');
+  }
+  try {
+    container.listen(fastingNotificationsProvider, (_, _) {});
+  } catch (e) {
+    debugPrint('Startup: fasting notification listener failed (non-fatal): $e');
   }
 
   // Snapshot saved supplement & flash workout reminders while DB is open so
