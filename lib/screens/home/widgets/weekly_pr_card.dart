@@ -6,7 +6,8 @@ import '../../../models/weekly_pr_entry.dart';
 import '../../../providers/home_providers.dart';
 import '../../../widgets/ui/ui.dart';
 
-/// Today's "PRs this week" card. Hidden when there are none.
+/// Today's personal-records card, under "This week". Hidden when there
+/// are none.
 class WeeklyPRCard extends ConsumerWidget {
   const WeeklyPRCard({super.key});
 
@@ -53,7 +54,7 @@ class _WeeklyPRListState extends State<WeeklyPRList> {
       spacing: AppSpace.sm,
       children: [
         CardHeader(
-          label: 'PRs this week',
+          label: 'Personal records',
           trailing: StatusBadge.pr(label: '${prs.length}'),
         ),
         for (final pr in shown)

@@ -25,9 +25,10 @@ import '../tasks/daily_tasks_screen.dart';
 import '../history/session_history_screen.dart';
 import '../weight/weight_hub_screen.dart';
 
-/// The Hub tab: every place and setting that is not Today or Progress, as
-/// grouped [ListRow]s (profile, training, tracking, appearance, data), with
-/// a short live value on the right where the app already knows one.
+/// The Hub tab: every place and setting that is not Train or Progress, as
+/// grouped [ListRow]s (profile, training, tracking, appearance, data) under
+/// a large title, with a short live value on the right where the app
+/// already knows one.
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -57,175 +58,187 @@ class SettingsScreen extends ConsumerWidget {
 
     void push(Widget screen) => Navigator.of(context).push(glassRoute(screen));
 
+    final sections = <Widget>[
+      AppCard.rows(
+        children: [
+          ListRow(
+            leading: const IconTile(icon: Icons.person_rounded, circle: true),
+            title: profile?.name.isNotEmpty == true
+                ? profile!.name
+                : 'Set up your profile',
+            subtitle: _profileSummary(profile),
+            onTap: () => push(const ProfileScreen()),
+          ),
+        ],
+      ),
+      CardSection(
+        label: 'Training',
+        children: [
+          AppCard.rows(
+            children: [
+              ListRow(
+                icon: Icons.fitness_center_rounded,
+                title: 'Programs',
+                subtitle: program == null
+                    ? 'No active program'
+                    : (week == null
+                          ? program.name
+                          : '${program.name} · week $week'),
+                onTap: () => push(const ProgramListScreen()),
+              ),
+              ListRow(
+                icon: Icons.bolt_rounded,
+                title: 'Flash workouts',
+                value: _count(flashCount),
+                onTap: () => push(const FlashWorkoutsScreen()),
+              ),
+              ListRow(
+                icon: Icons.menu_book_rounded,
+                title: 'Exercises',
+                value: _count(exerciseCount),
+                onTap: () => push(const ExerciseLibraryScreen()),
+              ),
+              ListRow(
+                icon: Icons.history_rounded,
+                title: 'History',
+                value: _sessions(sessionCount),
+                onTap: () => push(const SessionHistoryScreen()),
+              ),
+            ],
+          ),
+        ],
+      ),
+      CardSection(
+        label: 'Tracking',
+        children: [
+          AppCard.rows(
+            children: [
+              ListRow(
+                icon: Icons.monitor_weight_outlined,
+                title: 'Weight',
+                value: latestWeight == null
+                    ? null
+                    : '${latestWeight.toStringAsFixed(1)} kg',
+                onTap: () => push(const WeightHubScreen()),
+              ),
+              ListRow(
+                icon: Icons.medication_outlined,
+                title: 'Supplements',
+                value: _count(taskCount),
+                onTap: () => push(const DailyTasksScreen()),
+              ),
+            ],
+          ),
+        ],
+      ),
+      CardSection(
+        label: 'Appearance',
+        children: [
+          AppCard.rows(
+            children: [
+              ListRow(
+                icon: Icons.dark_mode_outlined,
+                title: 'Dark mode',
+                chevron: false,
+                onTap: () =>
+                    ref.read(themeProvider.notifier).toggleBrightness(),
+                trailing: Switch(
+                  value: isDarkMode,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  onChanged: (_) =>
+                      ref.read(themeProvider.notifier).toggleBrightness(),
+                ),
+              ),
+              ListRow(
+                icon: Icons.palette_outlined,
+                title: 'Colour',
+                value: accent.label,
+                onTap: () async {
+                  final picked = await showAccentSchemeSheet(
+                    context,
+                    current: accent,
+                  );
+                  if (picked != null) {
+                    await ref.read(themeProvider.notifier).setAccent(picked);
+                  }
+                },
+              ),
+              ListRow(
+                icon: Icons.wallpaper_outlined,
+                title: 'Background',
+                value: background.label,
+                onTap: () async {
+                  final picked = await showBackgroundStyleSheet(
+                    context,
+                    current: background,
+                  );
+                  if (picked != null) {
+                    await ref
+                        .read(themeProvider.notifier)
+                        .setBackground(picked);
+                  }
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
+      CardSection(
+        label: 'Data',
+        children: [
+          AppCard.rows(
+            children: [
+              ListRow(
+                icon: Icons.delete_outline_rounded,
+                title: 'Clear all sessions & PRs',
+                subtitle: 'Permanently removes workout history',
+                destructive: true,
+                onTap: () => _confirmClearHistory(context, ref),
+              ),
+            ],
+          ),
+        ],
+      ),
+      // ── Developer (debug builds only) ─────────────────────────
+      if (kDebugMode)
+        CardSection(
+          label: 'Developer',
+          children: [
+            AppCard.rows(
+              children: [
+                ListRow(
+                  icon: Icons.widgets_outlined,
+                  title: 'Component gallery',
+                  subtitle: 'Every UI kit component, in every state',
+                  onTap: () => push(const UiGalleryScreen()),
+                ),
+              ],
+            ),
+          ],
+        ),
+    ];
+
+    // The same frame as Train and Progress: a large title that scrolls
+    // away, glass behind the status bar, and Hue's spacing between groups.
     return Scaffold(
       backgroundColor: context.colors.background,
-      body: Column(
-        children: [
-          const ScreenHeader(title: 'Hub'),
-          Expanded(
-            child: MediaQuery.removePadding(
-              context: context,
-              removeTop: true,
-              child: ListView(
-                padding: EdgeInsets.fromLTRB(
-                  AppSpace.gutter,
-                  AppSpace.xs,
-                  AppSpace.gutter,
-                  MediaQuery.of(context).padding.bottom + 96,
-                ),
-                children: [
-                  AppCard.rows(
-                    children: [
-                      ListRow(
-                        leading: const IconTile(
-                          icon: Icons.person_rounded,
-                          circle: true,
-                        ),
-                        title: profile?.name.isNotEmpty == true
-                            ? profile!.name
-                            : 'Set up your profile',
-                        subtitle: _profileSummary(profile),
-                        onTap: () => push(const ProfileScreen()),
-                      ),
-                    ],
-                  ),
-
-                  const GroupLabel('Training'),
-                  AppCard.rows(
-                    children: [
-                      ListRow(
-                        icon: Icons.fitness_center_rounded,
-                        title: 'Programs',
-                        subtitle: program == null
-                            ? 'No active program'
-                            : (week == null
-                                  ? program.name
-                                  : '${program.name} · week $week'),
-                        onTap: () => push(const ProgramListScreen()),
-                      ),
-                      ListRow(
-                        icon: Icons.bolt_rounded,
-                        title: 'Flash workouts',
-                        value: _count(flashCount),
-                        onTap: () => push(const FlashWorkoutsScreen()),
-                      ),
-                      ListRow(
-                        icon: Icons.menu_book_rounded,
-                        title: 'Exercises',
-                        value: _count(exerciseCount),
-                        onTap: () => push(const ExerciseLibraryScreen()),
-                      ),
-                      ListRow(
-                        icon: Icons.history_rounded,
-                        title: 'History',
-                        value: _sessions(sessionCount),
-                        onTap: () => push(const SessionHistoryScreen()),
-                      ),
-                    ],
-                  ),
-
-                  const GroupLabel('Tracking'),
-                  AppCard.rows(
-                    children: [
-                      ListRow(
-                        icon: Icons.monitor_weight_outlined,
-                        title: 'Weight',
-                        value: latestWeight == null
-                            ? null
-                            : '${latestWeight.toStringAsFixed(1)} kg',
-                        onTap: () => push(const WeightHubScreen()),
-                      ),
-                      ListRow(
-                        icon: Icons.medication_outlined,
-                        title: 'Supplements',
-                        value: _count(taskCount),
-                        onTap: () => push(const DailyTasksScreen()),
-                      ),
-                    ],
-                  ),
-
-                  const GroupLabel('Appearance'),
-                  AppCard.rows(
-                    children: [
-                      ListRow(
-                        icon: Icons.dark_mode_outlined,
-                        title: 'Dark mode',
-                        chevron: false,
-                        onTap: () =>
-                            ref.read(themeProvider.notifier).toggleBrightness(),
-                        trailing: Switch(
-                          value: isDarkMode,
-                          materialTapTargetSize:
-                              MaterialTapTargetSize.shrinkWrap,
-                          onChanged: (_) => ref
-                              .read(themeProvider.notifier)
-                              .toggleBrightness(),
-                        ),
-                      ),
-                      ListRow(
-                        icon: Icons.palette_outlined,
-                        title: 'Colour',
-                        value: accent.label,
-                        onTap: () async {
-                          final picked = await showAccentSchemeSheet(
-                            context,
-                            current: accent,
-                          );
-                          if (picked != null) {
-                            await ref
-                                .read(themeProvider.notifier)
-                                .setAccent(picked);
-                          }
-                        },
-                      ),
-                      ListRow(
-                        icon: Icons.wallpaper_outlined,
-                        title: 'Background',
-                        value: background.label,
-                        onTap: () async {
-                          final picked = await showBackgroundStyleSheet(
-                            context,
-                            current: background,
-                          );
-                          if (picked != null) {
-                            await ref
-                                .read(themeProvider.notifier)
-                                .setBackground(picked);
-                          }
-                        },
-                      ),
-                    ],
-                  ),
-
-                  const GroupLabel('Data'),
-                  AppCard.rows(
-                    children: [
-                      ListRow(
-                        icon: Icons.delete_outline_rounded,
-                        title: 'Clear all sessions & PRs',
-                        subtitle: 'Permanently removes workout history',
-                        destructive: true,
-                        onTap: () => _confirmClearHistory(context, ref),
-                      ),
-                    ],
-                  ),
-
-                  // ── Developer (debug builds only) ─────────────────────────
-                  if (kDebugMode) ...[
-                    const GroupLabel('Developer'),
-                    AppCard.rows(
-                      children: [
-                        ListRow(
-                          icon: Icons.widgets_outlined,
-                          title: 'Component gallery',
-                          subtitle: 'Every UI kit component, in every state',
-                          onTap: () => push(const UiGalleryScreen()),
-                        ),
-                      ],
-                    ),
-                  ],
+      body: LargeTitleScrollView(
+        title: 'Hub',
+        slivers: [
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(
+              AppSpace.gutter,
+              AppSpace.lg,
+              AppSpace.gutter,
+              MediaQuery.paddingOf(context).bottom + AppSpace.xl,
+            ),
+            sliver: SliverList.list(
+              children: [
+                for (var i = 0; i < sections.length; i++) ...[
+                  if (i > 0) const SizedBox(height: AppSpace.section),
+                  sections[i],
                 ],
-              ),
+              ],
             ),
           ),
         ],
@@ -282,7 +295,6 @@ class SettingsScreen extends ConsumerWidget {
     final db = ref.read(databaseProvider);
     await db.setsDao.clearAllSets();
     await db.sessionsDao.clearAllSessions();
-
 
     if (context.mounted) {
       ScaffoldMessenger.of(

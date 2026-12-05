@@ -89,15 +89,41 @@ Caps only in `eyebrow`. No other sizes.
 
 ### 3.3 Space, shape, depth
 
-- **Grid:** 4. Allowed gaps: 4, 8, 12, 16, 24.
+- **Grid:** 4. Allowed gaps: 4, 8, 12, 16, 24, and 32 between sections on tab roots (`AppSpace.section`, see 3.4).
 - **Screen gutter** 16. **Card padding** 16. **Gap between cards** 12. Row height at least 48.
 - **Radii:** card 20, control 12 (buttons 14), small 8, full only for the tab bar and status badges.
 - **Depth:** no borders, no glows, no blur, no gradients. Cards carry one soft `cardShadow` (revised
   2026-12-04: flat cards read as muddy). Two further exceptions: the tab bar has
   one soft shadow, and the single hero card per screen has a faint accent glow in its top-right corner.
-- **Motion:** switching tabs (Today, Progress, Hub) is instant, with no transition (`TabStack`). A
+  *(Revised 2026-12-05: frosted glass is allowed on screen chrome only, see 3.4.)*
+- **Motion:** switching tabs (Train, Progress, Hub) is instant, with no transition (`TabStack`). A
   page flip and a fade-through were both tried and dropped. Tabs stay alive once visited and keep their
   scroll position. Pushed screens use the `GlassRoute` transition.
+
+### 3.4 Tab roots: large title and glass chrome (added 2026-12-05)
+
+After Philips Hue (density, spacing, glass) and Instagram (what stays on screen). Applies to the three
+tab roots: Train (renamed from Today, dumbbell icon), Progress and Hub.
+
+- **Large title.** A row of round actions, an optional `meta` line (Train shows the date) and the
+  title in `largeTitle` (34 / 800). It scrolls away entirely; no collapsed title stays behind.
+- **Edge to edge.** The app draws under the status bar and the system navigation bar (both
+  transparent, no contrast scrim). Content scrolls behind the tab bar.
+- **Glass.** Frosted glass (`AppBlur.chrome` = 24 blur under `headerGlass`, the background at 50%)
+  appears behind the status bar once content passes under it. The tab bar is a full-width strip of
+  `tabBarGlass` with icon and caps label; the selected tab is `text`, the rest `textMuted`. Glass fades
+  in by scaling its blur and tint, never through an opacity layer. Glass is chrome only: never on a card.
+- **A bar stays only if it does a job.** On Train the hero's Start workout button (`MorphingAction`)
+  flies up into a glass top bar as a compact "Start" pill beside the workout's name while scrolling,
+  and back down when scrolling up; a half-way morph snaps to the nearer end. Hub has no such action,
+  so nothing stays.
+- **Several pages under one title.** Progress has three pages (Goals, BW ratio, All lifts) switched by
+  Instagram-style icon tabs (`IconTabBar`: outlined icons, the selected one filled in `text` with a
+  2 dp underline that follows the finger) or by swiping. The tabs sit 16 under the title, stick under
+  the status bar on glass, and each page keeps its own scroll position. The session log left
+  Progress; it lives in Hub → History.
+- **Spacing.** Sections are 32 apart (`AppSpace.section`), each a caps `GroupLabel` over its cards
+  12 apart (`CardSection`). Train's week summary is a row of two `StatTile`s (after Hue's room tiles).
 
 ## 4. Components
 
@@ -122,8 +148,13 @@ Build these once in `lib/widgets/ui/` and use them everywhere. Each takes data i
 | `ProgressBar` | Height 6, radius 3, `surfaceHigh` track. Fill `accent` for data, `success` for completion. |
 | `StatBlock` | `meta` label over a `stat` number with its unit. |
 | `ListRow` | Optional `IconTile`, `body` title, `meta` subtitle, trailing value or chevron. No box per row. |
-| `ScreenHeader` | Tab root: `meta` line, `display` title, trailing `IconAction`. Pushed: back `IconAction`, `title`, optional `TextAction`. Opaque, so content never shows under the status bar. |
-| `AppTabBar` | Floating pill, `surfaceHigh`, spanning the width inside the 16 gutters; tabs share it equally. The shell shows icons only (outlined, filled when selected: today, insights, grid view) with the label kept for screen readers; the selected item is `onTabSelected` on a `tabSelected` wash. A bottom fade keeps content from showing through. |
+| `ScreenHeader` | Pushed screens: back `IconAction`, `title`, optional `TextAction`. Opaque, so content never shows under the status bar. Tab roots use `LargeTitleScrollView` instead (3.4). |
+| `LargeTitleScrollView` | Tab root scroll view (3.4): actions row, `meta`, `largeTitle`, then the screen's slivers; glass behind the status bar. |
+| `MorphingAction` | Wraps a screen's one primary button so it morphs into the glass top bar while scrolling (3.4). At most one per screen. |
+| `LargeTitleTabView` / `IconTabBar` | Swipeable pages under one large title with sticky Instagram-style icon tabs (3.4). Each tab keeps its label for the tooltip and screen readers. |
+| `CardSection` | A caps `GroupLabel` with an optional trailing action, over cards 12 apart. |
+| `StatTile` / `TileRow` | A square-ish dashboard tile: `IconTile`, optional trailing, value with unit over a `meta` label; `TileRow` lays two side by side at equal height. |
+| `AppTabBar` | Full-width glass strip at the bottom edge, under the system navigation bar (revised 2026-12-05). Icon over a caps label (outlined, filled when selected); selected `text`, others `textMuted`. Height 64 plus the inset. |
 | `AppSheet` | `sheet`, top radius 24, grab handle, `headline` title, padding 16, primary button pinned at the bottom. |
 | `EmptyState` | `IconTile`, one `body` line, one `meta` line, one `TextAction` or `SecondaryButton`. |
 | `RingTimer` | 4 stroke, `accent` on a `surfaceHigh` track, `statSmall` time inside. |
@@ -145,7 +176,7 @@ Build these once in `lib/widgets/ui/` and use them everywhere. Each takes data i
 - A border or outline on a card, pill or button.
 - A card inside a card.
 - A pill for metadata (week, counts, targets, "now").
-- A gradient, glow, blur or shadow outside the two exceptions in 3.3.
+- A gradient, glow, blur or shadow outside the exceptions in 3.3, or glass anywhere but the chrome in 3.4.
 - Emoji, or a coloured icon that only decorates.
 - Strike-through for done items. Use `textMuted` plus a green `DoneToggle`.
 - A second white button on the same screen.

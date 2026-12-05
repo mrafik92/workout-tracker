@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
 import 'buttons.dart';
+import 'fields.dart';
 import 'list_row.dart';
 
 /// The one card of the app: a `surface` block, radius 20, padding 16, no
@@ -233,6 +234,149 @@ class GroupLabel extends StatelessWidget {
             ),
           ),
           if (trailing != null) DenseActions(child: trailing!),
+        ],
+      ),
+    );
+  }
+}
+
+/// A section of a dashboard (Today), after Philips Hue: a caps
+/// [GroupLabel] with an optional trailing item ("Switch", "New", "2 / 3"),
+/// then its cards 12 apart. Separate sections with [AppSpace.section].
+///
+/// The label names the section, so the cards inside drop their own
+/// [CardHeader] label unless they hold more than one kind of thing.
+class CardSection extends StatelessWidget {
+  const CardSection({
+    super.key,
+    required this.label,
+    this.trailing,
+    required this.children,
+  });
+
+  /// Written in sentence case; shown in caps.
+  final String label;
+  final Widget? trailing;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        GroupLabel(label, trailing: trailing),
+        for (var i = 0; i < children.length; i++) ...[
+          if (i > 0) const SizedBox(height: AppSpace.cardGap),
+          children[i],
+        ],
+      ],
+    );
+  }
+}
+
+/// A dashboard tile, after Philips Hue's room tiles: an [IconTile] top
+/// left, an optional [trailing] item top right (a [Delta], a verdict), and
+/// at the bottom the [value] with its [unit] over a `meta` [label]. The
+/// whole tile opens its detail. Lay two side by side with [TileRow].
+class StatTile extends StatelessWidget {
+  const StatTile({
+    super.key,
+    required this.icon,
+    required this.value,
+    this.unit,
+    required this.label,
+    this.trailing,
+    this.onTap,
+  });
+
+  final IconData icon;
+
+  /// The one number ("9 / 9", "70.2"), in `stat`.
+  final String value;
+  final String? unit;
+
+  /// One `meta` line under the value ("Lifts progressed").
+  final String label;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+
+  /// The shortest a tile gets, padding included.
+  static const double minHeight = 136;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.type;
+    return AppCard(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minHeight: minHeight - 2 * AppSpace.card,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                IconTile(icon: icon),
+                if (trailing != null) ...[
+                  const SizedBox(width: AppSpace.sm),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.topRight,
+                      child: DefaultTextStyle.merge(
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        child: trailing!,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: AppSpace.lg),
+            const Spacer(),
+            Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(text: value, style: t.stat),
+                  if (unit != null) TextSpan(text: ' $unit', style: t.meta),
+                ],
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: t.meta,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Two [StatTile]s side by side, 12 apart, both as tall as the taller.
+class TileRow extends StatelessWidget {
+  const TileRow({super.key, required this.start, required this.end});
+
+  final Widget start;
+  final Widget end;
+
+  @override
+  Widget build(BuildContext context) {
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: start),
+          const SizedBox(width: AppSpace.cardGap),
+          Expanded(child: end),
         ],
       ),
     );

@@ -7,7 +7,7 @@ import 'home/home_screen.dart';
 import 'records/personal_records_screen.dart';
 import 'settings/settings_screen.dart';
 
-/// The app shell: the three tab roots behind the floating [AppTabBar].
+/// The app shell: the three tab roots behind the glass [AppTabBar].
 ///
 /// Tabs switch instantly, with no transition ([TabStack]), and stay alive
 /// once visited, so each keeps its scroll position.
@@ -22,9 +22,9 @@ class ShellScreen extends ConsumerWidget {
 
   static const _tabs = [
     AppTabItem(
-      'Today',
-      icon: Icons.today_outlined,
-      selectedIcon: Icons.today_rounded,
+      'Train',
+      icon: Icons.fitness_center_outlined,
+      selectedIcon: Icons.fitness_center_rounded,
     ),
     AppTabItem(
       'Progress',
@@ -55,7 +55,6 @@ class ShellScreen extends ConsumerWidget {
         bottomNavigationBar: AppTabBar(
           items: _tabs,
           selectedIndex: selectedIndex,
-          showLabels: false,
           onSelected: (index) =>
               ref.read(shellIndexProvider.notifier).state = index,
         ),

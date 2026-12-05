@@ -7,9 +7,10 @@ import '../../challenges/challenge_attempt_sheet.dart';
 import '../../challenges/challenge_detail_screen.dart';
 import '../../challenges/create_challenge_flow.dart';
 
-/// Today's "Challenges" card: active personal challenges as rows (tap one
-/// for its detail, "Attempt" to log a try), "New" in the header, and the
-/// completed ones behind a link. Empty: an inline prompt to start one.
+/// Today's "Challenges" section: active personal challenges as rows in a
+/// card (tap one for its detail, "Attempt" to log a try), "New" beside the
+/// section label, and the completed ones behind a link. Empty: an inline
+/// prompt to start one.
 class ChallengesHomeSection extends ConsumerWidget {
   const ChallengesHomeSection({super.key});
 
@@ -25,54 +26,57 @@ class ChallengesHomeSection extends ConsumerWidget {
     void create() => showCreateChallengeFlow(context, ref);
 
     if (active.isEmpty) {
-      return AppCard(
-        onTap: create,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: AppSpace.sm,
-          children: [
-            CardHeader(
-              label: 'Challenges',
-              trailing: completed.isEmpty
-                  ? null
-                  : TextAction(
-                      label: '${completed.length} completed',
-                      onPressed: () => _showCompletedSheet(context, completed),
-                    ),
-            ),
-            EmptyState.inline(
+      return CardSection(
+        label: 'Challenges',
+        trailing: completed.isEmpty
+            ? null
+            : TextAction(
+                label: '${completed.length} completed',
+                onPressed: () => _showCompletedSheet(context, completed),
+              ),
+        children: [
+          AppCard(
+            onTap: create,
+            child: EmptyState.inline(
               icon: Icons.flag_outlined,
               title: 'Start a personal challenge',
               message: 'Like 20 pull-ups or a 2:00 hang',
               action: TextAction(label: 'New', onPressed: create),
             ),
-          ],
-        ),
+          ),
+        ],
       );
     }
 
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          CardHeader(
-            label: 'Challenges',
-            trailing: TextAction(
-              label: 'New',
-              icon: Icons.add_rounded,
-              onPressed: create,
-            ),
-          ),
-          const SizedBox(height: AppSpace.xs),
-          for (final c in active) ChallengeRow(data: c),
-          if (completed.isNotEmpty)
-            TextAction(
-              label: 'Show ${completed.length} completed',
-              dense: true,
-              onPressed: () => _showCompletedSheet(context, completed),
-            ),
-        ],
+    return CardSection(
+      label: 'Challenges',
+      trailing: TextAction(
+        label: 'New',
+        icon: Icons.add_rounded,
+        onPressed: create,
       ),
+      children: [
+        AppCard(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpace.card,
+            AppSpace.sm,
+            AppSpace.card,
+            AppSpace.sm,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final c in active) ChallengeRow(data: c),
+              if (completed.isNotEmpty)
+                TextAction(
+                  label: 'Show ${completed.length} completed',
+                  dense: true,
+                  onPressed: () => _showCompletedSheet(context, completed),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 

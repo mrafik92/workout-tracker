@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
@@ -20,14 +22,9 @@ import 'fields.dart';
 ///   with an optional `meta` line under it, optional trailing [TextAction].
 class ScreenHeader extends StatelessWidget {
   /// Tab-root header ("Today", "Progress", "Hub").
-  const ScreenHeader({
-    super.key,
-    required this.title,
-    this.meta,
-    this.trailing,
-    this.overBackdrop = false,
-  }) : pushed = false,
-       onBack = null;
+  const ScreenHeader({super.key, required this.title, this.meta, this.trailing})
+    : pushed = false,
+      onBack = null;
 
   /// Pushed-screen header ("Pull Day A" / "Week 4 · 24:10" … "Finish").
   /// [onBack] defaults to `Navigator.maybePop`.
@@ -37,8 +34,7 @@ class ScreenHeader extends StatelessWidget {
     this.meta,
     this.trailing,
     this.onBack,
-  }) : pushed = true,
-       overBackdrop = false;
+  }) : pushed = true;
 
   final String title;
 
@@ -51,10 +47,6 @@ class ScreenHeader extends StatelessWidget {
 
   final bool pushed;
   final VoidCallback? onBack;
-
-  /// Leave the header unfilled so an [AccentBackdrop] behind the screen
-  /// shows through (Today on the black background).
-  final bool overBackdrop;
 
   @override
   Widget build(BuildContext context) {
@@ -129,7 +121,7 @@ class ScreenHeader extends StatelessWidget {
     return Semantics(
       header: true,
       child: ColoredBox(
-        color: overBackdrop ? c.backgroundClear : c.background,
+        color: c.background,
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             AppSpace.gutter,
@@ -160,18 +152,19 @@ class AppTabItem {
   final IconData? selectedIcon;
 }
 
-/// The floating tab bar: a centred `tabBar` pill with one soft shadow.
-/// The selected item is `onTabSelected` on `tabSelected` (white on a 12%
-/// white fill in dark, white on near-black in light), the others `textMuted`.
-/// Behind it a short fade into `background` keeps list content from showing
-/// through. Use as `Scaffold.bottomNavigationBar` with `extendBody: true`.
+/// The tab bar, after Philips Hue (spec addendum 2026-12-05): a full-width
+/// strip of frosted glass ([AppColors.tabBarGlass] over an [AppBlur.chrome]
+/// blur) that content scrolls under. Each item is an icon over a caps
+/// label; the selected one is `text` with its filled icon, the others
+/// `textMuted`. Use as `Scaffold.bottomNavigationBar` with
+/// `extendBody: true`.
 class AppTabBar extends StatelessWidget {
   const AppTabBar({
     super.key,
     required this.items,
     required this.selectedIndex,
     required this.onSelected,
-    this.fade = true,
+    this.glass = true,
     this.showLabels = true,
   });
 
@@ -179,137 +172,113 @@ class AppTabBar extends StatelessWidget {
   final int selectedIndex;
   final ValueChanged<int> onSelected;
 
-  /// Draw the background fade behind the bar (off for inline previews).
-  final bool fade;
+  /// Blur what scrolls under the bar and pad it for the gesture bar. Off
+  /// for inline previews (the gallery), which draw the tint alone.
+  final bool glass;
 
-  /// Show each item's label as text. When false, items with an icon show
-  /// the icon alone and keep the label for screen readers.
+  /// Show each item's label. When false, items with an icon show the icon
+  /// alone and keep the label for screen readers.
   final bool showLabels;
 
-  bool _iconOnly(AppTabItem item) => !showLabels && item.icon != null;
+  /// Height of the bar above the gesture area.
+  static const double height = 64;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final bottom = glass ? MediaQuery.paddingOf(context).bottom : 0.0;
+
+    final bar = DecoratedBox(
+      decoration: BoxDecoration(
+        color: c.tabBarGlass,
+        border: Border(top: BorderSide(color: c.tabBarEdge, width: 0.5)),
+      ),
+      child: Padding(
+        padding: EdgeInsets.only(bottom: bottom),
+        child: SizedBox(
+          height: height,
+          child: Row(
+            children: [
+              for (var i = 0; i < items.length; i++)
+                Expanded(
+                  child: _TabBarItem(
+                    item: items[i],
+                    selected: i == selectedIndex,
+                    showLabel: showLabels || items[i].icon == null,
+                    onTap: () => onSelected(i),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (!glass) return bar;
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(
+          sigmaX: AppBlur.chrome,
+          sigmaY: AppBlur.chrome,
+        ),
+        child: bar,
+      ),
+    );
+  }
+}
+
+class _TabBarItem extends StatelessWidget {
+  const _TabBarItem({
+    required this.item,
+    required this.selected,
+    required this.showLabel,
+    required this.onTap,
+  });
+
+  final AppTabItem item;
+  final bool selected;
+  final bool showLabel;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     final t = context.type;
-    final bottom = MediaQuery.paddingOf(context).bottom;
+    final color = selected ? c.text : c.textMuted;
+    final icon = item.icon;
 
-    final pill = Container(
-      padding: const EdgeInsets.all(AppSpace.xs),
-      decoration: BoxDecoration(
-        color: c.tabBar,
-        borderRadius: BorderRadius.circular(AppRadius.full),
-        boxShadow: [
-          BoxShadow(
-            color: c.tabBarShadow,
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          for (var i = 0; i < items.length; i++)
-            Expanded(
-              child: Semantics(
-                button: true,
-                selected: i == selectedIndex,
-                label: _iconOnly(items[i]) ? items[i].label : null,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onSelected(i),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    curve: Curves.easeOutCubic,
-                    height: 40,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpace.sm,
-                    ),
-                    decoration: BoxDecoration(
-                      color: i == selectedIndex ? c.tabSelected : c.tabBar,
-                      borderRadius: BorderRadius.circular(AppRadius.full),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        if (_iconOnly(items[i]))
-                          Icon(
-                            i == selectedIndex
-                                ? items[i].selectedIcon ?? items[i].icon
-                                : items[i].icon,
-                            size: 22,
-                            color: i == selectedIndex
-                                ? c.onTabSelected
-                                : c.textMuted,
-                          )
-                        else ...[
-                          if (items[i].icon != null) ...[
-                            Icon(
-                              i == selectedIndex
-                                  ? items[i].selectedIcon ?? items[i].icon
-                                  : items[i].icon,
-                              size: 18,
-                              color: i == selectedIndex
-                                  ? c.onTabSelected
-                                  : c.textMuted,
-                            ),
-                            const SizedBox(width: 6),
-                          ],
-                          Flexible(
-                            child: Text(
-                              items[i].label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: i == selectedIndex
-                                  ? t.meta.copyWith(
-                                      color: c.onTabSelected,
-                                      fontWeight: FontWeight.w700,
-                                    )
-                                  : t.meta,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: showLabel ? null : item.label,
+      child: InkResponse(
+        onTap: onTap,
+        radius: 36,
+        highlightColor: c.pressedOverlay,
+        splashColor: c.pressedOverlay,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (icon != null)
+              Icon(
+                selected ? item.selectedIcon ?? icon : icon,
+                size: 24,
+                color: color,
+              ),
+            if (icon != null && showLabel) const SizedBox(height: AppSpace.xs),
+            if (showLabel)
+              Text(
+                item.label.toUpperCase(),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: t.eyebrow.copyWith(
+                  color: color,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
-    );
-
-    if (!fade) return pill;
-    // A short fade above the pill, then solid background behind it, so list
-    // content never shows through or beside the bar.
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          height: AppSpace.xl,
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [c.backgroundClear, c.background],
-            ),
-          ),
-        ),
-        ColoredBox(
-          color: c.background,
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              AppSpace.gutter,
-              0,
-              AppSpace.gutter,
-              (bottom > 0 ? bottom : AppSpace.md) + AppSpace.xs,
-            ),
-            child: pill,
-          ),
-        ),
-      ],
     );
   }
 }

@@ -12,7 +12,8 @@ import '../../log/active_session_screen.dart';
 import '../../settings/wod_exercise_setup_screen.dart';
 import '../../../services/workout_progress_store.dart';
 
-/// Today's "Flash workouts" card: one [FlashWorkoutRow] per flash workout.
+/// Today's "Flash workouts" section: a card with one [FlashWorkoutRow] per
+/// flash workout.
 class FlashWorkoutsHomeCard extends StatelessWidget {
   const FlashWorkoutsHomeCard({super.key, required this.workouts});
 
@@ -20,16 +21,16 @@ class FlashWorkoutsHomeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const CardHeader(label: 'Flash workouts'),
-          const SizedBox(height: AppSpace.xs),
-          for (final w in workouts)
-            FlashWorkoutRow(key: ValueKey(w.id), wod: w),
-        ],
-      ),
+    return CardSection(
+      label: 'Flash workouts',
+      children: [
+        AppCard.rows(
+          children: [
+            for (final w in workouts)
+              FlashWorkoutRow(key: ValueKey(w.id), wod: w),
+          ],
+        ),
+      ],
     );
   }
 }

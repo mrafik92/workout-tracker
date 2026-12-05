@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../database/app_database.dart';
-import '../../database/daos/sessions_dao.dart';
 import '../../models/exercise_tracking_mode.dart';
 import '../../models/personal_record_entry.dart';
 import '../../models/weight_history_point.dart';
@@ -15,7 +14,6 @@ import '../../providers/user_profile_provider.dart';
 import '../../utils/constants.dart';
 import '../../widgets/glass_route.dart';
 import '../../widgets/ui/ui.dart';
-import '../history/session_detail_screen.dart';
 import 'exercise_history_screen.dart';
 import 'widgets/lift_goal_card.dart';
 import 'widgets/lift_goal_sheet.dart';
@@ -23,7 +21,6 @@ import 'widgets/lift_picker_sheet.dart';
 import 'widgets/lift_record_row.dart';
 import 'widgets/milestone_card.dart';
 import 'widgets/records_format.dart';
-import 'widgets/session_log.dart';
 
 class PersonalRecordsScreen extends ConsumerStatefulWidget {
   const PersonalRecordsScreen({super.key});
@@ -34,8 +31,6 @@ class PersonalRecordsScreen extends ConsumerStatefulWidget {
 }
 
 class _PersonalRecordsScreenState extends ConsumerState<PersonalRecordsScreen> {
-  // 0 = Goals, 1 = BW ratio (milestones), 2 = All lifts, 3 = Log
-  int _selectedSegment = 0;
   String _selectedRegion = 'All';
   String _searchQuery = '';
 
@@ -362,75 +357,68 @@ class _PersonalRecordsScreenState extends ConsumerState<PersonalRecordsScreen> {
     final muscleMap = muscleMapAsync.valueOrNull ?? const {};
 
     return Scaffold(
-      body: Column(
-        children: [
-          const ScreenHeader(title: 'Progress'),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpace.gutter,
-              0,
-              AppSpace.gutter,
-              AppSpace.md,
-            ),
-            child: Segmented<int>(
-              options: const [
-                SegmentOption(0, 'Goals'),
-                SegmentOption(1, 'BW ratio'),
-                SegmentOption(2, 'All lifts'),
-                SegmentOption(3, 'Log'),
-              ],
-              selected: _selectedSegment,
-              onChanged: (i) => setState(() => _selectedSegment = i),
-            ),
+      // Three pages under one title, switched by Instagram-style icon tabs
+      // or by swiping. The session log lives in Hub → History.
+      body: LargeTitleTabView(
+        title: 'Progress',
+        tabs: const [
+          AppTabItem(
+            'Goals',
+            icon: Icons.flag_outlined,
+            selectedIcon: Icons.flag_rounded,
           ),
-          Expanded(
-            child: MediaQuery.removePadding(
-              context: context,
-              removeTop: true,
-              child: switch (_selectedSegment) {
-                0 => _buildGoalsTab(
-                  context,
-                  records: records,
-                  prMap: prMap,
-                  goalsMap: goalsMap,
-                  allExercises: allExercises,
-                  exerciseById: exerciseById,
-                  muscleMap: muscleMap,
-                ),
-                1 => _buildMilestonesTab(
-                  context,
-                  records: records,
-                  prMap: prMap,
-                  allExercises: allExercises,
-                  exerciseById: exerciseById,
-                  goalsMap: goalsMap,
-                  muscleMap: muscleMap,
-                  milestonePrefs: milestonePrefs,
-                  bodyweightKg: bodyweightKg,
-                ),
-                2 => _buildAllLiftsTab(
-                  context,
-                  records: records,
-                  prMap: prMap,
-                  goalsMap: goalsMap,
-                  muscleMap: muscleMap,
-                ),
-                _ => const _EmbeddedSessionHistoryTab(),
-              },
-            ),
+          AppTabItem(
+            'BW ratio',
+            icon: Icons.balance_outlined,
+            selectedIcon: Icons.balance_rounded,
           ),
+          AppTabItem(
+            'All lifts',
+            icon: Icons.view_list_outlined,
+            selectedIcon: Icons.view_list_rounded,
+          ),
+        ],
+        pages: [
+          [
+            _buildGoalsTab(
+              context,
+              records: records,
+              prMap: prMap,
+              goalsMap: goalsMap,
+              allExercises: allExercises,
+              exerciseById: exerciseById,
+              muscleMap: muscleMap,
+            ),
+          ],
+          [
+            _buildMilestonesTab(
+              context,
+              records: records,
+              prMap: prMap,
+              allExercises: allExercises,
+              exerciseById: exerciseById,
+              goalsMap: goalsMap,
+              muscleMap: muscleMap,
+              milestonePrefs: milestonePrefs,
+              bodyweightKg: bodyweightKg,
+            ),
+          ],
+          [
+            _buildAllLiftsTab(
+              context,
+              records: records,
+              prMap: prMap,
+              goalsMap: goalsMap,
+              muscleMap: muscleMap,
+            ),
+          ],
         ],
       ),
     );
   }
 
-  /// List padding under the header: gutters, and room for the tab bar.
-  EdgeInsets _listPadding(BuildContext context) => EdgeInsets.fromLTRB(
-    AppSpace.gutter,
-    0,
-    AppSpace.gutter,
-    MediaQuery.of(context).padding.bottom + 96,
-  );
+  /// The screen gutters around a tab's content.
+  static const _gutters = EdgeInsets.symmetric(horizontal: AppSpace.gutter);
 
   // ── Segment 0: Pinned lift goals ────────────────────────────────────────────
 
@@ -475,108 +463,110 @@ class _PersonalRecordsScreenState extends ConsumerState<PersonalRecordsScreen> {
       ),
     );
 
-    return ListView(
-      padding: _listPadding(context),
-      children: [
-        GroupLabel(
-          'Lift goals',
-          trailing: TextAction(
-            label: 'Add goal',
-            icon: Icons.add_rounded,
-            dense: true,
-            onPressed: pickGoal,
-          ),
-        ),
-        if (goalEntries.isEmpty) ...[
-          AppCard(
-            child: EmptyState(
-              icon: Icons.flag_rounded,
-              title: 'Set targets for your key lifts',
-              message:
-                  'Pin a main lift to track it toward a target weight '
-                  'and reps.',
-              action: suggestedLifts.isEmpty
-                  ? SecondaryButton(
-                      label: 'Choose exercise',
-                      icon: Icons.add_rounded,
-                      expand: false,
-                      onPressed: pickGoal,
-                    )
-                  : null,
+    return SliverPadding(
+      padding: _gutters,
+      sliver: SliverList.list(
+        children: [
+          GroupLabel(
+            'Lift goals',
+            trailing: TextAction(
+              label: 'Add goal',
+              icon: Icons.add_rounded,
+              dense: true,
+              onPressed: pickGoal,
             ),
           ),
-          if (suggestedLifts.isNotEmpty) ...[
-            const SizedBox(height: AppSpace.md),
-            const GroupLabel('Quick set from your logged lifts'),
-            AppCard.rows(
-              children: [
-                for (final pr in suggestedLifts)
-                  ListRow(
-                    title: pr.exerciseName,
-                    subtitle: 'PR ${fmtKg(pr.maxWeightKg)} kg',
-                    chevron: false,
-                    trailing: Icon(
-                      Icons.add_rounded,
-                      size: 20,
-                      color: context.colors.accent,
-                    ),
-                    onTap: () => _promptGoalForExercise(
-                      context,
-                      exerciseId: pr.exerciseId,
-                      exerciseName: pr.exerciseName,
-                      existingPr: pr,
-                    ),
-                  ),
-              ],
-            ),
-          ],
-        ] else
-          for (final goal in goalEntries)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpace.cardGap),
-              child: Builder(
-                builder: (context) {
-                  final ex = exerciseById[goal.exerciseId];
-                  final pr = prMap[goal.exerciseId];
-                  final name =
-                      pr?.exerciseName ??
-                      ex?.name ??
-                      'Exercise #${goal.exerciseId}';
-                  final category = pr?.exerciseCategory ?? ex?.category ?? '';
-                  return LiftGoalCard(
-                    exerciseName: name,
-                    primaryMuscle: _primaryMuscleFor(
-                      goal.exerciseId,
-                      name,
-                      category,
-                      muscleMap,
-                    ),
-                    goal: goal,
-                    pr: pr,
-                    onEditGoal: () => _promptGoalForExercise(
-                      context,
-                      exerciseId: goal.exerciseId,
-                      exerciseName: name,
-                      existingPr: pr,
-                      existingGoal: goal,
-                    ),
-                    onOpenHistory: () => _openHistory(
-                      context,
-                      pr ??
-                          PersonalRecordEntry(
-                            exerciseId: goal.exerciseId,
-                            exerciseName: name,
-                            exerciseCategory: category,
-                            isTimed: false,
-                            maxWeightKg: 0,
-                            estimatedOneRm: 0,
-                          ),
-                    ),
-                  );
-                },
+          if (goalEntries.isEmpty) ...[
+            AppCard(
+              child: EmptyState(
+                icon: Icons.flag_rounded,
+                title: 'Set targets for your key lifts',
+                message:
+                    'Pin a main lift to track it toward a target weight '
+                    'and reps.',
+                action: suggestedLifts.isEmpty
+                    ? SecondaryButton(
+                        label: 'Choose exercise',
+                        icon: Icons.add_rounded,
+                        expand: false,
+                        onPressed: pickGoal,
+                      )
+                    : null,
               ),
             ),
-      ],
+            if (suggestedLifts.isNotEmpty) ...[
+              const SizedBox(height: AppSpace.md),
+              const GroupLabel('Quick set from your logged lifts'),
+              AppCard.rows(
+                children: [
+                  for (final pr in suggestedLifts)
+                    ListRow(
+                      title: pr.exerciseName,
+                      subtitle: 'PR ${fmtKg(pr.maxWeightKg)} kg',
+                      chevron: false,
+                      trailing: Icon(
+                        Icons.add_rounded,
+                        size: 20,
+                        color: context.colors.accent,
+                      ),
+                      onTap: () => _promptGoalForExercise(
+                        context,
+                        exerciseId: pr.exerciseId,
+                        exerciseName: pr.exerciseName,
+                        existingPr: pr,
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ] else
+            for (final goal in goalEntries)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpace.cardGap),
+                child: Builder(
+                  builder: (context) {
+                    final ex = exerciseById[goal.exerciseId];
+                    final pr = prMap[goal.exerciseId];
+                    final name =
+                        pr?.exerciseName ??
+                        ex?.name ??
+                        'Exercise #${goal.exerciseId}';
+                    final category = pr?.exerciseCategory ?? ex?.category ?? '';
+                    return LiftGoalCard(
+                      exerciseName: name,
+                      primaryMuscle: _primaryMuscleFor(
+                        goal.exerciseId,
+                        name,
+                        category,
+                        muscleMap,
+                      ),
+                      goal: goal,
+                      pr: pr,
+                      onEditGoal: () => _promptGoalForExercise(
+                        context,
+                        exerciseId: goal.exerciseId,
+                        exerciseName: name,
+                        existingPr: pr,
+                        existingGoal: goal,
+                      ),
+                      onOpenHistory: () => _openHistory(
+                        context,
+                        pr ??
+                            PersonalRecordEntry(
+                              exerciseId: goal.exerciseId,
+                              exerciseName: name,
+                              exerciseCategory: category,
+                              isTimed: false,
+                              maxWeightKg: 0,
+                              estimatedOneRm: 0,
+                            ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+        ],
+      ),
     );
   }
 
@@ -663,47 +653,40 @@ class _PersonalRecordsScreenState extends ConsumerState<PersonalRecordsScreen> {
       },
     );
 
-    final padding = _listPadding(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: EdgeInsets.symmetric(horizontal: padding.left),
-          child: GroupLabel(
-            'At ${fmtKg(bodyweightKg)} kg bodyweight',
-            trailing: TextAction(
-              label: 'Add lift',
-              icon: Icons.add_rounded,
-              dense: true,
-              onPressed: addLift,
+    return SliverPadding(
+      padding: _gutters,
+      sliver: SliverMainAxisGroup(
+        slivers: [
+          SliverToBoxAdapter(
+            child: GroupLabel(
+              'At ${fmtKg(bodyweightKg)} kg bodyweight',
+              trailing: TextAction(
+                label: 'Add lift',
+                icon: Icons.add_rounded,
+                dense: true,
+                onPressed: addLift,
+              ),
             ),
           ),
-        ),
-        Expanded(
-          child: ordered.isEmpty
-              ? ListView(
-                  padding: padding,
-                  children: [
-                    AppCard(
-                      child: EmptyState(
-                        icon: Icons.fitness_center_rounded,
-                        title: 'No lifts pinned',
-                        message:
-                            'Add a lift to compare its 1RM with your '
-                            'bodyweight.',
-                        action: SecondaryButton(
-                          label: 'Add lift',
-                          icon: Icons.add_rounded,
-                          expand: false,
-                          onPressed: addLift,
-                        ),
+          ordered.isEmpty
+              ? SliverToBoxAdapter(
+                  child: AppCard(
+                    child: EmptyState(
+                      icon: Icons.fitness_center_rounded,
+                      title: 'No lifts pinned',
+                      message:
+                          'Add a lift to compare its 1RM with your '
+                          'bodyweight.',
+                      action: SecondaryButton(
+                        label: 'Add lift',
+                        icon: Icons.add_rounded,
+                        expand: false,
+                        onPressed: addLift,
                       ),
                     ),
-                  ],
+                  ),
                 )
-              : ReorderableListView.builder(
-                  padding: padding,
-                  buildDefaultDragHandles: false,
+              : SliverReorderableList(
                   // No lifted shadow while dragging (no shadows in the kit).
                   proxyDecorator: (child, _, _) =>
                       Material(type: MaterialType.transparency, child: child),
@@ -751,8 +734,8 @@ class _PersonalRecordsScreenState extends ConsumerState<PersonalRecordsScreen> {
                     );
                   },
                 ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -891,166 +874,81 @@ class _PersonalRecordsScreenState extends ConsumerState<PersonalRecordsScreen> {
       ),
     );
 
-    final padding = _listPadding(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: EdgeInsets.symmetric(horizontal: padding.left),
-          child: TextField(
-            style: context.type.body,
-            onChanged: (v) => setState(() => _searchQuery = v),
-            decoration: const InputDecoration(
-              hintText: 'Search logged lifts',
-              prefixIcon: Icon(Icons.search_rounded, size: 20),
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverPadding(
+          padding: _gutters,
+          sliver: SliverToBoxAdapter(
+            child: TextField(
+              style: context.type.body,
+              onChanged: (v) => setState(() => _searchQuery = v),
+              decoration: const InputDecoration(
+                hintText: 'Search logged lifts',
+                prefixIcon: Icon(Icons.search_rounded, size: 20),
+              ),
             ),
           ),
         ),
-        const SizedBox(height: AppSpace.sm),
-        SizedBox(
-          height: 36,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: EdgeInsets.symmetric(horizontal: padding.left),
-            itemCount: _regions.length,
-            separatorBuilder: (_, _) => const SizedBox(width: AppSpace.sm),
-            itemBuilder: (_, i) => Choice(
-              label: _regions[i],
-              selected: _selectedRegion == _regions[i],
-              onSelected: (_) => setState(() => _selectedRegion = _regions[i]),
-            ),
-          ),
-        ),
-        const SizedBox(height: AppSpace.sm),
-        Expanded(
-          child: filtered.isEmpty
-              ? ListView(
-                  padding: padding,
-                  children: [
-                    records.isEmpty
-                        ? const EmptyState(
-                            icon: Icons.fitness_center_rounded,
-                            title: 'No logged lifts yet',
-                            message:
-                                'Finish a workout to see your records here.',
-                          )
-                        : const EmptyState(
-                            icon: Icons.search_rounded,
-                            title: 'No matching lifts',
-                            message: 'Try another name or muscle group.',
-                          ),
-                  ],
-                )
-              : ListView(
-                  padding: padding,
-                  children: [
-                    if (_searchQuery.trim().isNotEmpty) ...[
-                      const SizedBox(height: AppSpace.sm),
-                      AppCard.rows(
-                        children: [for (final r in filtered) row(r)],
-                      ),
-                    ] else
-                      for (final region in orderedRegions) ...[
-                        GroupLabel(
-                          region,
-                          trailing: Text(
-                            '${byRegion[region]!.length}',
-                            style: context.type.meta,
-                          ),
-                        ),
-                        AppCard.rows(
-                          children: [for (final r in byRegion[region]!) row(r)],
-                        ),
-                        const SizedBox(height: AppSpace.md),
-                      ],
-                  ],
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(top: AppSpace.sm),
+            child: SizedBox(
+              height: 36,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: _gutters,
+                itemCount: _regions.length,
+                separatorBuilder: (_, _) => const SizedBox(width: AppSpace.sm),
+                itemBuilder: (_, i) => Choice(
+                  label: _regions[i],
+                  selected: _selectedRegion == _regions[i],
+                  onSelected: (_) =>
+                      setState(() => _selectedRegion = _regions[i]),
                 ),
+              ),
+            ),
+          ),
+        ),
+        SliverPadding(
+          padding: _gutters,
+          sliver: SliverList.list(
+            children: [
+              if (filtered.isEmpty)
+                records.isEmpty
+                    ? const EmptyState(
+                        icon: Icons.fitness_center_rounded,
+                        title: 'No logged lifts yet',
+                        message: 'Finish a workout to see your records here.',
+                      )
+                    : const EmptyState(
+                        icon: Icons.search_rounded,
+                        title: 'No matching lifts',
+                        message: 'Try another name or muscle group.',
+                      )
+              else if (_searchQuery.trim().isNotEmpty) ...[
+                const SizedBox(height: AppSpace.lg),
+                AppCard.rows(children: [for (final r in filtered) row(r)]),
+              ] else
+                for (var i = 0; i < orderedRegions.length; i++) ...[
+                  // Hue's spacing: a clear gap above each group.
+                  SizedBox(height: i == 0 ? AppSpace.md : AppSpace.section),
+                  GroupLabel(
+                    orderedRegions[i],
+                    trailing: Text(
+                      '${byRegion[orderedRegions[i]]!.length}',
+                      style: context.type.meta,
+                    ),
+                  ),
+                  AppCard.rows(
+                    children: [
+                      for (final r in byRegion[orderedRegions[i]]!) row(r),
+                    ],
+                  ),
+                ],
+            ],
+          ),
         ),
       ],
-    );
-  }
-}
-
-// ─── Segment 3: Session log ──────────────────────────────────────────────────
-
-class _EmbeddedSessionHistoryTab extends ConsumerWidget {
-  const _EmbeddedSessionHistoryTab();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final sessionsAsync = ref.watch(sessionHistoryProvider);
-    final statsAsync = ref.watch(allSessionStatsProvider);
-    final t = context.type;
-
-    return sessionsAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Error: $e', style: t.meta)),
-      data: (entries) {
-        if (entries.isEmpty) {
-          return ListView(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpace.gutter),
-            children: const [
-              EmptyState(
-                icon: Icons.history_rounded,
-                title: 'No workout sessions logged yet',
-                message: 'Finished workouts show up here.',
-              ),
-            ],
-          );
-        }
-
-        final stats = statsAsync.asData?.value ?? {};
-        final now = DateTime.now();
-        final weekAgo = now.subtract(const Duration(days: 7));
-        final sessionsThisWeek = entries
-            .where((e) => !e.session.date.isBefore(weekAgo))
-            .length;
-        final totalPrs = stats.values.fold<int>(0, (sum, s) => sum + s.prCount);
-
-        // Group by month, newest first (entries already come newest first).
-        final months = <({DateTime month, List<SessionWithProgram> items})>[];
-        for (final e in entries) {
-          final d = e.session.date;
-          if (months.isEmpty ||
-              months.last.month.year != d.year ||
-              months.last.month.month != d.month) {
-            months.add((month: DateTime(d.year, d.month), items: []));
-          }
-          months.last.items.add(e);
-        }
-
-        return ListView(
-          padding: EdgeInsets.fromLTRB(
-            AppSpace.gutter,
-            0,
-            AppSpace.gutter,
-            MediaQuery.of(context).padding.bottom + 96,
-          ),
-          children: [
-            SessionLogSummary(
-              totalSessions: entries.length,
-              lastSevenDays: sessionsThisWeek,
-              totalPrs: totalPrs,
-            ),
-            for (final m in months) ...[
-              const SizedBox(height: AppSpace.md),
-              GroupLabel(fmtMonth(m.month)),
-              AppCard.rows(
-                children: [
-                  for (final entry in m.items)
-                    SessionLogRow(
-                      entry: entry,
-                      stats: stats[entry.session.id],
-                      onTap: () => Navigator.of(context).push(
-                        glassRoute(SessionDetailScreen(session: entry.session)),
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ],
-        );
-      },
     );
   }
 }

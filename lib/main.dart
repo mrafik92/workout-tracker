@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -186,6 +187,14 @@ void main() async {
   final prefs = await SharedPreferences.getInstance();
   final initialTheme = ThemeNotifier.preload(prefs);
 
+  // Draw under the status bar and the system navigation (gesture bar or
+  // buttons), as Instagram does. Never awaited: startup must not hang.
+  unawaited(
+    SystemChrome.setEnabledSystemUIMode(
+      SystemUiMode.edgeToEdge,
+    ).catchError((Object _) {}),
+  );
+
   runApp(
     ProviderScope(
       overrides: [
@@ -210,12 +219,37 @@ class WorkoutTrackerApp extends ConsumerWidget {
       themeMode: themeState.brightness == Brightness.dark
           ? ThemeMode.dark
           : ThemeMode.light,
+      // Clear system bars with icons in the theme's contrast, and no scrim
+      // behind three-button navigation, so content reaches the screen edge.
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: _systemBars(Theme.of(context).brightness),
+        child: child!,
+      ),
       home: const _AppStartup(),
       routes: {
         '/program-setup': (_) => const ProgramListScreen(autoPromptCreate: true),
       },
     );
   }
+}
+
+/// Transparent status and navigation bars with no contrast scrim, icons
+/// light on the dark theme and dark on the light one.
+SystemUiOverlayStyle _systemBars(Brightness brightness) {
+  const clear = Color(0x00000000);
+  final icons = brightness == Brightness.dark
+      ? Brightness.light
+      : Brightness.dark;
+  return SystemUiOverlayStyle(
+    statusBarColor: clear,
+    statusBarIconBrightness: icons,
+    statusBarBrightness: brightness,
+    systemStatusBarContrastEnforced: false,
+    systemNavigationBarColor: clear,
+    systemNavigationBarDividerColor: clear,
+    systemNavigationBarIconBrightness: icons,
+    systemNavigationBarContrastEnforced: false,
+  );
 }
 
 // Handles first-launch seeding before showing the main UI
