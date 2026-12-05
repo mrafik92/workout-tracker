@@ -160,8 +160,9 @@ void main() {
         final prefs = await SharedPreferences.getInstance();
         expect(prefs.getBool(feature.prefsKey), isTrue);
 
-        // Tapping the row's title turns it back off.
-        await tester.tap(find.text(feature.label));
+        // Tapping the row turns it back off. (With the flag on, Tracking
+        // has a "Fasting" row too, so tap the Labs row by its subtitle.)
+        await tester.tap(find.text(feature.description));
         await tester.pumpAndSettle();
         expect(container.read(featureEnabledProvider(feature)), isFalse);
         expect(tester.widget<Switch>(switchFinder).value, isFalse);
