@@ -9,6 +9,7 @@ import '../../providers/database_provider.dart';
 import '../../providers/flash_workouts_providers.dart';
 import '../../services/notification_service.dart';
 import '../../widgets/glass_route.dart';
+import '../../widgets/session_route.dart';
 import '../../widgets/reminder_schedule_picker.dart';
 import '../../widgets/ui/ui.dart';
 import '../log/active_session_screen.dart';
@@ -364,7 +365,8 @@ class _FlashWorkoutSheetState extends State<_FlashWorkoutSheet> {
               semanticLabel: 'Set-up time',
               onDecrement: _setupSeconds > 0
                   ? () => setState(
-                      () => _setupSeconds = (_setupSeconds - 15).clamp(0, 300))
+                      () => _setupSeconds = (_setupSeconds - 15).clamp(0, 300),
+                    )
                   : null,
               onIncrement: _setupSeconds < 300
                   ? () => setState(() => _setupSeconds += 15)
@@ -434,9 +436,12 @@ class _FlashWorkoutTileState extends ConsumerState<_FlashWorkoutTile> {
       return;
     }
     unawaited(HapticFeedback.mediumImpact());
-    await Navigator.of(
-      context,
-    ).push(glassRoute(ActiveSessionScreen(result: result)));
+    await Navigator.of(context).push(
+      sessionRoute(
+        ActiveSessionScreen(result: result),
+        origin: globalRectOf(context),
+      ),
+    );
     await _checkProgress();
   }
 
