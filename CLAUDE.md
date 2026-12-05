@@ -54,9 +54,10 @@ lib/
   screens/<feature>/   screens + screens/<feature>/widgets/
   widgets/ui/          the component kit (import ui.dart): AppCard, buttons, fields, selection, ListRow,
                        ScreenHeader, AppTabBar, AppSheet, dialogs, EmptyState, charts
-  widgets/             other shared UI (GlassRoute transition, CelebrationOverlay, body map, reminder picker)
+  widgets/             other shared UI (GlassRoute and sessionRoute transitions, CelebrationOverlay, body map,
+                       reminder picker)
   theme/app_theme.dart the single theme file: AppColors (dark + light), AppTypography, AppSpace, AppRadius,
-                       AppThemeData; ThemeNotifier (brightness only) in providers/theme_provider.dart
+                       AppMotion, AppThemeData; ThemeNotifier (brightness only) in providers/theme_provider.dart
   utils/constants.dart muscle taxonomy (kMusclesByRegion), volume landmarks, prefs-key prefixes; re-exports catalog + sync_ids
 ```
 
@@ -69,15 +70,15 @@ lib/
   `ref.refreshOn(const [DataScope.sessions, …])` (`providers/data_changes_provider.dart`) for the tables
   it reads, so it refreshes after any write. Screens don't `ref.invalidate` DB-backed providers after
   writing; only providers backed by SharedPreferences still need that.
-- **Active session** (`lib/screens/log/`) is the most complex area. It shows one stage at a time (Lift,
-  Rest, Hold, Set up, Finish) on the always-dark session theme, inside a `StateFlood`, with the whole
+- **Active session** (`lib/screens/log/`) is the most complex area. It shows one stage at a time (Ready,
+  Lift, Rest, Hold, Set up, Finish) on the always-dark session theme, inside a `StateFlood`, with the whole
   workout in a pull-up plan sheet. `ActiveSessionController` (~830 lines) holds the session's rules
   (cursors, stage, completion, advance, skip/reorder/remove, save/resume, finish rows) as plain,
   unit-tested Dart; the ~3.2k-line `active_session_screen.dart` state class keeps timers, audio, the
   workout-status notification, sheets and DB work; the stage views in `screens/log/widgets/` are
   logic-free. **Read [`lib/screens/log/ARCHITECTURE.md`](lib/screens/log/ARCHITECTURE.md) before touching
-  it.** That file covers the stages and the flood, index-based completion, reorder clamping, and the
-  resume rules.
+  it.** That file covers the stages and the flood, Ready, the motion rules, index-based completion,
+  reorder clamping, and the resume rules.
 
 ## Domain rules that bite
 
@@ -155,6 +156,9 @@ lib/
   hard-code hex, `Colors.*`, an ad-hoc alpha colour, a `fontSize` or an off-scale padding in a screen; add
   a token instead. Both themes must work: `test/theme_contrast_test.dart` holds text and meaning colours
   at WCAG AA (4.5:1) on `surface` and `background` in dark and light.
+- Motion: durations and curves come only from `AppMotion`, and every animation is a cut when
+  `MediaQuery.disableAnimationsOf(context)` is true (`AppMotion.of`). Test animated widgets with
+  reduced motion on.
 - Destructive actions ask first with `showAppConfirm(..., destructive: true)`.
 - New screen widgets go in `screens/<feature>/widgets/` as public classes. Keep them presentational, with
   data in and callbacks out.

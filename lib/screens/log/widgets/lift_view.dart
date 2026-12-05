@@ -180,7 +180,9 @@ class LiftView extends StatelessWidget {
 
   // Text sizes the app scale does not carry (design: lift.html).
   static const double _titleSize = 24;
-  static const double _doneLabelSize = 30;
+
+  /// The Done word's size (the Ready view's Start and Resume share it).
+  static const double doneLabelSize = 30;
 
   @override
   Widget build(BuildContext context) {
@@ -198,7 +200,7 @@ class LiftView extends StatelessWidget {
               label: doneLabel,
               subLabel: doneSubLabel,
               height: compact ? compactDoneHeight : doneHeight,
-              labelSize: _doneLabelSize,
+              labelSize: doneLabelSize,
               onPressed: onDone,
             ),
           ],

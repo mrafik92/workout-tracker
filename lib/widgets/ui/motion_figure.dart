@@ -9,7 +9,8 @@ import '../../theme/app_theme.dart';
 /// docs/specs/2026-12-04-exercise-motion.md). It sits on a `surfaceHigh`
 /// inset, loops [motion] while [animate] is true, and holds the end of the
 /// rep as a still otherwise (and whenever the system asks for reduced
-/// motion). Near-side limbs are `text`, the far side recedes, the target
+/// motion). With [plays] set it performs that many reps and then holds the
+/// still. Near-side limbs are `text`, the far side recedes, the target
 /// limbs are `accent`, and equipment is drawn quietly in between.
 class MotionFigure extends StatefulWidget {
   const MotionFigure({
@@ -20,6 +21,7 @@ class MotionFigure extends StatefulWidget {
     this.radius = AppRadius.control,
     this.semanticLabel,
     this.style = FigureStyle.mannequin,
+    this.plays,
   });
 
   final ExerciseMotion motion;
@@ -27,6 +29,10 @@ class MotionFigure extends StatefulWidget {
   /// Solid mannequin (the default) or the original stick figure.
   final FigureStyle style;
   final bool animate;
+
+  /// How many reps to perform before holding the still (Ready's rows play
+  /// one as they land). Null loops for as long as [animate] is true.
+  final int? plays;
 
   /// Square side. Null fills the parent's width as a square.
   final double? size;
@@ -52,6 +58,11 @@ class _MotionFigureState extends State<MotionFigure>
     if (!identical(old.motion, widget.motion) || old.style != widget.style) {
       _layout = MotionLayout.of(widget.motion, style: widget.style);
     }
+    if (old.plays != widget.plays || !identical(old.motion, widget.motion)) {
+      // A new count (or a new exercise) plays afresh.
+      _clock.stop();
+      _played = false;
+    }
   }
 
   @override
@@ -60,14 +71,24 @@ class _MotionFigureState extends State<MotionFigure>
     _sync();
   }
 
+  /// Whether the [MotionFigure.plays] reps have been started.
+  bool _played = false;
+
   void _sync() {
-    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    final run = widget.animate && !reduce;
+    final run = widget.animate && !AppMotion.reduced(context);
     _clock.duration = Duration(milliseconds: widget.motion.periodMs);
-    if (run && !_clock.isAnimating) {
+    if (!run) {
+      if (_clock.isAnimating) _clock.stop();
+      return;
+    }
+    if (_clock.isAnimating) return;
+    final plays = widget.plays;
+    if (plays == null) {
       _clock.repeat();
-    } else if (!run && _clock.isAnimating) {
-      _clock.stop();
+    } else if (!_played && plays > 0) {
+      _played = true;
+      // Ends with the clock stopped, so the painter shows the still.
+      _clock.repeat(count: plays);
     }
   }
 
