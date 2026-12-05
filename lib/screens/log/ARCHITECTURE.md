@@ -5,9 +5,11 @@ the screen the user drives while performing a workout: logging sets, resting,
 reordering exercises, swapping/adding exercises, and finishing the session.
 
 Since the session loop (spec `docs/specs/2026-12-04-active-session-phone-stays-down.md`,
-plan tickets S9 to S12) the screen shows **one stage at a time** (Lift, Rest, Hold,
-Set up, Finish): a top bar, then the view for the current stage inside a
-`StateFlood`. The whole workout lives in a pull-up plan sheet. The old card list
+plan tickets S9 to S12) the screen shows **one stage at a time** (Ready, Lift, Rest,
+Hold, Set up, Finish): a top bar, then the view for the current stage inside a
+`StateFlood`. Ready, the stage before the first set, and the way the stages move
+come from `docs/specs/2026-12-05-session-ready-and-motion.md`; see "Ready" and
+"Motion" below. The whole workout lives in a pull-up plan sheet. The old card list
 (exercise and circuit cards, set rows, the rest pill, the RIR sheet flow, the PR
 and workout-complete overlays) is gone. See "Stages and the flood" below.
 
@@ -41,7 +43,8 @@ lib/screens/log/
     plan_sheet.dart              # PlanSheet: the whole workout as a pull-up sheet (plan button)
     finish_view.dart             # FinishView: time, sets, volume, changes, new bests, Save workout
     countdown_overlay.dart       # CountdownOverlay: 3-2-1 before a timed station that no Set up precedes
-    resume_prompt_overlay.dart   # ResumePromptOverlay: resume / restart / discard panel
+    ready_view.dart              # ReadyView: the workout before Start, or its resume form
+    stage_motion.dart            # RiseThenDrain (a Rest/Set up level that rises, then drains) + RevealCurtain (chalk after Start)
     coaching_note_popover.dart   # showCoachingNote: the coaching note, popped when an exercise starts
     session_common.dart          # ActionTile (action-sheet row) + suggestionText
     numeric_keypad.dart          # In-app keypad sheet for weight / reps / duration
@@ -81,7 +84,7 @@ rule that changes it. It has no Flutter or Riverpod dependency, so
 by `// ──` banner comments:
 
 - **State fields**: history/PR maps (`_lastSets`, `_prData`, `_prBestReps`,
-  `_prDurationData`), the stage timers, audio, and resume-prompt state.
+  `_prDurationData`), the stage timers, audio, and Ready state (`_resumeForm`, `_savedAtMs`).
 - **Lifecycle / Load**: init, app-lifecycle handling, loading history and PRs,
   building the initial set values, and resume restore (`_s.applyProgress`).
 - **Done set / PR / RIR**: `_onDoneSet` calls `_s.advanceAfterDoneSet`, checks
@@ -121,7 +124,8 @@ constructor parameters and callbacks** (e.g. `LiftView.onDone`, `RestView.onAdju
   `ReorderableListView` and is preserved across swaps.
 - `CardState` — `active | completed | upcoming`, derived by `ActiveSessionController.cardStateFor(i)`
   (the plan sheet's rows use it).
-- `SessionStage` — `lift | rest | hold | setUp | finish`, held by the controller.
+- `SessionStage` — `ready | lift | rest | hold | setUp | finish`, held by the controller. A new
+  session begins in `ready`; `ActiveSessionController.start()` leaves it once.
 
 ## Stages and the flood
 
@@ -130,7 +134,8 @@ the screen moves it and runs the timers. What each stage shows:
 
 | Stage | View | Flood | Entered | Leaves |
 |---|---|---|---|---|
-| Lift | `LiftView` (weighted, bodyweight, timed; circuits add `CircuitStrip`) | none | start, end of a rest | Done (or Start for a timed set) |
+| Ready | `ReadyView` (no top bar), or its resume form | none | a new session opens; saved progress opens without `autoResume` | Start / Resume, or close (pops, nothing saved) |
+| Lift | `LiftView` (weighted, bodyweight, timed; circuits add `CircuitStrip`) | none | Start, end of a rest | Done (or Start for a timed set) |
 | Rest | `RestView` | `rest`, or `best` when the set was a new best | a set with `restStageSeconds > 0` | zero, or the primary button |
 | Hold | `HoldView` | `hold`, rising to the target | Start (or the circuit autopilot) | Stop / a tap anywhere / the target |
 | Set up | `SetUpView` | `setUp`, draining | after a rest that has `setupSeconds` waiting, or straight after the set when there is no rest | zero (go sound), "I'm ready", or −15 to zero |
@@ -143,8 +148,11 @@ the screen moves it and runs the timers. What each stage shows:
   for text under a flood find two widgets and tap `.first` with
   `warnIfMissed: false`.
 - **One animation drives the level**: `_level` (an `AnimationController`).
-  Rest drains it from `left / total` to 0 over `left` seconds (`_drainLevel`,
-  again after ±15); Hold fills it from 0 to 1 over the target. The countdown
+  Rest and Set up first rise to `left / total` over `AppMotion.rise` and then
+  drain linearly to 0, reaching it exactly at the end time (`_drainLevel` with
+  a `RiseThenDrain` simulation; again after ±15, keeping what is left of a
+  rise); Hold fills it from 0 to 1 over the target, and Hold → Rest rises from
+  where the hold left it. The countdown
   text is ticked once a second by `_stageTimer` / `_exerciseTicker`; only the
   clip moves between ticks.
 - **Rest** counts down by ticks and re-reads `_stageEndsAt` when the app comes
@@ -209,8 +217,13 @@ the screen moves it and runs the timers. What each stage shows:
   workout" calls `_finish`, which saves `completedSetRows` and pops; the
   review sheet and the workout-complete overlay are gone. "Back to the
   workout" goes to Lift, or opens the plan when nothing is left to lift.
-- **Resume**: the stage and its end time are saved with the progress. A rest
-  or set-up with time left resumes into that stage; anything else is Lift.
+- **Resume**: the stage, its end time and the start time (`startedAtMs`)
+  are saved with the progress. Saved progress opens on Ready's resume form
+  (`_resumeForm`: "Paused N min ago", sets done / left, time so far, Resume,
+  Start over, Discard); `autoResume: true` (the Resume button on a Today or
+  flash card) skips it. A rest or set-up with time left resumes into that
+  stage; anything else is Lift. The elapsed time counts from `startedAtMs`
+  (from the resume when a blob has none).
   The set-up that follows a resumed rest is not saved: `_setupAfterResumedRest`
   reads it back from the cursor (a rest that ends at the start of a new item
   whose exercise differs from the item before it).
@@ -224,6 +237,49 @@ the screen moves it and runs the timers. What each stage shows:
   Hold (any tap there stops the set). The flood builds the view twice, so
   two figures loop; both start in the same frame and stay in step. Plan rows
   get still thumbnails (`_planThumbnail`).
+
+## Ready
+
+Ready (`SessionStage.ready`, `ReadyView`) is the first stage: context line,
+title, exercises / sets / "Minutes, about", one `PlanRow`
+per exercise with its change marker, and Start in Done's place with
+"First: …" under it. The rules are pure controller functions
+(`markerFor`, `readySummary`, `readyFirstLine`,
+`resumeLine`, `estimateMinutes`). **Before Start nothing is saved, notified
+or logged and no coaching note pops** (`_onReady` gates `_saveProgress`,
+`_updateNotification` and the coaching note); the wake lock is held. Edit
+plan opens the plan sheet; its edits only change the plan. Start
+(`_startWorkout`) calls `_s.start()`, sets the start time, plays the heavy
+haptic and go sound, shows the first notification, saves, and arms the
+400 ms Done guard, since Done sits where Start was.
+
+## Motion
+
+Timings come only from `AppMotion` (`lib/theme/app_theme.dart`): `quick`,
+`rise`, `settle`, `enter`, `exit`, `count`, `stagger`, and the curves
+`weight` (arriving) and `drain` (leaving); timers stay `Curves.linear`.
+Every animation is a cut when `MediaQuery.disableAnimationsOf` is true
+(`AppMotion.of` / `AppMotion.reduced`), and nothing delays a tap.
+
+- **Route**: `sessionRoute(page, origin:)` (`lib/widgets/session_route.dart`)
+  grows the iron ground from the pressed button's rectangle on enter and
+  lets the top edge fall on leave. The four places that open the session
+  use it; everything else keeps `glassRoute`.
+- **Start / Resume**: `_playReveal` holds Ready (`_heldReady`) under the
+  chalk (`RevealCurtain`) while it rises, swaps to the first stage at full,
+  then drains. Input is absorbed during the rise only.
+- **Stage views** fade in on a stage change (`_viewFade`, `quick`); a set
+  change inside Lift does not fade.
+- **Both flood copies must show the same frame.** Animations inside a view
+  run once per copy: drive them from one controller passed in (as
+  `_viewFade`) or from state created on the same frame with the same inputs
+  (`CountUp`, the new-best swell, the top bar's segment fill).
+- **Views**: numerals roll their changed digits (`RollingNumeral` in
+  `NumeralStepper`); Finish counts up (`CountUp`); the new-best headline
+  swells once (`RestView.newBestSwellDelay` = `rise`, so it waits for the
+  flood); Ready's rows arrive `stagger` apart and their figures start
+  moving as they land and keep moving (a done row holds still).
+- The debug gallery's "Session motion" page plays each item on demand.
 
 ## The notification
 

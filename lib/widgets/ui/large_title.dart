@@ -23,6 +23,8 @@ import 'chrome.dart' show AppTabItem;
 /// out from under the status bar, with [MorphingAction.barTitle] beside it,
 /// as Hue keeps its whole-home switch in view. Scrolling back reverses it;
 /// a scroll that stops halfway through the morph snaps to the nearer end.
+/// [MorphingAction.avatar] flies a round avatar to the bar's top right the
+/// same way (Hub's profile).
 ///
 /// For a screen of several swipeable pages under one title (Progress), use
 /// [LargeTitleTabView] instead.
@@ -44,7 +46,7 @@ class LargeTitleScrollView extends StatefulWidget {
   /// tall as the status bar plus the top row.
   final Widget? background;
 
-  /// One `meta` line above the large title (the date on Train).
+  /// One optional `meta` line above the large title.
   final String? meta;
 
   /// A round [IconAction] at the start of the top row.
@@ -73,6 +75,7 @@ class _MorphData {
     required this.icon,
     required this.barTitle,
     required this.onPressed,
+    this.flyer,
   });
 
   final String label;
@@ -80,6 +83,10 @@ class _MorphData {
   final IconData icon;
   final String? barTitle;
   final VoidCallback onPressed;
+
+  /// For [MorphingAction.avatar]: the avatar, which flies to the end of
+  /// the bar unchanged instead of turning into a pill.
+  final Widget? flyer;
 }
 
 class _LargeTitleScrollViewState extends State<LargeTitleScrollView> {
@@ -284,21 +291,29 @@ class _LargeTitleScrollViewState extends State<LargeTitleScrollView> {
     ];
 
     if (action != null && actionRect != null && p > 0) {
-      // Where the compact pill lands: the end of the bar, centred.
-      final compact = TextPainter(
-        text: TextSpan(text: action.compactLabel, style: t.button),
-        maxLines: 1,
-        textDirection: Directionality.of(context),
-        textScaler: MediaQuery.textScalerOf(context),
-      )..layout();
-      final pillWidth =
-          AppSpace.lg + _iconSize + AppSpace.xs + compact.width + AppSpace.lg;
-      compact.dispose();
+      // Where it lands: the end of the bar, centred. An avatar keeps its
+      // size; a button becomes a compact pill.
+      final Size landed;
+      if (action.flyer != null) {
+        landed = actionRect.size;
+      } else {
+        final compact = TextPainter(
+          text: TextSpan(text: action.compactLabel, style: t.button),
+          maxLines: 1,
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout();
+        landed = Size(
+          AppSpace.lg + _iconSize + AppSpace.xs + compact.width + AppSpace.lg,
+          _pillHeight,
+        );
+        compact.dispose();
+      }
       final target = Rect.fromLTWH(
-        width - AppSpace.gutter - pillWidth,
-        top + (LargeTitleScrollView.barHeight - _pillHeight) / 2,
-        pillWidth,
-        _pillHeight,
+        width - AppSpace.gutter - landed.width,
+        top + (LargeTitleScrollView.barHeight - landed.height) / 2,
+        landed.width,
+        landed.height,
       );
       final rect = Rect.lerp(actionRect.shift(Offset(0, -offset)), target, e)!;
       final titleShown = ((p - 0.5) * 2).clamp(0.0, 1.0);
@@ -331,7 +346,9 @@ class _LargeTitleScrollViewState extends State<LargeTitleScrollView> {
         ..add(
           Positioned.fromRect(
             rect: rect,
-            child: _MorphPill(data: action, morph: e),
+            child: action.flyer != null
+                ? _MorphAvatar(data: action)
+                : _MorphPill(data: action, morph: e),
           ),
         );
     }
@@ -414,6 +431,27 @@ class _MorphPill extends StatelessWidget {
   }
 }
 
+/// An avatar on its way to the end of the bar: itself, tappable.
+class _MorphAvatar extends StatelessWidget {
+  const _MorphAvatar({required this.data});
+
+  final _MorphData data;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: data.label,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: data.onPressed,
+        child: FittedBox(child: data.flyer),
+      ),
+    );
+  }
+}
+
 class _MorphScope extends InheritedWidget {
   const _MorphScope({required this.state, required super.child});
 
@@ -425,12 +463,15 @@ class _MorphScope extends InheritedWidget {
 
 /// The screen's primary button, which flies into the top bar of the
 /// enclosing [LargeTitleScrollView] as a compact pill when it scrolls up
-/// to the top (the Train screen's "Start workout" becomes "▶ Start").
+/// to the top (the Today screen's "Start workout" becomes "▶ Start").
 /// Outside a [LargeTitleScrollView] it is just [child].
 ///
 /// [child] is the button as it sits in its card (a [PrimaryButton]); give
 /// the same [onPressed] here, which the pill calls. [label] must match the
-/// button's label so the hand-over is seamless. One per screen.
+/// button's label so the hand-over is seamless.
+///
+/// [MorphingAction.avatar] instead flies a round avatar, unchanged, to the
+/// end of the bar (Hub's profile). One morphing action per screen.
 class MorphingAction extends StatefulWidget {
   const MorphingAction({
     super.key,
@@ -440,7 +481,24 @@ class MorphingAction extends StatefulWidget {
     this.barTitle,
     required this.onPressed,
     required this.child,
-  });
+  }) : avatar = false;
+
+  /// A round avatar ([child], an [IconTile] or a photo) that flies to the
+  /// top right of the bar as it scrolls up, and back. [label] is what
+  /// screen readers say for it there ("Profile"); [onPressed] is what a
+  /// tap on it does in the bar.
+  const MorphingAction.avatar({
+    super.key,
+    required this.label,
+    this.barTitle,
+    required this.onPressed,
+    required this.child,
+  }) : compactLabel = label,
+       icon = Icons.person_rounded,
+       avatar = true;
+
+  /// Flies [child] itself rather than turning into a pill.
+  final bool avatar;
 
   /// The full button's label ("Start workout").
   final String label;
@@ -471,6 +529,7 @@ class _MorphingActionState extends State<MorphingAction>
     icon: widget.icon,
     barTitle: widget.barTitle,
     onPressed: widget.onPressed,
+    flyer: widget.avatar ? widget.child : null,
   );
 
   // Stay alive while scrolled far away, so the pill keeps working.

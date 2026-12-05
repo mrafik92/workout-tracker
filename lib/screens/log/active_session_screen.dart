@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:drift/drift.dart' show Value;
 import '../../database/app_database.dart';
-import '../../models/workout_progress.dart';
 import '../../services/notification_service.dart';
 import '../../services/screen_wake_lock.dart';
 import '../../services/workout_progress_store.dart';
@@ -38,7 +38,8 @@ import 'widgets/rest_view.dart';
 import 'widgets/rir_row.dart';
 import 'widgets/session_top_bar.dart';
 import 'widgets/set_up_view.dart';
-import 'widgets/resume_prompt_overlay.dart';
+import 'widgets/stage_motion.dart';
+import 'widgets/ready_view.dart';
 import 'widgets/countdown_overlay.dart';
 import 'widgets/coaching_note_popover.dart';
 
@@ -75,10 +76,11 @@ class ActiveSessionScreen extends ConsumerStatefulWidget {
 }
 
 class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
-    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+    with WidgetsBindingObserver, TickerProviderStateMixin {
   // ── Data maps ─────────────────────────────────────────────────────────────────
   /// Session items, logged values, cursors and the rules that move them.
-  final ActiveSessionController _s = ActiveSessionController();
+  /// Replaced by a fresh one on "Start over".
+  ActiveSessionController _s = ActiveSessionController();
   final Map<int, List<WorkoutSet>> _lastSets = {};
   final Map<int, double?> _prData = {};
   final Map<int, int> _prBestReps = {};
@@ -94,12 +96,36 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   /// between the once-a-second rebuilds.
   late final AnimationController _level = AnimationController(vsync: this);
 
+  /// How long the rise at the start of the current Rest or Set up lasts
+  /// (motion spec §5): the level runs [RiseThenDrain] and is still rising
+  /// while its elapsed time is under this. Null when the level only drains.
+  Duration? _riseLength;
+
+  // ── Stage motion (motion spec §5) ──────────────────────────────────────────────
+  /// The stage views fade in over [AppMotion.quick] on a stage change. One
+  /// controller, so both copies under the flood show the same frame.
+  late final AnimationController _viewFade =
+      AnimationController(vsync: this, value: 1);
+
+  /// The chalk over Ready after Start or Resume: rises to 1, then drains
+  /// back to 0 from the first stage.
+  late final AnimationController _reveal = AnimationController(vsync: this);
+
+  /// True while the chalk is on screen (rising or draining).
+  bool _revealing = false;
+
+  /// True while the chalk rises: input is ignored, for this part only.
+  bool _revealRising = false;
+
+  /// The last Ready view built, and the one held on screen under the rising
+  /// chalk (the session has already started; the view swaps at full).
+  Widget? _lastReady;
+  Widget? _heldReady;
+
   /// The set the Rest stage reports on ("Set 2 logged", "New best"), and
   /// the one its RIR row writes to. Null after a resume into a rest.
   _LoggedSet? _lastLogged;
 
-  /// When the session screen opened, for the elapsed time in the top bar.
-  final DateTime _openedAt = DateTime.now();
 
   late final ScreenWakeLock _wakeLock = ref.read(screenWakeLockProvider);
 
@@ -135,8 +161,26 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
 
   @override
   void setState(VoidCallback fn) {
+    final before = _shownStage;
     super.setState(fn);
     _planRevision.value++;
+    final after = _shownStage;
+    if (before != after) _fadeInStage(before, after);
+  }
+
+  /// Fades the new stage's view in (motion spec §5, `quick`). Leaving or
+  /// arriving on Ready does not fade: Ready has its own arrival, and Start
+  /// swaps under the chalk. A set change inside Lift is no stage change.
+  void _fadeInStage(SessionStage before, SessionStage after) {
+    if (_loading ||
+        before == SessionStage.ready ||
+        after == SessionStage.ready ||
+        AppMotion.reduced(context)) {
+      _viewFade.value = 1;
+      return;
+    }
+    _viewFade.duration = AppMotion.quick;
+    _viewFade.forward(from: 0);
   }
 
   // ── Stage timer (Rest and Set up) ──────────────────────────────────────────────
@@ -177,10 +221,18 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   Timer? _countdownTimer;
   DateTime? _exerciseStartTime;
 
-  // ── Resume prompt ──────────────────────────────────────────────────────────────
-  bool _showResumePrompt = false;
+  // ── Ready ──────────────────────────────────────────────────────────────────────
+  /// True while Ready shows its resume form: the saved progress is applied
+  /// to [_s] (so the rows show what was logged), but the session has not
+  /// resumed yet. Nothing is saved or notified until Resume.
+  bool _resumeForm = false;
+
+  /// When the saved progress was saved, for "Paused 25 min ago".
   int? _savedAtMs;
-  WorkoutProgress? _pendingResume;
+
+  /// True on Ready, before Start or Resume: nothing is logged, saved or
+  /// notified, and no coaching note pops (spec 2026-12-05 §3).
+  bool get _onReady => _resumeForm || _s.stage == SessionStage.ready;
 
   // ── Lifecycle ─────────────────────────────────────────────────────────────────
 
@@ -202,6 +254,8 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     _countdownTimer?.cancel();
     _doneGuardTimer?.cancel();
     _level.dispose();
+    _viewFade.dispose();
+    _reveal.dispose();
     _planRevision.dispose();
     _sound.dispose();
     NotificationService.cancelRestTimerAlert();
@@ -245,23 +299,10 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     final db = ref.read(databaseProvider);
     final wodId = widget.result.wodTemplate.id;
 
-    final slotsNeeded = <int, int>{};
-    for (final item in widget.result.items) {
-      switch (item) {
-        case StandaloneWodExercise(:final entry):
-          slotsNeeded[entry.templateExercise.id] = entry.templateExercise.targetSets;
-        case WodCircuit(:final rounds, :final exercises):
-          for (final e in exercises) {
-            slotsNeeded[e.templateExercise.id] = rounds;
-          }
-      }
-    }
-
     for (final entry in widget.result.allExercises) {
-      final te = entry.templateExercise;
-      final exerciseId = te.exerciseId;
-      final lastSets = await db.setsDao.getLastSetsForExerciseInWod(exerciseId, wodId);
-      _lastSets[exerciseId] = lastSets;
+      final exerciseId = entry.templateExercise.exerciseId;
+      _lastSets[exerciseId] =
+          await db.setsDao.getLastSetsForExerciseInWod(exerciseId, wodId);
       switch (entry.exercise.mode) {
         case ExerciseTrackingMode.timed:
           _prDurationData[exerciseId] =
@@ -277,6 +318,53 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
                 await db.setsDao.getBestRepsAtWeight(exerciseId, pr);
           }
       }
+    }
+
+    _seedSession();
+
+    final saved =
+        await WorkoutProgressStore.load(widget.result.wodTemplate.id);
+    if (!mounted) return;
+    if (saved == null) {
+      // A new session: Ready, with nothing saved or notified until Start.
+      setState(() => _loading = false);
+      return;
+    }
+    _savedAtMs = saved.savedAtMs;
+    _s.applyProgress(saved);
+    if (widget.autoResume) {
+      // The Resume button on a card already was the decision: straight to
+      // the saved stage.
+      _s.startedAtMs ??= DateTime.now().millisecondsSinceEpoch;
+      await _refreshAllPrBaselines(notify: false);
+      if (!mounted) return;
+      setState(() => _loading = false);
+      _restoreStage();
+    } else {
+      setState(() {
+        _loading = false;
+        _resumeForm = true;
+      });
+    }
+  }
+
+  /// Fills [_s] with the planned items and their prefilled set values (from
+  /// the last session and the suggestions), as a new session begins.
+  void _seedSession() {
+    final slotsNeeded = <int, int>{};
+    for (final item in widget.result.items) {
+      switch (item) {
+        case StandaloneWodExercise(:final entry):
+          slotsNeeded[entry.templateExercise.id] = entry.templateExercise.targetSets;
+        case WodCircuit(:final rounds, :final exercises):
+          for (final e in exercises) {
+            slotsNeeded[e.templateExercise.id] = rounds;
+          }
+      }
+    }
+    for (final entry in widget.result.allExercises) {
+      final te = entry.templateExercise;
+      final lastSets = _lastSets[te.exerciseId] ?? const <WorkoutSet>[];
       final numSets = slotsNeeded[te.id] ?? te.targetSets;
       final isTimed = entry.exercise.isTimedMode;
       final isBw = entry.exercise.isBodyweightReps;
@@ -308,26 +396,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       });
     }
 
-    // Build mutable session items from the original result
     _s.addPlannedItems(widget.result);
-
-    final saved =
-        await WorkoutProgressStore.load(widget.result.wodTemplate.id);
-    if (saved != null) {
-      _savedAtMs = saved.savedAtMs;
-      _pendingResume = saved;
-      if (widget.autoResume) {
-        _s.applyProgress(saved);
-        await _refreshAllPrBaselines(notify: false);
-        setState(() { _loading = false; _pendingResume = null; });
-        _restoreStage();
-      } else {
-        setState(() { _loading = false; _showResumePrompt = true; });
-      }
-    } else {
-      setState(() => _loading = false);
-      _updateNotification();
-    }
   }
 
 
@@ -470,9 +539,9 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   void _onDoneSet() {
     if (_loading || _s.items.isEmpty || _s.allExercisesDone) return;
     if (_doneGuard) return;
-    _doneGuard = true;
-    _doneGuardTimer?.cancel();
-    _doneGuardTimer = Timer(_doneGuardTime, () => _doneGuard = false);
+    _armDoneGuard();
+    // Hold → Rest (or Set up): the flood rises from where the hold left it.
+    final riseFrom = _s.stage == SessionStage.hold ? _level.value : 0.0;
     final entry = _s.currentEntry;
     final slotId = entry.templateExercise.id;
     final setIdx = _s.currentSetIdx;
@@ -504,16 +573,26 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     _setupAfterRest = outcome.setupSeconds;
     switch (outcome.nextStage) {
       case SessionStage.rest:
-        _startRest(outcome.restStageSeconds);
+        _startRest(outcome.restStageSeconds, riseFrom: riseFrom);
       case SessionStage.setUp:
         _setupAfterRest = 0;
-        _startSetUp(outcome.setupSeconds, followsSet: true);
+        _startSetUp(outcome.setupSeconds, followsSet: true, riseFrom: riseFrom);
       case SessionStage.finish:
         _enterFinish(followsSet: true);
+      case SessionStage.ready:
       case SessionStage.lift:
       case SessionStage.hold:
         _enterLift();
     }
+  }
+
+  /// Ignores Done for [_doneGuardTime], so the second tap of a double tap
+  /// (on Done, or on Start and Resume, which sit where Done is) does not
+  /// log a set.
+  void _armDoneGuard() {
+    _doneGuard = true;
+    _doneGuardTimer?.cancel();
+    _doneGuardTimer = Timer(_doneGuardTime, () => _doneGuard = false);
   }
 
   void _resetTimedSet() {
@@ -594,7 +673,15 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   /// Starts the Set up stage for the set at the cursor: [seconds] to go,
   /// out of [total] (default [seconds]). The white level drains like a
   /// rest's; at zero the go sound plays and Lift follows (spec §3, §5).
-  void _startSetUp(int seconds, {int? total, bool followsSet = false}) {
+  ///
+  /// The chalk rises from [riseFrom] to full first (motion spec §5); the
+  /// rise is taken out of the drain, so the set-up ends when it always did.
+  void _startSetUp(
+    int seconds, {
+    int? total,
+    bool followsSet = false,
+    double riseFrom = 0,
+  }) {
     _stageTimer?.cancel();
     final endsAt = DateTime.now().add(Duration(seconds: seconds));
     _stageEndsAt = endsAt;
@@ -604,7 +691,8 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       _setUpFollowsSet = followsSet;
       _s.enterStage(SessionStage.setUp, endsAtMs: endsAt.millisecondsSinceEpoch);
     });
-    _drainLevel(seconds);
+    _level.value = riseFrom;
+    _drainLevel(seconds, rise: AppMotion.of(context, AppMotion.rise));
     unawaited(_saveProgress());
     _updateNotification();
     final next = _s.upcomingSet;
@@ -671,7 +759,11 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
 
   // ── Rest timer ────────────────────────────────────────────────────────────────
 
-  void _startRest(int seconds) {
+  /// Starts the Rest stage: [seconds] to go. The flood rises from
+  /// [riseFrom] (0 from Lift, the hold's level from Hold) to full, then
+  /// drains linearly for the time left (motion spec §5); the rest still
+  /// ends [seconds] from now.
+  void _startRest(int seconds, {double riseFrom = 0}) {
     _stageTimer?.cancel();
     final endsAt = DateTime.now().add(Duration(seconds: seconds));
     _stageEndsAt = endsAt;
@@ -680,7 +772,8 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       _stageSecondsLeft = seconds;
       _s.enterStage(SessionStage.rest, endsAtMs: endsAt.millisecondsSinceEpoch);
     });
-    _drainLevel(seconds);
+    _level.value = riseFrom;
+    _drainLevel(seconds, rise: AppMotion.of(context, AppMotion.rise));
     unawaited(_saveProgress());
     _updateNotification();
     NotificationService.scheduleRestTimerAlert(
@@ -715,17 +808,40 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     });
   }
 
-  /// Drains the flood from the share of the rest still left to empty over
-  /// [seconds].
-  void _drainLevel(int seconds) {
+  /// Drains the flood from the share of the stage still left to empty over
+  /// [seconds]. With a [rise], the level first rises from where it is to
+  /// that share (`weight`) and drains over what is left of [seconds], so it
+  /// is empty at the same moment either way (motion spec §4 "Timers stay
+  /// honest"). Without one, it jumps to the share.
+  void _drainLevel(int seconds, {Duration rise = Duration.zero}) {
     _level.stop();
+    _riseLength = null;
     if (_stageTotalSeconds <= 0 || seconds <= 0) {
       _level.value = 0;
       return;
     }
-    _level.value = (seconds / _stageTotalSeconds).clamp(0.0, 1.0);
-    _level.animateTo(0,
-        duration: Duration(seconds: seconds), curve: Curves.linear);
+    final peak = (seconds / _stageTotalSeconds).clamp(0.0, 1.0);
+    final total = Duration(seconds: seconds);
+    if (rise <= Duration.zero || rise >= total) {
+      _level.value = peak;
+      _level.animateTo(0, duration: total, curve: Curves.linear);
+      return;
+    }
+    _riseLength = rise;
+    _level.animateWith(RiseThenDrain(
+      from: _level.value,
+      peak: peak,
+      rise: rise,
+      total: total,
+    ));
+  }
+
+  /// What is left of the rise the level is in, or zero when it has risen.
+  Duration _riseLeft() {
+    final length = _riseLength;
+    if (length == null || !_level.isAnimating) return Duration.zero;
+    final elapsed = _level.lastElapsedDuration ?? Duration.zero;
+    return elapsed < length ? length - elapsed : Duration.zero;
   }
 
   /// −15 / +15 on the rest or the set-up. The total grows when the stage
@@ -750,7 +866,9 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       if (left > _stageTotalSeconds) _stageTotalSeconds = left;
       _s.enterStage(stage, endsAtMs: endsAt.millisecondsSinceEpoch);
     });
-    _drainLevel(left);
+    // During the rise, the level keeps rising (now to the new share) for
+    // what is left of it, then drains to the new end.
+    _drainLevel(left, rise: _riseLeft());
     unawaited(_saveProgress());
     _updateNotification();
     if (stage != SessionStage.rest) return;
@@ -843,7 +961,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     if (!_s.isCircuit || _s.allExercisesDone) return;
     if (_resting || _countingDown || _timedRunning || _timedStopped) return;
     if (_s.stage != SessionStage.lift) return;
-    if (_showResumePrompt) return;
+    if (_onReady) return;
     if (!_s.currentEntry.exercise.isTimedMode) return;
     _startCountdown();
   }
@@ -873,7 +991,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   /// "Notification"): state only, no actions. Rest and Set up count down to
   /// the stage's end; a hold counts up.
   void _updateNotification() {
-    if (_loading || _s.items.isEmpty) return;
+    if (_loading || _s.items.isEmpty || _onReady) return;
     final next = _s.upcomingSet;
     String title;
     String body;
@@ -945,21 +1063,89 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   // ── Save / restore ────────────────────────────────────────────────────────────
 
 
-  Future<void> _saveProgress() => WorkoutProgressStore.save(
-        widget.result.wodTemplate.id,
-        _s.toProgress(savedAtMs: DateTime.now().millisecondsSinceEpoch),
-      );
+  /// Saves the progress; nothing is saved on Ready (spec 2026-12-05 §3).
+  Future<void> _saveProgress() async {
+    if (_onReady) return;
+    await WorkoutProgressStore.save(
+      widget.result.wodTemplate.id,
+      _s.toProgress(savedAtMs: DateTime.now().millisecondsSinceEpoch),
+    );
+  }
 
 
   Future<void> _clearProgress() =>
       WorkoutProgressStore.clear(widget.result.wodTemplate.id);
 
-  void _resumeWorkout() {
-    final saved = _pendingResume;
-    if (saved == null) return;
-    _s.applyProgress(saved);
-    setState(() { _showResumePrompt = false; _pendingResume = null; });
+  /// Start on Ready: the moment the workout begins. The clock starts, the
+  /// first notification shows and the first progress is saved.
+  void _startWorkout() {
+    if (_loading || _resumeForm) return;
+    var started = false;
+    setState(() {
+      started = _s.start();
+      if (started) _holdReadyForReveal();
+    });
+    if (!started) return; // A second tap.
+    _playReveal();
+    _armDoneGuard();
+    unawaited(HapticFeedback.heavyImpact());
+    unawaited(_sound.playGoSound());
+    _updateNotification();
+    unawaited(_saveProgress());
+  }
+
+  /// Resume on Ready's resume form: back to the saved stage, with the
+  /// elapsed time carried over (a blob without a start time counts from
+  /// now).
+  Future<void> _resumeWorkout() async {
+    if (_loading || !_resumeForm) return;
+    _s.startedAtMs ??= DateTime.now().millisecondsSinceEpoch;
+    setState(() {
+      _holdReadyForReveal();
+      _resumeForm = false;
+    });
+    _playReveal();
+    _armDoneGuard();
+    unawaited(HapticFeedback.heavyImpact());
+    unawaited(_sound.playGoSound());
     _restoreStage();
+    // The session's logged sets count towards the bests from here on.
+    await _refreshAllPrBaselines();
+  }
+
+  /// Keeps the Ready view on screen while the chalk rises over it (motion
+  /// spec §5 "Start"): the session starts on the press, the view swaps when
+  /// the chalk is full. Under reduced motion it swaps at once. Call inside
+  /// the [setState] that starts the session.
+  void _holdReadyForReveal() {
+    if (_revealing || AppMotion.reduced(context)) return;
+    _heldReady = _lastReady;
+  }
+
+  /// Plays the chalk after Start or Resume: it rises over Ready (`rise`,
+  /// `weight`), with input ignored; at full the first stage takes Ready's
+  /// place; then the chalk drains away (`settle`, `drain`).
+  void _playReveal() {
+    if (_heldReady == null || _revealing) return;
+    setState(() {
+      _revealing = true;
+      _revealRising = true;
+    });
+    _reveal.value = 0;
+    _reveal
+        .animateTo(1, duration: AppMotion.rise, curve: AppMotion.weight)
+        .then((_) {
+      if (!mounted) return;
+      setState(() {
+        _heldReady = null;
+        _revealRising = false;
+      });
+      _reveal
+          .animateTo(0, duration: AppMotion.settle, curve: AppMotion.drain)
+          .then((_) {
+        if (mounted) setState(() => _revealing = false);
+      });
+    });
   }
 
   /// Picks the stage back up after a resume: a rest or set-up whose timer
@@ -987,18 +1173,25 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     _updateNotification();
   }
 
+  /// "Start over" on the resume form: forgets the saved progress and shows
+  /// a fresh Ready.
   Future<void> _restartWorkout() async {
     final confirmed = await showAppConfirm(
       context,
-      title: 'Restart workout?',
+      title: 'Start over?',
       message: 'Your saved progress will be lost.',
-      confirmLabel: 'Restart',
+      confirmLabel: 'Start over',
       destructive: true,
     );
-    if (confirmed == true && mounted) {
-      await _clearProgress();
-      setState(() { _showResumePrompt = false; _pendingResume = null; });
-    }
+    if (confirmed != true || !mounted || !_resumeForm) return;
+    await _clearProgress();
+    if (!mounted) return;
+    setState(() {
+      _s = ActiveSessionController();
+      _seedSession();
+      _resumeForm = false;
+      _savedAtMs = null;
+    });
   }
 
   Future<void> _discardWorkout() async {
@@ -1017,11 +1210,12 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
 
   // ── Finish stage ──────────────────────────────────────────────────────────────
 
-  /// Finish waits while the session is loading or saving, and while the
-  /// resume prompt or the circuit countdown covers the screen: the user has
-  /// not chosen what to do with saved progress yet (#24).
+  /// Finish waits while the session is loading or saving, while the
+  /// circuit countdown covers the screen, and on Ready: the workout has not
+  /// begun, or the user has not chosen what to do with saved progress yet
+  /// (#24).
   bool get _canFinish =>
-      !_saving && !_loading && !_showResumePrompt && !_countingDown;
+      !_saving && !_loading && !_onReady && !_countingDown;
 
   /// Enters the Finish stage (spec §3): after the last set ([followsSet],
   /// which asks for that set's RIR), or from the plan. Stops every timer
@@ -1174,6 +1368,8 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       _s.skipExercise(itemIdx);
       _resetTimedSet();
     });
+    // On Ready the workout has not begun: the skip only changes the plan.
+    if (_onReady) return;
     NotificationService.cancelRestTimerAlert();
     _enterLift();
   }
@@ -2133,7 +2329,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   /// Pops the coaching notes sheet when an exercise becomes the active one
   /// on Lift (including the first exercise when the workout starts).
   void _maybeShowCoachingNotes() {
-    if (!mounted || _loading || _showResumePrompt || _countingDown ||
+    if (!mounted || _loading || _onReady || _countingDown ||
         _s.allExercisesDone || _s.items.isEmpty ||
         _s.currentItemIdx >= _s.items.length ||
         _shownStage != SessionStage.lift) {
@@ -2163,6 +2359,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   /// to lift, so that is Finish whatever the saved stage says; a Set up with
   /// nothing left to set up shows as Lift.
   SessionStage get _shownStage {
+    if (_onReady || _heldReady != null) return SessionStage.ready;
     if (_s.items.isNotEmpty && _s.allExercisesDone) return SessionStage.finish;
     return switch (_s.stage) {
       SessionStage.rest => SessionStage.rest,
@@ -2199,35 +2396,36 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
 
     return Scaffold(
       backgroundColor: floods.ground.flood,
-      body: Stack(
-        children: [
-          Positioned.fill(
-            // Built twice by the flood: nothing below holds a GlobalKey.
-            child: StateFlood(
-              flood: flood,
-              level: _level,
-              child: SafeArea(
-                child: _loading
-                    ? const Center(child: CircularProgressIndicator())
-                    : _stageLayout(context, stage),
+      // Input is ignored while the chalk rises after Start, and only then.
+      body: AbsorbPointer(
+        absorbing: _revealRising,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              // Built twice by the flood: nothing below holds a GlobalKey.
+              child: StateFlood(
+                flood: flood,
+                level: _level,
+                child: SafeArea(
+                  child: _loading
+                      ? const Center(child: CircularProgressIndicator())
+                      : _stageLayout(context, stage),
+                ),
               ),
             ),
-          ),
-          if (_showResumePrompt && !_loading)
-            ResumePromptOverlay(
-              savedAtMs: _savedAtMs,
-              onResume: _resumeWorkout,
-              onRestart: _restartWorkout,
-              onDiscard: _discardWorkout,
-            ),
-          if (_countingDown && !_loading && _s.items.isNotEmpty)
-            CountdownOverlay(
-              secondsLeft: _countdownLeft,
-              exerciseName: _s.currentEntry.exercise.name,
-              setLabel: _s.circuitContext ?? 'Set ${_s.currentSetIdx + 1} / ${_s.currentEntry.templateExercise.targetSets}',
-              circuitNextLabel: _s.circuitNextLabel,
-            ),
-        ],
+            if (_countingDown && !_loading && _s.items.isNotEmpty)
+              CountdownOverlay(
+                secondsLeft: _countdownLeft,
+                exerciseName: _s.currentEntry.exercise.name,
+                setLabel: _s.circuitContext ?? 'Set ${_s.currentSetIdx + 1} / ${_s.currentEntry.templateExercise.targetSets}',
+                circuitNextLabel: _s.circuitNextLabel,
+              ),
+            if (_revealing)
+              Positioned.fill(
+                child: RevealCurtain(level: _reveal, color: floods.setUp.flood),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -2238,9 +2436,21 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
           padding: const EdgeInsets.symmetric(horizontal: _stageMargin),
           child: child,
         );
+    // Ready stands alone, placed like Lift, so Start lands where Done is.
+    // After Start, the Ready view is held under the rising chalk.
+    if (stage == SessionStage.ready) {
+      final ready = _heldReady ?? (_lastReady = _readyView(context));
+      return Padding(
+        padding: const EdgeInsets.only(bottom: AppSpace.lg),
+        child: margins(ready),
+      );
+    }
+    // The stage views fade in on a stage change, both flood copies on the
+    // one controller.
+    Widget fade(Widget child) => FadeTransition(opacity: _viewFade, child: child);
     // Finish stands alone: no top bar, the summary is the whole screen.
     if (stage == SessionStage.finish && _s.items.isNotEmpty) {
-      return _finishView(context);
+      return fade(_finishView(context));
     }
     final Widget view;
     if (_s.items.isEmpty) {
@@ -2260,7 +2470,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
         children: [
           margins(_topBar(context)),
           const SizedBox(height: AppSpace.lg),
-          Expanded(child: view),
+          Expanded(child: fade(view)),
         ],
       ),
     );
@@ -2278,9 +2488,9 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       title: total == 0
           ? widget.result.wodTemplate.name
           : '${widget.result.wodTemplate.name} · exercise $position of $total',
-      elapsed: _fmtElapsed(DateTime.now().difference(_openedAt)),
+      elapsed: _fmtElapsed(_elapsedAt(DateTime.now())),
       segmentsSemantics: total == 0 ? null : 'Exercise $position of $total',
-      onOpenPlan: total == 0 || _showResumePrompt
+      onOpenPlan: total == 0 || _resumeForm
           ? null
           : () => unawaited(_openPlan(context)),
     );
@@ -2306,11 +2516,214 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     };
   }
 
+  /// The workout's time at [end], counted from Start (spec 2026-12-05 §3);
+  /// zero before Start.
+  Duration _elapsedAt(DateTime end) {
+    final started = _s.startedAtMs;
+    if (started == null) return Duration.zero;
+    final d = end.difference(DateTime.fromMillisecondsSinceEpoch(started));
+    return d.isNegative ? Duration.zero : d;
+  }
+
   static String _fmtElapsed(Duration d) {
     final h = d.inHours;
     final m = d.inMinutes % 60;
     final s = (d.inSeconds % 60).toString().padLeft(2, '0');
     return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$s' : '$m:$s';
+  }
+
+  // ── Ready ─────────────────────────────────────────────────────────────────────
+
+  /// The Ready stage (spec 2026-12-05 §3): the workout before its first
+  /// set, or, with [_resumeForm], a paused one before it resumes.
+  Widget _readyView(BuildContext context) {
+    final wod = widget.result.wodTemplate;
+    final resume = _resumeForm;
+    final planned = _plannedSetCount();
+    final List<ReadyStat> stats;
+    if (resume) {
+      final done = _loggedSets().length;
+      final started = _s.startedAtMs;
+      final saved = _savedAtMs;
+      stats = [
+        ReadyStat(label: 'Sets done', value: '$done'),
+        ReadyStat(label: 'Sets left', value: '${max(0, planned - done)}'),
+        ReadyStat(
+          label: 'Time so far',
+          value: started == null || saved == null
+              ? ''
+              : _fmtElapsed(Duration(milliseconds: max(0, saved - started))),
+        ),
+      ];
+    } else {
+      stats = [
+        ReadyStat(label: 'Exercises', value: '${_s.plannedEntries.length}'),
+        ReadyStat(label: 'Sets', value: '$planned'),
+        ReadyStat(
+          label: 'Minutes, about',
+          value: '${_s.estimateMinutes(
+            defaultRestSeconds: wod.restSeconds,
+            setupSeconds: wod.setupSeconds,
+          )}',
+        ),
+      ];
+    }
+    return ReadyView(
+      context: resume ? _pausedLine() : _readyContextLine(),
+      title: wod.name,
+      stats: stats,
+      items: [for (var i = 0; i < _s.items.length; i++) _readyItem(i)],
+      primaryLabel: resume ? 'Resume' : 'Start',
+      primarySubLabel:
+          (resume ? _s.resumeLine : _s.readyFirstLine) ?? '',
+      onClose: () => unawaited(Navigator.of(context).maybePop()),
+      onEditPlan: resume ? null : () => unawaited(_openPlan(context)),
+      onPrimary: resume ? () => unawaited(_resumeWorkout()) : _startWorkout,
+      onStartOver: resume ? () => unawaited(_restartWorkout()) : null,
+      onDiscard: resume ? () => unawaited(_discardWorkout()) : null,
+    );
+  }
+
+  /// "Hypertrophy · week 3 of 8" for a program workout, "Flash workout"
+  /// for one outside a program.
+  String _readyContextLine() {
+    final r = widget.result;
+    if (r.wodTemplate.phaseId == null) return 'Flash workout';
+    final week = r.weekNumberInProgram;
+    final total = r.totalProgramWeeks;
+    final parts = [
+      ?r.phase?.name,
+      if (week != null)
+        total != null && total > 0 ? 'week $week of $total' : 'week $week',
+    ];
+    if (parts.isEmpty) return r.program?.name ?? '';
+    final line = parts.join(' · ');
+    return '${line[0].toUpperCase()}${line.substring(1)}';
+  }
+
+  /// "Paused 25 min ago" on the resume form.
+  String _pausedLine() {
+    final saved = _savedAtMs;
+    if (saved == null) return 'Paused';
+    final minutes = (DateTime.now().millisecondsSinceEpoch - saved) ~/ 60000;
+    if (minutes < 1) return 'Paused just now';
+    if (minutes < 60) return 'Paused $minutes min ago';
+    final hours = minutes ~/ 60;
+    return 'Paused $hours ${hours == 1 ? 'hour' : 'hours'} ago';
+  }
+
+  /// Plan item [i] as a Ready row: on the resume form, done items muted
+  /// with what was logged and the current one "Next".
+  ReadyItem _readyItem(int i) {
+    final si = _s.items[i];
+    final state = !_resumeForm
+        ? ReadyRowState.toDo
+        : switch (_planState(i)) {
+            PlanItemState.done || PlanItemState.skipped => ReadyRowState.done,
+            PlanItemState.current => ReadyRowState.next,
+            PlanItemState.todo => ReadyRowState.toDo,
+          };
+    switch (si.wodItem) {
+      case StandaloneWodExercise(:final entry):
+        return ReadyItem.exercise(_readyExercise(
+          entry,
+          state: state,
+          skipped: si.skipped,
+          logged: [
+            for (var k = 0; k < entry.templateExercise.targetSets; k++)
+              if (!si.skipped &&
+                  !si.skippedSets.contains(k) &&
+                  _s.standaloneSetLogged(i, k))
+                ?_valueAt(entry, k),
+          ],
+        ));
+      case final WodCircuit circuit:
+        final rounds = circuit.rounds;
+        final n = circuit.exercises.length;
+        return ReadyItem.circuit(
+          name: _circuitTitle(circuit),
+          summary: si.skipped
+              ? 'Skipped'
+              : '$rounds ${rounds == 1 ? 'round' : 'rounds'} · '
+                  '$n ${n == 1 ? 'exercise' : 'exercises'}',
+          state: state,
+          exercises: [
+            for (var x = 0; x < n; x++)
+              _readyExercise(
+                circuit.exercises[x],
+                sets: rounds,
+                state: state == ReadyRowState.done
+                    ? ReadyRowState.done
+                    : ReadyRowState.toDo,
+                skipped: si.skipped,
+                logged: [
+                  for (var r = 0; r < rounds; r++)
+                    if (!si.skipped && _s.circuitSlotLogged(i, r, x))
+                      ?_valueAt(circuit.exercises[x], r),
+                ],
+              ),
+          ],
+        );
+    }
+  }
+
+  /// Set [k] of [entry] when it has a value.
+  SetData? _valueAt(WodExerciseEntry entry, int k) {
+    final sets = _s.setData[entry.templateExercise.id];
+    if (sets == null || k >= sets.length) return null;
+    return _hasValue(entry.exercise.mode, sets[k]) ? sets[k] : null;
+  }
+
+  ReadyExercise _readyExercise(
+    WodExerciseEntry entry, {
+    required ReadyRowState state,
+    required bool skipped,
+    required List<SetData> logged,
+    int? sets,
+  }) {
+    final mode = entry.exercise.mode;
+    final last = _lastSets[entry.templateExercise.exerciseId];
+    final marker = _resumeForm
+        ? null
+        : _s.markerFor(
+            entry,
+            lastFirstSet: last == null || last.isEmpty
+                ? null
+                : SetData(
+                    weightKg: last.first.weightKg,
+                    reps: last.first.reps,
+                    durationSeconds: last.first.durationSeconds ?? 0,
+                  ),
+          );
+    final String summary;
+    if (state == ReadyRowState.done) {
+      summary = skipped
+          ? 'Skipped'
+          : logged.isEmpty
+              ? 'Done'
+              : _valuesSummary(mode, logged);
+    } else {
+      summary = _s.readySummary(entry, sets: sets);
+    }
+    final exercise = entry.exercise;
+    return ReadyExercise(
+      name: exercise.name,
+      summary: summary,
+      figure: exerciseHasMedia(exercise)
+          ? (context, motion) => ExcludeSemantics(
+                child: ExerciseMedia(
+                  exercise: exercise,
+                  size: ReadyView.thumbSize,
+                  animate: motion.animate,
+                  plays: motion.plays,
+                  radius: AppRadius.tile,
+                ),
+              )
+          : null,
+      marker: marker?.text,
+      markerTone: marker?.tone ?? ReadyMarkerTone.muted,
+      state: state,
+    );
   }
 
   // ── Plan ──────────────────────────────────────────────────────────────────────
@@ -2320,7 +2733,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
   /// every [setState] through [_planRevision]: a reorder shows in the same
   /// frame and the row does not snap back.
   Future<void> _openPlan(BuildContext sessionContext) async {
-    if (_loading || _s.items.isEmpty || _showResumePrompt || _planOpen) return;
+    if (_loading || _s.items.isEmpty || _resumeForm || _planOpen) return;
     _planOpen = true;
     try {
       await showAppSheet<void>(
@@ -2348,7 +2761,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
         setsTotal: _plannedSetCount(),
         exercisesToGo: toGo,
       ),
-      elapsed: _fmtElapsed(DateTime.now().difference(_openedAt)),
+      elapsed: _fmtElapsed(_elapsedAt(DateTime.now())),
       items: items,
       onReorder: _onReorder,
       onItemActions: (i) {
@@ -2661,7 +3074,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     return FinishView(
       workoutName: widget.result.wodTemplate.name,
       detail: week == null ? null : 'week $week',
-      elapsed: end.difference(_openedAt),
+      elapsed: _elapsedAt(end),
       sets: logged.length,
       volumeKg: volume,
       volumeChangePercent:
@@ -3025,6 +3438,8 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
     return RestView(
       logged: loggedLine,
       isNewBest: logged?.isNewBest ?? false,
+      // The swell waits for the rising flood to fill (motion spec §5).
+      newBestSwellDelay: AppMotion.of(context, AppMotion.rise),
       beats: logged?.beats,
       onEditLogged: logged == null
           ? null

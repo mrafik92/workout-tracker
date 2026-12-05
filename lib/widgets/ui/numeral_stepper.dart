@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../theme/app_theme.dart';
+import 'rolling_numeral.dart';
 import 'state_flood.dart';
 
 /// A big session numeral with a minus, a label and a plus under it (the
@@ -11,6 +12,8 @@ import 'state_flood.dart';
 /// - A vertical drag on the numeral steps too: up is [onIncrement], down is
 ///   [onDecrement], one step per [dragStep] pixels.
 /// - A tap on the numeral calls [onTapValue] (the screen opens the keypad).
+/// - The numeral is a [RollingNumeral]: when [value] changes, only the
+///   changed digits roll, up for an increase and down for a decrease.
 /// - The numeral shrinks to fit its width and never overflows, so it needs a
 ///   bounded width (put it in an `Expanded` inside a `Row`).
 ///
@@ -106,12 +109,7 @@ class _NumeralStepperState extends State<NumeralStepper> {
               width: double.infinity,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(
-                  widget.value,
-                  style: style,
-                  maxLines: 1,
-                  softWrap: false,
-                ),
+                child: RollingNumeral(widget.value, style: style),
               ),
             ),
           ),

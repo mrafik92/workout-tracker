@@ -31,7 +31,8 @@ bool exerciseHasMedia(Exercise exercise) =>
 /// 3. otherwise a quiet placeholder.
 ///
 /// [size] null fills the parent's width as a square. [animate] false shows
-/// a still (list thumbnails); attached GIFs play either way.
+/// a still (list thumbnails); attached GIFs play either way. [plays] makes
+/// a drawn figure perform that many reps and then hold the still.
 class ExerciseMedia extends ConsumerWidget {
   /// What [exercise] shows.
   ExerciseMedia({
@@ -39,6 +40,7 @@ class ExerciseMedia extends ConsumerWidget {
     required Exercise exercise,
     double? size,
     bool animate = true,
+    int? plays,
     double radius = AppRadius.control,
   }) : this.raw(
          key: key,
@@ -47,6 +49,7 @@ class ExerciseMedia extends ConsumerWidget {
          mediaFile: exercise.mediaFile,
          size: size,
          animate: animate,
+         plays: plays,
          radius: radius,
        );
 
@@ -70,6 +73,7 @@ class ExerciseMedia extends ConsumerWidget {
     this.file,
     this.size,
     this.animate = true,
+    this.plays,
     this.radius = AppRadius.control,
   });
 
@@ -87,6 +91,9 @@ class ExerciseMedia extends ConsumerWidget {
   final File? file;
   final double? size;
   final bool animate;
+
+  /// Reps a drawn figure performs before holding still; null loops.
+  final int? plays;
   final double radius;
 
   @override
@@ -119,6 +126,7 @@ class ExerciseMedia extends ConsumerWidget {
       return MotionFigure(
         motion: motion,
         animate: animate,
+        plays: plays,
         size: size,
         radius: radius,
         semanticLabel: label,

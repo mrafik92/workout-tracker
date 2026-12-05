@@ -107,6 +107,71 @@ void main() {
     expect(find.text('Pull Day A'), findsNothing);
   });
 
+  testWidgets('an avatar flies to the top right and back', (tester) async {
+    var opened = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppThemeData.dark(),
+        home: Scaffold(
+          body: LargeTitleScrollView(
+            title: 'Hub',
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.all(AppSpace.gutter),
+                sliver: SliverList.list(
+                  children: [
+                    AppCard.rows(
+                      children: [
+                        ListRow(
+                          leading: MorphingAction.avatar(
+                            label: 'Profile',
+                            onPressed: () => opened++,
+                            child: const IconTile(
+                              icon: Icons.person_rounded,
+                              circle: true,
+                            ),
+                          ),
+                          title: 'Sam',
+                          onTap: () {},
+                        ),
+                      ],
+                    ),
+                    for (var i = 0; i < 30; i++) ...[
+                      const SizedBox(height: AppSpace.cardGap),
+                      AppCard(child: Text('Card $i')),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final rest = tester.getRect(find.byIcon(Icons.person_rounded));
+    expect(rest.left, lessThan(100));
+
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -900));
+    await tester.pumpAndSettle();
+
+    // In the bar: top right, beside the screen's title.
+    final avatar = find.byIcon(Icons.person_rounded);
+    expect(avatar, findsOneWidget);
+    final docked = tester.getRect(avatar);
+    expect(docked.top, lessThan(LargeTitleScrollView.barHeight));
+    expect(docked.right, greaterThan(800 - AppSpace.gutter - 40));
+    expect(find.text('Hub'), findsOneWidget);
+    expect(find.bySemanticsLabel('Profile'), findsOneWidget);
+
+    await tester.tap(avatar);
+    expect(opened, 1);
+
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 2000));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byIcon(Icons.person_rounded)), rest);
+  });
+
   group('tab view', () {
     Widget tabHost() {
       List<Widget> page(String name, int rows) => [

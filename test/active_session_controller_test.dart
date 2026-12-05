@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/database/app_database.dart';
+import 'package:workout_tracker/models/exercise_tracking_mode.dart';
 import 'package:workout_tracker/models/next_wod_result.dart';
 import 'package:workout_tracker/models/weight_suggestion.dart';
 import 'package:workout_tracker/models/wod_item.dart';
@@ -18,6 +19,9 @@ void main() {
     int sets = 3,
     bool timed = false,
     int? groupId,
+    SuggestionType suggestion = SuggestionType.noHistory,
+    String? trackingMode,
+    String? name,
   }) {
     final teId = nextTe++;
     return WodExerciseEntry(
@@ -37,17 +41,19 @@ void main() {
       ),
       exercise: Exercise(
         id: exerciseId,
-        name: 'Exercise $exerciseId',
+        name: name ?? 'Exercise $exerciseId',
         category: 'Strength',
         isTimed: timed,
-        trackingMode: timed ? 'timed' : 'weighted_reps',
+        trackingMode: trackingMode ?? (timed ? 'timed' : 'weighted_reps'),
         muscleNeedsReview: false,
         archived: false,
         deprecated: false,
         syncId: 'ex-$exerciseId',
         updatedAt: epoch,
       ),
-      suggestion: WeightSuggestion.noHistory,
+      suggestion: suggestion == SuggestionType.noHistory
+          ? WeightSuggestion.noHistory
+          : WeightSuggestion(type: suggestion, message: suggestion.name),
     );
   }
 
@@ -550,5 +556,333 @@ void main() {
     ];
     c.updateSet(s, 0, SetData(weightKg: 85, reps: 5));
     expect(c.setData[s]!.map((d) => d.weightKg), [85, 85, 70]);
+  });
+
+  group('ready', () {
+    test('a new session begins in Ready and start() moves it to Lift once',
+        () {
+      final c = controllerFor([standalone(1)]);
+      expect(c.stage, SessionStage.ready);
+      expect(c.startedAtMs, isNull);
+
+      expect(c.start(nowMs: 1000), isTrue);
+      expect(c.stage, SessionStage.lift);
+      expect(c.startedAtMs, 1000);
+
+      // A second tap does nothing: the start time stays the first one.
+      expect(c.start(nowMs: 2000), isFalse);
+      expect(c.stage, SessionStage.lift);
+      expect(c.startedAtMs, 1000);
+    });
+
+    test('a restored session skips Ready, and keeps its start time', () {
+      final items = [standalone(1, sets: 2)];
+      final c = controllerFor(items)..start(nowMs: 5000);
+      final saved = c.toProgress(savedAtMs: 9000);
+      expect(saved.startedAtMs, 5000);
+
+      final resumed = controllerFor(items)..applyProgress(saved, nowMs: 9000);
+      expect(resumed.stage, SessionStage.lift);
+      expect(resumed.startedAtMs, 5000);
+      // Kept across later saves.
+      expect(resumed.toProgress(savedAtMs: 9500).startedAtMs, 5000);
+      // Start does nothing on a resumed session.
+      expect(resumed.start(nowMs: 9600), isFalse);
+      expect(resumed.startedAtMs, 5000);
+    });
+
+    test('progress saved without a start time resumes with none', () {
+      final items = [standalone(1)];
+      final c = controllerFor(items)
+        ..applyProgress(
+          const WorkoutProgress(
+              itemIdx: 0, setIdx: 1, circuitExIdx: 0, sets: {}, items: []),
+          nowMs: 1,
+        );
+      expect(c.startedAtMs, isNull);
+      expect(c.stage, SessionStage.lift);
+    });
+
+    test('a saved "ready" stage resumes into Lift', () {
+      final p = WorkoutProgress(
+        itemIdx: 0,
+        setIdx: 0,
+        circuitExIdx: 0,
+        sets: const {},
+        items: const [],
+        stage: SessionStage.ready.name,
+        stageEndsAtMs: 10,
+      );
+      expect(ActiveSessionController.resumeStage(p, nowMs: 1),
+          SessionStage.lift);
+    });
+
+    group('focus line', () {
+      String? line(List<SuggestionType> t) =>
+          ActiveSessionController.focusLine(t);
+      const none = SuggestionType.noHistory;
+      const up = SuggestionType.increase;
+      const reps = SuggestionType.increaseReps;
+      const same = SuggestionType.maintain;
+      const down = SuggestionType.decrease;
+
+      test('every exercise without history: first run', () {
+        expect(line([none, none]), 'First run. Find your working weights.');
+      });
+      test('weight increases count against every exercise', () {
+        expect(line([up, reps, none, down]),
+            'Add weight on 1 of 4 lifts today');
+        expect(line([up, up, same]), 'Add weight on 2 of 3 lifts today');
+      });
+      test('rep increases when no weight increase', () {
+        expect(line([reps, reps, down, same]),
+            'Add reps on 2 of 4 lifts today');
+      });
+      test('any decrease when nothing increases', () {
+        expect(line([same, down, none]), 'Lighter today. Own every rep.');
+      });
+      test('otherwise match last time', () {
+        expect(line([same, same]), 'Match last time, cleaner.');
+        expect(line([same, none]), 'Match last time, cleaner.');
+      });
+      test('no exercises: no line', () {
+        expect(line(const []), isNull);
+      });
+
+      test('reads the suggestions of every exercise, circuits included', () {
+        final c = controllerFor([
+          StandaloneWodExercise(
+              entry: entry(1, suggestion: SuggestionType.increase)),
+          WodCircuit(
+            groupId: 9,
+            rounds: 2,
+            restBetweenExercisesSeconds: 0,
+            restBetweenRoundsSeconds: 60,
+            exercises: [
+              entry(2, sets: 2, suggestion: SuggestionType.maintain),
+              entry(3, sets: 2, suggestion: SuggestionType.increaseReps),
+            ],
+          ),
+        ]);
+        expect(c.readyFocusLine, 'Add weight on 1 of 3 lifts today');
+      });
+    });
+
+    group('change marker', () {
+      ReadyMarker marker(
+        ExerciseTrackingMode mode,
+        SuggestionType type, {
+        SetData? last,
+        SetData? today,
+      }) =>
+          ActiveSessionController.changeMarker(
+              mode: mode, type: type, last: last, today: today);
+      const accent = ReadyMarkerTone.accent;
+      const muted = ReadyMarkerTone.muted;
+      const weighted = ExerciseTrackingMode.weightedReps;
+      const bodyweight = ExerciseTrackingMode.bodyweightReps;
+      const timed = ExerciseTrackingMode.timed;
+      SetData w(double kg, int reps) => SetData(weightKg: kg, reps: reps);
+      SetData t(int s) => SetData(weightKg: 0, reps: 0, durationSeconds: s);
+
+      test('no history and maintain, in every mode', () {
+        for (final mode in ExerciseTrackingMode.values) {
+          expect(marker(mode, SuggestionType.noHistory),
+              const ReadyMarker('New', muted));
+          expect(marker(mode, SuggestionType.maintain, last: w(80, 8), today: w(80, 8)),
+              const ReadyMarker('Same', muted));
+        }
+      });
+
+      test('weighted: kg for weight changes, reps for rep changes', () {
+        expect(
+            marker(weighted, SuggestionType.increase,
+                last: w(80, 8), today: w(82.5, 6)),
+            const ReadyMarker('+2.5 kg', accent));
+        expect(
+            marker(weighted, SuggestionType.increaseReps,
+                last: w(80, 8), today: w(80, 9)),
+            const ReadyMarker('+1 rep', accent));
+        expect(
+            marker(weighted, SuggestionType.increaseReps,
+                last: w(80, 8), today: w(80, 10)),
+            const ReadyMarker('+2 reps', accent));
+        expect(
+            marker(weighted, SuggestionType.decrease,
+                last: w(80, 8), today: w(77.5, 8)),
+            const ReadyMarker('−2.5 kg', muted));
+      });
+
+      test('weighted: words when the values do not show the change', () {
+        // The increase suggestion keeps the weight; the lifter adds it.
+        expect(
+            marker(weighted, SuggestionType.increase,
+                last: w(80, 12), today: w(80, 6)),
+            const ReadyMarker('Add weight', accent));
+        expect(marker(weighted, SuggestionType.decrease),
+            const ReadyMarker('Lighter', muted));
+        expect(marker(weighted, SuggestionType.increaseReps, last: w(80, 8)),
+            const ReadyMarker('Add reps', accent));
+      });
+
+      test('bodyweight: reps', () {
+        expect(
+            marker(bodyweight, SuggestionType.increaseReps,
+                last: w(0, 12), today: w(0, 14)),
+            const ReadyMarker('+2 reps', accent));
+        expect(
+            marker(bodyweight, SuggestionType.increaseReps,
+                last: w(0, 12), today: w(0, 12)),
+            const ReadyMarker('Add reps', accent));
+        expect(
+            marker(bodyweight, SuggestionType.decrease,
+                last: w(0, 12), today: w(0, 10)),
+            const ReadyMarker('−2 reps', muted));
+      });
+
+      test('timed: seconds', () {
+        expect(marker(timed, SuggestionType.increase, last: t(40), today: t(45)),
+            const ReadyMarker('+5 s', accent));
+        expect(marker(timed, SuggestionType.decrease, last: t(40), today: t(35)),
+            const ReadyMarker('−5 s', muted));
+        expect(marker(timed, SuggestionType.increase),
+            const ReadyMarker('Add time', accent));
+        expect(marker(timed, SuggestionType.decrease),
+            const ReadyMarker('Shorter', muted));
+      });
+
+      test('markerFor takes today from the session values', () {
+        final e = entry(1, suggestion: SuggestionType.increase);
+        final c = controllerFor([StandaloneWodExercise(entry: e)]);
+        c.setData[e.templateExercise.id]![0] = w(52.5, 8);
+        expect(c.markerFor(e, lastFirstSet: w(50, 8)),
+            const ReadyMarker('+2.5 kg', accent));
+      });
+    });
+
+    group('estimate', () {
+      test('rounds to the nearest 5, never below 5', () {
+        expect(ActiveSessionController.roundEstimate(0), 5);
+        expect(ActiveSessionController.roundEstimate(7 * 60), 5);
+        expect(ActiveSessionController.roundEstimate(8 * 60), 10);
+        expect(ActiveSessionController.roundEstimate(13 * 60), 15);
+      });
+
+      test('a plain workout: work, rests, and a set-up between exercises', () {
+        final c = controllerFor([standalone(1), standalone(2)]);
+        // 6 × 45 s work + 5 rests × 90 s + one set-up of 60 s = 780 s = 13 min.
+        expect(c.estimateMinutes(defaultRestSeconds: 90, setupSeconds: 60), 15);
+        // No set-up and a short rest: 270 + 5 × 30 = 420 s = 7 min.
+        expect(c.estimateMinutes(defaultRestSeconds: 30), 5);
+        // The cursors did not move.
+        expect((c.currentItemIdx, c.currentSetIdx), (0, 0));
+        expect(c.allExercisesDone, isFalse);
+      });
+
+      test('the same exercise twice in a row gets no set-up', () {
+        final c = controllerFor([standalone(1, sets: 2), standalone(1, sets: 2)]);
+        // 4 × 45 + 3 × 60 = 360 s; with a set-up it would be 960 s.
+        expect(
+            c.estimateMinutes(defaultRestSeconds: 60, setupSeconds: 600), 5);
+      });
+
+      test('skipped items and sets are left out', () {
+        final c = controllerFor([standalone(1), standalone(2, sets: 10)]);
+        c.items[1].skipped = true;
+        c.items[0].skippedSets.add(2);
+        // Exercise 1's two remaining sets and the rest between them:
+        // 2 × 45 + 90 = 180 s. Its second set ends the workout, so no rest
+        // follows it. Unskipped: 13 × 45 + 12 rests × 90 = 1665 s, 28 min.
+        expect(c.estimateMinutes(defaultRestSeconds: 90), 5);
+        c.items[1].skipped = false;
+        c.items[0].skippedSets.clear();
+        expect(c.estimateMinutes(defaultRestSeconds: 90), 30);
+      });
+
+      test('a circuit: set-ups between stations, rests between rounds', () {
+        final c = controllerFor(
+            [circuit([1, 2], rounds: 3, betweenExercises: 0, betweenRounds: 90)]);
+        // 6 × 45 = 270 work, 3 station set-ups × 15 = 45, 2 round rests × 90
+        // = 180: 495 s = 8.25 min.
+        expect(c.estimateMinutes(defaultRestSeconds: 90, setupSeconds: 60), 10);
+      });
+
+      test('a timed exercise counts its target, not 45 s', () {
+        final e = entry(1, sets: 4, timed: true);
+        final c = controllerFor([StandaloneWodExercise(entry: e)]);
+        for (var i = 0; i < 4; i++) {
+          c.setData[e.templateExercise.id]![i] =
+              SetData(weightKg: 0, reps: 0, durationSeconds: 120);
+        }
+        // 4 × 120 + 3 × 60 = 660 s = 11 min; at 45 s a set it would be 6.
+        expect(c.estimateMinutes(defaultRestSeconds: 60), 10);
+        // Without a prefilled time, the low end of the range (30 s).
+        c.setData[e.templateExercise.id] =
+            List.generate(4, (_) => SetData(weightKg: 0, reps: 0));
+        // 4 × 30 + 3 × 60 = 300 s.
+        expect(c.estimateMinutes(defaultRestSeconds: 60), 5);
+      });
+
+      test('an empty workout is 5', () {
+        expect(controllerFor(const []).estimateMinutes(defaultRestSeconds: 90),
+            5);
+      });
+    });
+
+    group('lines', () {
+      test('summary: sets, range and the first load', () {
+        final e = entry(1);
+        expect(
+            ActiveSessionController.exerciseSummary(e,
+                first: SetData(weightKg: 82.5, reps: 8)),
+            '3 × 6–10 · 82.5 kg');
+        expect(ActiveSessionController.exerciseSummary(e), '3 × 6–10');
+        final hold = entry(2, sets: 2, timed: true);
+        expect(ActiveSessionController.exerciseSummary(hold, sets: 4),
+            '4 × 0:30–1:00');
+        final bw = entry(3, trackingMode: 'bodyweight_reps');
+        expect(
+            ActiveSessionController.exerciseSummary(bw,
+                first: SetData(weightKg: 10, reps: 8)),
+            '3 × 6–10');
+      });
+
+      test('First: the first set with its values', () {
+        final e = entry(1, name: 'Overhead Press');
+        final c = controllerFor([StandaloneWodExercise(entry: e)]);
+        expect(c.readyFirstLine, 'First: Overhead Press');
+        c.setData[e.templateExercise.id]![0] = SetData(weightKg: 50, reps: 8);
+        expect(c.readyFirstLine, 'First: Overhead Press · 50 kg × 8');
+      });
+
+      test('First: bodyweight and timed values', () {
+        final bw = entry(1, name: 'Pull-up', trackingMode: 'bodyweight_reps');
+        final c = controllerFor([StandaloneWodExercise(entry: bw)]);
+        c.setData[bw.templateExercise.id]![0] = SetData(weightKg: 0, reps: 12);
+        expect(c.readyFirstLine, 'First: Pull-up · 12 reps');
+
+        final plank = entry(2, name: 'Plank', timed: true);
+        final t = controllerFor([StandaloneWodExercise(entry: plank)]);
+        t.setData[plank.templateExercise.id]![0] =
+            SetData(weightKg: 0, reps: 0, durationSeconds: 45);
+        expect(t.readyFirstLine, 'First: Plank · 0:45');
+      });
+
+      test('Resume: the set it returns to, rounds in a circuit', () {
+        final e = entry(1, name: 'Incline DB Bench Press');
+        final c = controllerFor([standalone(5), StandaloneWodExercise(entry: e)]);
+        c.activateItemAt(1);
+        expect(c.resumeLine, 'Incline DB Bench Press · set 1 of 3');
+
+        final k = controllerFor([circuit([1, 2], rounds: 3)]);
+        k.currentSetIdx = 1;
+        k.circuitExerciseIdx = 1;
+        expect(k.resumeLine, 'Exercise 2 · round 2 of 3');
+
+        k.allExercisesDone = true;
+        expect(k.resumeLine, isNull);
+        expect(k.readyFirstLine, isNull);
+      });
+    });
   });
 }

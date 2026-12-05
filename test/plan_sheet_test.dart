@@ -254,4 +254,66 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Set 2 · 82.5 kg × 7'), findsNothing);
   });
+
+  testWidgets('PlanRow: default size, trailing, divider, and the flood ink', (
+    tester,
+  ) async {
+    Widget row({bool divider = false}) => PlanRow(
+      key: const ValueKey('row'),
+      name: 'Bench Press',
+      summary: '3 × 8–12 · 82.5 kg',
+      divider: divider,
+      trailing: const Text('+2.5 kg'),
+    );
+    Future<void> pump(Widget child) => tester.pumpWidget(
+      MaterialApp(
+        theme: AppThemeData.session(),
+        home: Scaffold(body: Column(children: [child])),
+      ),
+    );
+
+    await pump(row());
+    expect(
+      tester.getSize(find.byKey(const ValueKey('row'))).height,
+      PlanRow.rowHeight,
+    );
+    expect(find.text('+2.5 kg'), findsOneWidget);
+    final plain = tester.widget<Container>(
+      find
+          .descendant(
+            of: find.byKey(const ValueKey('row')),
+            matching: find.byType(Container),
+          )
+          .first,
+    );
+    expect(plain.decoration, isNull);
+
+    await pump(row(divider: true));
+    final lined = tester.widget<Container>(
+      find
+          .descendant(
+            of: find.byKey(const ValueKey('row')),
+            matching: find.byType(Container),
+          )
+          .first,
+    );
+    expect(lined.decoration, isA<BoxDecoration>());
+
+    // Inside a flood copy the row takes the flood's ink.
+    await pump(
+      const SessionInk(
+        colors: FloodColors.best,
+        onFlood: true,
+        child: PlanRow(name: 'Bench Press', summary: '3 × 8–12'),
+      ),
+    );
+    expect(
+      tester.widget<Text>(find.text('Bench Press')).style!.color,
+      FloodColors.best.text,
+    );
+    expect(
+      tester.widget<Text>(find.text('3 × 8–12')).style!.color,
+      FloodColors.best.muted,
+    );
+  });
 }

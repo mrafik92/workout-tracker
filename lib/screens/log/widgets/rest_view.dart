@@ -13,7 +13,16 @@ import '../../../widgets/ui/state_flood.dart';
 ///
 /// Built to sit inside a [StateFlood] under the session top bar: it never
 /// paints a background, takes every colour from [SessionInk.of], holds no
-/// state and no `GlobalKey`, and lays out the same under either ink. It
+/// `GlobalKey`, and lays out the same under either ink. Its only state is
+/// the new-best swell's clock.
+///
+/// Motion (motion spec §5 "New best"): when [isNewBest] first shows, the
+/// headline swells once to [newBestSwellScale] and back over
+/// [AppMotion.settle], after [newBestSwellDelay] (the time the host's
+/// flood takes to fill). The swell is a paint transform, so layout never
+/// moves. Both copies under a [StateFlood] are created on the same frame
+/// with the stage, so their clocks agree. Under reduced motion there is
+/// no swell. It
 /// fills the height it is given (put it in an `Expanded`). The host formats
 /// every string and animates the countdown; this view only shows them.
 ///
@@ -25,6 +34,7 @@ class RestView extends StatelessWidget {
     super.key,
     required this.logged,
     this.isNewBest = false,
+    this.newBestSwellDelay = Duration.zero,
     this.beats,
     this.onEditLogged,
     this.stageLabel = 'Rest',
@@ -53,6 +63,14 @@ class RestView extends StatelessWidget {
   /// Shows [logged] as a new best: a star and the bolder title. The host
   /// also picks `FloodColors.best` for the flood.
   final bool isNewBest;
+
+  /// How long after the new best first shows the headline swells: the
+  /// time the flood takes to fill, so it swells "when the yellow flood is
+  /// full". Zero (the default) swells at once, for a flood that starts full.
+  final Duration newBestSwellDelay;
+
+  /// The new-best headline's largest scale.
+  static const double newBestSwellScale = 1.06;
 
   /// Under a new best: "Beats 80 kg × 8 from 20 Nov". Ignored otherwise.
   final String? beats;
@@ -138,6 +156,7 @@ class RestView extends StatelessWidget {
         _LoggedLine(
           logged: logged,
           isNewBest: isNewBest,
+          swellDelay: newBestSwellDelay,
           beats: isNewBest ? beats : null,
           onEdit: onEditLogged,
         ),
@@ -345,12 +364,14 @@ class _LoggedLine extends StatelessWidget {
   const _LoggedLine({
     required this.logged,
     required this.isNewBest,
+    required this.swellDelay,
     required this.beats,
     required this.onEdit,
   });
 
   final String logged;
   final bool isNewBest;
+  final Duration swellDelay;
   final String? beats;
   final VoidCallback? onEdit;
 
@@ -383,19 +404,23 @@ class _LoggedLine extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  logged,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: isNewBest
-                      ? type.headline.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: ink.text,
-                        )
-                      : type.body.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: ink.text,
-                        ),
+                _Swell(
+                  active: isNewBest,
+                  delay: swellDelay,
+                  child: Text(
+                    logged,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: isNewBest
+                        ? type.headline.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: ink.text,
+                          )
+                        : type.body.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: ink.text,
+                          ),
+                  ),
                 ),
                 if (beats != null) ...[
                   const SizedBox(height: 2),
@@ -455,6 +480,105 @@ class _LoggedLine extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Swells [child] once to [RestView.newBestSwellScale] and back when
+/// [active] first turns true (on the first frame, or later), after
+/// [delay]. One clock per copy, started on the frame [active] turns true,
+/// so the two copies under a flood show the same scale.
+class _Swell extends StatefulWidget {
+  const _Swell({
+    required this.active,
+    required this.delay,
+    required this.child,
+  });
+
+  final bool active;
+  final Duration delay;
+  final Widget child;
+
+  @override
+  State<_Swell> createState() => _SwellState();
+}
+
+class _SwellState extends State<_Swell> with SingleTickerProviderStateMixin {
+  late final AnimationController _clock = AnimationController(vsync: this);
+  bool _started = false;
+
+  /// Up to the peak and back, both arriving with weight.
+  static final Animatable<double> _scale = TweenSequence<double>([
+    TweenSequenceItem(
+      tween: Tween(
+        begin: 1.0,
+        end: RestView.newBestSwellScale,
+      ).chain(CurveTween(curve: AppMotion.weight)),
+      weight: 1,
+    ),
+    TweenSequenceItem(
+      tween: Tween(
+        begin: RestView.newBestSwellScale,
+        end: 1.0,
+      ).chain(CurveTween(curve: AppMotion.weight)),
+      weight: 1,
+    ),
+  ]);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_started && widget.active) _start();
+  }
+
+  @override
+  void didUpdateWidget(_Swell old) {
+    super.didUpdateWidget(old);
+    if (!old.active && widget.active) {
+      _start();
+    } else if (!widget.active) {
+      _clock.value = 0;
+    }
+  }
+
+  void _start() {
+    _started = true;
+    if (AppMotion.reduced(context)) {
+      _clock.value = 0;
+      return;
+    }
+    _clock
+      ..duration = widget.delay + AppMotion.settle
+      ..forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _clock.dispose();
+    super.dispose();
+  }
+
+  /// The scale at clock value [t]: 1 during the delay and at rest.
+  double _scaleAt(double t) {
+    final total = _clock.duration?.inMicroseconds ?? 0;
+    if (total == 0 || !_clock.isAnimating) return 1;
+    final begin = widget.delay.inMicroseconds / total;
+    if (t <= begin) return 1;
+    return _scale.transform(((t - begin) / (1 - begin)).clamp(0.0, 1.0));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _clock,
+      child: widget.child,
+      builder: (context, child) => Transform.scale(
+        scale: _scaleAt(_clock.value),
+        alignment: AlignmentDirectional.centerStart.resolve(
+          Directionality.of(context),
+        ),
+        child: child,
       ),
     );
   }

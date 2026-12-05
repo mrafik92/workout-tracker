@@ -275,22 +275,68 @@ class CardSection extends StatelessWidget {
   }
 }
 
-/// A dashboard tile, after Philips Hue's room tiles: an [IconTile] top
-/// left, an optional [trailing] item top right (a [Delta], a verdict), and
-/// at the bottom the [value] with its [unit] over a `meta` [label]. The
-/// whole tile opens its detail. Lay two side by side with [TileRow].
+/// The top of a dashboard card: an [IconTile] and the card's [title]
+/// (what it is), with an optional [trailing] action. Shared by [StatTile]
+/// and the list cards beside it so their titles line up.
+class TileHeader extends StatelessWidget {
+  const TileHeader({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.color,
+    this.trailing,
+  });
+
+  final IconData icon;
+  final String title;
+
+  /// The icon's hue; `accent` by default, `gold` for PRs.
+  final Color? color;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        IconTile(icon: icon, color: color),
+        const SizedBox(width: AppSpace.md),
+        Expanded(
+          child: Text(
+            title,
+            style: context.type.body.copyWith(fontWeight: FontWeight.w600),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        if (trailing != null) ...[
+          const SizedBox(width: AppSpace.sm),
+          DenseActions(child: trailing!),
+        ],
+      ],
+    );
+  }
+}
+
+/// A dashboard tile, after Philips Hue's room tiles: a [TileHeader] (icon
+/// and title), then the [value] with its [unit], a `meta` [label] and an
+/// optional [status] line (a [Delta], a verdict). The whole tile opens its
+/// detail. Lay two side by side with [TileRow].
 class StatTile extends StatelessWidget {
   const StatTile({
     super.key,
     required this.icon,
+    required this.title,
     required this.value,
     this.unit,
     required this.label,
-    this.trailing,
+    this.status,
     this.onTap,
   });
 
   final IconData icon;
+
+  /// What the tile is ("Bodyweight"), next to the icon.
+  final String title;
 
   /// The one number ("9 / 9", "70.2"), in `stat`.
   final String value;
@@ -298,64 +344,47 @@ class StatTile extends StatelessWidget {
 
   /// One `meta` line under the value ("Lifts progressed").
   final String label;
-  final Widget? trailing;
-  final VoidCallback? onTap;
 
-  /// The shortest a tile gets, padding included.
-  static const double minHeight = 136;
+  /// One more line under [label], in its own colour ("▲ 6% vs week 1").
+  final Widget? status;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final t = context.type;
     return AppCard(
       onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(
-          minHeight: minHeight - 2 * AppSpace.card,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TileHeader(icon: icon, title: title),
+          const SizedBox(height: AppSpace.md),
+          Text.rich(
+            TextSpan(
               children: [
-                IconTile(icon: icon),
-                if (trailing != null) ...[
-                  const SizedBox(width: AppSpace.sm),
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.topRight,
-                      child: DefaultTextStyle.merge(
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        child: trailing!,
-                      ),
-                    ),
-                  ),
-                ],
+                TextSpan(text: value, style: t.stat),
+                if (unit != null) TextSpan(text: ' $unit', style: t.meta),
               ],
             ),
-            const SizedBox(height: AppSpace.lg),
-            const Spacer(),
-            Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(text: value, style: t.stat),
-                  if (unit != null) TextSpan(text: ' $unit', style: t.meta),
-                ],
-              ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: t.meta,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          if (status != null) ...[
+            const SizedBox(height: AppSpace.xs),
+            DefaultTextStyle.merge(
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-            ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              style: t.meta,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              child: status!,
             ),
           ],
-        ),
+        ],
       ),
     );
   }

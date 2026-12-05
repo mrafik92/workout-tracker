@@ -180,21 +180,59 @@ class AppChartStyle {
 /// A small bar chart without axes for a card ("Volume this week").
 /// Bars with a null or zero value draw as `surfaceHigh` stubs. [dimmed]
 /// indices are shown at reduced emphasis (earlier weeks beside the current
-/// one).
+/// one). Optional [labels] ("W1"…) sit under the bars in `axis`; the label
+/// of a bar that isn't dimmed is drawn in `accent`. Bars rise from [floor]
+/// (0 by default): a higher floor makes small differences between large
+/// values visible.
 class MiniBars extends StatelessWidget {
   const MiniBars({
     super.key,
     required this.values,
     this.height = 48,
     this.dimmed = const {},
-  });
+    this.labels,
+    this.floor = 0,
+  }) : assert(labels == null || labels.length == values.length);
 
   final List<double?> values;
   final double height;
   final Set<int> dimmed;
+  final List<String>? labels;
+  final double floor;
 
   @override
   Widget build(BuildContext context) {
+    final names = labels;
+    if (names == null) return _bars(context);
+    final c = context.colors;
+    final t = context.type;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _bars(context),
+        const SizedBox(height: AppSpace.xs),
+        Row(
+          children: [
+            for (var i = 0; i < names.length; i++) ...[
+              if (i > 0) const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  names[i],
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  style: dimmed.contains(i)
+                      ? t.axis
+                      : t.axis.copyWith(color: c.accent),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _bars(BuildContext context) {
     final c = context.colors;
     final max = values.fold<double>(0, (m, v) => v != null && v > m ? v : m);
     return SizedBox(
@@ -207,9 +245,9 @@ class MiniBars extends StatelessWidget {
             Expanded(
               child: TweenAnimationBuilder<double>(
                 tween: Tween(
-                  end: (values[i] ?? 0) <= 0 || max == 0
+                  end: (values[i] ?? 0) <= floor || max <= floor
                       ? 0
-                      : (values[i]! / max),
+                      : (values[i]! - floor) / (max - floor),
                 ),
                 duration: const Duration(milliseconds: 400),
                 curve: Curves.easeOutCubic,

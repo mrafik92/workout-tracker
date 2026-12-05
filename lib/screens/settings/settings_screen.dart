@@ -25,7 +25,7 @@ import '../tasks/daily_tasks_screen.dart';
 import '../history/session_history_screen.dart';
 import '../weight/weight_hub_screen.dart';
 
-/// The Hub tab: every place and setting that is not Train or Progress, as
+/// The Hub tab: every place and setting that is not Today or Progress, as
 /// grouped [ListRow]s (profile, training, tracking, appearance, data) under
 /// a large title, with a short live value on the right where the app
 /// already knows one.
@@ -62,7 +62,13 @@ class SettingsScreen extends ConsumerWidget {
       AppCard.rows(
         children: [
           ListRow(
-            leading: const IconTile(icon: Icons.person_rounded, circle: true),
+            // Flies to the top right of the bar as the row scrolls away,
+            // so the profile stays one tap away down the page.
+            leading: MorphingAction.avatar(
+              label: 'Profile',
+              onPressed: () => push(const ProfileScreen()),
+              child: const IconTile(icon: Icons.person_rounded, circle: true),
+            ),
             title: profile?.name.isNotEmpty == true
                 ? profile!.name
                 : 'Set up your profile',
@@ -218,7 +224,7 @@ class SettingsScreen extends ConsumerWidget {
         ),
     ];
 
-    // The same frame as Train and Progress: a large title that scrolls
+    // The same frame as Today and Progress: a large title that scrolls
     // away, glass behind the status bar, and Hue's spacing between groups.
     return Scaffold(
       backgroundColor: context.colors.background,

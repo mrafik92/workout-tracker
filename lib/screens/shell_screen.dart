@@ -22,7 +22,7 @@ class ShellScreen extends ConsumerWidget {
 
   static const _tabs = [
     AppTabItem(
-      'Train',
+      'Today',
       icon: Icons.fitness_center_outlined,
       selectedIcon: Icons.fitness_center_rounded,
     ),

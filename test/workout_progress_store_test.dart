@@ -162,4 +162,50 @@ void main() {
     expect(await WorkoutProgressStore.load(8), isNull);
     expect(await WorkoutProgressStore.has(8), isFalse);
   });
+
+  test('an old blob without a start time loads with none', () async {
+    SharedPreferences.setMockInitialValues({
+      'workout_progress_6': jsonEncode({
+        'v': 2,
+        'itemIdx': 0,
+        'setIdx': 2,
+        'circuitExIdx': 0,
+        'sets': {},
+        'items': [],
+        'savedAt': 1764800000000,
+        'stage': 'rest',
+        'stageEndsAt': 1764800090000,
+      }),
+    });
+
+    final loaded = (await WorkoutProgressStore.load(6))!;
+    expect(loaded.setIdx, 2);
+    expect(loaded.stage, 'rest');
+    expect(loaded.startedAtMs, isNull);
+  });
+
+  test('the start time round-trips and is kept across saves', () async {
+    const started = WorkoutProgress(
+      itemIdx: 0,
+      setIdx: 1,
+      circuitExIdx: 0,
+      sets: {},
+      items: [],
+      savedAtMs: 1764800000000,
+      startedAtMs: 1764799000000,
+    );
+    await WorkoutProgressStore.save(42, started);
+    final loaded = (await WorkoutProgressStore.load(42))!;
+    expect(loaded.startedAtMs, 1764799000000);
+
+    // Saving what was loaded keeps it.
+    await WorkoutProgressStore.save(42, loaded);
+    expect((await WorkoutProgressStore.load(42))!.startedAtMs, 1764799000000);
+
+    // Without one, no key is written: older builds see their own format.
+    await WorkoutProgressStore.save(43, progress);
+    final prefs = await SharedPreferences.getInstance();
+    final raw = jsonDecode(prefs.getString('workout_progress_43')!) as Map;
+    expect(raw.containsKey('startedAt'), isFalse);
+  });
 }

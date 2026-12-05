@@ -6,7 +6,7 @@ import '../../models/next_wod_result.dart';
 import '../../models/weight_suggestion.dart';
 import '../../models/wod_item.dart';
 import '../../providers/next_workout_provider.dart';
-import '../../widgets/glass_route.dart';
+import '../../widgets/session_route.dart';
 import '../../widgets/ui/ui.dart';
 import '../log/active_session_screen.dart';
 import '../settings/widgets/program_widgets.dart';
@@ -50,11 +50,18 @@ class _WeekWodsScreenState extends ConsumerState<WeekWodsScreen> {
     setState(() => _hasProgress.addAll(has));
   }
 
-  Future<void> _startWod(NextWodResult result, {bool resume = false}) async {
+  Future<void> _startWod(
+    NextWodResult result, {
+    bool resume = false,
+    Rect? origin,
+  }) async {
     unawaited(HapticFeedback.mediumImpact());
-    await Navigator.of(
-      context,
-    ).push(glassRoute(ActiveSessionScreen(result: result, autoResume: resume)));
+    await Navigator.of(context).push(
+      sessionRoute(
+        ActiveSessionScreen(result: result, autoResume: resume),
+        origin: origin,
+      ),
+    );
     await _loadProgress();
   }
 
@@ -155,10 +162,16 @@ class _WeekWodsScreenState extends ConsumerState<WeekWodsScreen> {
             ? Row(
                 children: [
                   Expanded(
-                    child: PrimaryButton(
-                      label: 'Resume ${selected.wodTemplate.name}',
-                      icon: Icons.play_arrow_rounded,
-                      onPressed: () => _startWod(selected, resume: true),
+                    child: Builder(
+                      builder: (button) => PrimaryButton(
+                        label: 'Resume ${selected.wodTemplate.name}',
+                        icon: Icons.play_arrow_rounded,
+                        onPressed: () => _startWod(
+                          selected,
+                          resume: true,
+                          origin: globalRectOf(button),
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(width: AppSpace.sm),
@@ -169,12 +182,15 @@ class _WeekWodsScreenState extends ConsumerState<WeekWodsScreen> {
                   ),
                 ],
               )
-            : PrimaryButton(
-                label: 'Start ${selected.wodTemplate.name}',
-                icon: selected.wodTemplate.id == recommendedId
-                    ? Icons.fitness_center_rounded
-                    : Icons.shuffle_rounded,
-                onPressed: () => _startWod(selected),
+            : Builder(
+                builder: (button) => PrimaryButton(
+                  label: 'Start ${selected.wodTemplate.name}',
+                  icon: selected.wodTemplate.id == recommendedId
+                      ? Icons.fitness_center_rounded
+                      : Icons.shuffle_rounded,
+                  onPressed: () =>
+                      _startWod(selected, origin: globalRectOf(button)),
+                ),
               );
 
         return _frame(

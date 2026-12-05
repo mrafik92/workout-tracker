@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../models/next_wod_result.dart';
 import '../../../providers/next_workout_provider.dart';
 import '../../../widgets/glass_route.dart';
+import '../../../widgets/session_route.dart';
 import '../../../widgets/ui/ui.dart';
 import '../../log/active_session_screen.dart';
 import '../week_wods_screen.dart';
@@ -86,11 +87,12 @@ class _NextWodContentState extends ConsumerState<_NextWodContent> {
 
   Future<void> _clearProgress() => WorkoutProgressStore.clear(_wodId);
 
-  Future<void> _onStartOrResume({bool resume = false}) async {
+  Future<void> _onStartOrResume({bool resume = false, Rect? origin}) async {
     unawaited(HapticFeedback.mediumImpact());
     await Navigator.of(context).push(
-      glassRoute(
+      sessionRoute(
         ActiveSessionScreen(result: widget.result, autoResume: resume),
+        origin: origin,
       ),
     );
     await _checkProgress();
@@ -183,9 +185,14 @@ class _NextWodContentState extends ConsumerState<_NextWodContent> {
                     compactLabel: 'Resume',
                     barTitle: widget.result.wodTemplate.name,
                     onPressed: () => _onStartOrResume(resume: true),
-                    child: PrimaryButton(
-                      label: 'Resume workout',
-                      onPressed: () => _onStartOrResume(resume: true),
+                    child: Builder(
+                      builder: (button) => PrimaryButton(
+                        label: 'Resume workout',
+                        onPressed: () => _onStartOrResume(
+                          resume: true,
+                          origin: globalRectOf(button),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -209,10 +216,13 @@ class _NextWodContentState extends ConsumerState<_NextWodContent> {
               label: 'Start workout',
               compactLabel: 'Start',
               barTitle: widget.result.wodTemplate.name,
-              onPressed: _onStartOrResume,
-              child: PrimaryButton(
-                label: 'Start workout',
-                onPressed: () => _onStartOrResume(),
+              onPressed: () => _onStartOrResume(),
+              child: Builder(
+                builder: (button) => PrimaryButton(
+                  label: 'Start workout',
+                  onPressed: () =>
+                      _onStartOrResume(origin: globalRectOf(button)),
+                ),
               ),
             ),
         ],
