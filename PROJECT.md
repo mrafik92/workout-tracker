@@ -109,6 +109,10 @@ One stage at a time, readable with the phone on the floor (spec
 `lib/screens/log/ARCHITECTURE.md`). The session always uses the dark "Iron and chalk" palette, and a
 colour flood fills or drains the screen to show the time left.
 
+- **Ready**: before the first set, the workout at a glance (exercises, sets, minutes, what today asks
+  for per exercise) and one Start; the clock starts on Start. A saved workout opens on its resume form
+  (Resume, Start over, Discard) unless it was opened with a card's Resume button
+  (`docs/specs/2026-12-05-session-ready-and-motion.md`).
 - **Top bar**: progress segments, workout name, elapsed time, and the plan button.
 - **Lift**: the current set in large numerals with ± steppers (2.5 kg, 1 rep, 5 s; tap a numeral for
   the keypad), the suggestion and last time, and one Done. Circuits add a Now / Then strip.
@@ -192,7 +196,8 @@ The design system is [`docs/specs/2026-12-03-ui-rework-design.md`](docs/specs/20
   `WheelPicker`, `ProgressBar`, `StatBlock`, `ListRow`, `ScreenHeader`, `AppTabBar`, `AppSheet` +
   `showAppSheet`, `showAppConfirm`, `EmptyState`, `RingTimer` and the chart helpers. Every component
   is previewed in the debug-only component gallery (Hub → Developer)
-- **GlassRoute** — custom page route transition
+- **GlassRoute** — custom page route transition; **sessionRoute** — the session's grow-from-the-button
+  enter and falling-edge leave
 - **CelebrationOverlay** — task-done flash and PR celebration (History, challenges)
 
 ---
