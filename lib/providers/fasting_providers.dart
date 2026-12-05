@@ -1,15 +1,20 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../database/app_database.dart';
+import '../database/daos/fasting_mappers.dart';
 import '../database/daos/user_profile_dao.dart';
+import '../models/fasting.dart';
+import '../services/feature_flags.dart';
+import '../utils/fasting_calculations.dart';
 import 'database_provider.dart';
 
-/// Fasting data (schema v32, fasting spec §3), straight from the DAOs as
-/// Drift rows. The plain models of `lib/models/fasting.dart` and the
-/// once-a-minute `fastingNowProvider` are wired in a follow-up.
+/// Fasting data (schema v32, fasting spec §3): the DAOs' Drift rows, the
+/// same data as the engine's plain models (`lib/models/fasting.dart`), and
+/// the live [fastingNowProvider].
 ///
-/// These are data providers only: the feature flag (spec §8) gates the
-/// screens and calculations that read them, not the data.
+/// The row and model providers are data only. [fastingNowProvider] is the
+/// one place the feature flag (spec §8) is checked here: with the flag off
+/// it reports [FastingOff], so a screen that reads it shows nothing.
 
 /// The running fast, or null.
 final openFastProvider = StreamProvider<Fast?>((ref) {
@@ -42,4 +47,67 @@ final fastingDaysInRangeProvider =
 /// (fasting off).
 final fastingScheduleProvider = StreamProvider<FastingScheduleColumns?>((ref) {
   return ref.watch(databaseProvider).userProfileDao.watchFastingSchedule();
+});
+
+// ── Plain models for the engine ───────────────────────────────────────────
+
+/// Every timed fast as a [FastSpan], newest start first.
+final fastSpansProvider = StreamProvider<List<FastSpan>>((ref) {
+  return ref
+      .watch(databaseProvider)
+      .fastingDao
+      .watchFasts()
+      .map((rows) => [for (final r in rows) r.toModel()]);
+});
+
+/// Every logged fast day as a [FastDayLog], oldest first.
+final fastDayLogsProvider = StreamProvider<List<FastDayLog>>((ref) {
+  return ref
+      .watch(databaseProvider)
+      .fastingDao
+      .watchFastingDays()
+      .map((rows) => [for (final r in rows) r.toModel()]);
+});
+
+/// The schedule as a [FastingSchedule], or null when none is set.
+final fastingScheduleModelProvider = Provider<FastingSchedule?>((ref) {
+  return ref.watch(fastingScheduleProvider).valueOrNull?.toModel();
+});
+
+// ── Live state ────────────────────────────────────────────────────────────
+
+/// The current time, emitted now and then on every minute boundary. Only
+/// listened to while something shows a live fasting state.
+final fastingClockProvider = StreamProvider.autoDispose<DateTime>((ref) async* {
+  yield DateTime.now();
+  while (true) {
+    final now = DateTime.now();
+    final next = DateTime(
+      now.year,
+      now.month,
+      now.day,
+      now.hour,
+      now.minute + 1,
+    );
+    await Future<void>.delayed(next.difference(now));
+    yield DateTime.now();
+  }
+});
+
+/// What fasting looks like right now (spec §4 `currentState`), refreshed
+/// once a minute. [FastingOff] while the flag is off or data is loading.
+final fastingNowProvider = Provider.autoDispose<FastingNow>((ref) {
+  if (!ref.watch(featureEnabledProvider(AppFeature.fasting))) {
+    return const FastingOff();
+  }
+  final spans = ref.watch(fastSpansProvider).valueOrNull;
+  final days = ref.watch(fastDayLogsProvider).valueOrNull;
+  if (spans == null || days == null) return const FastingOff();
+  final now = ref.watch(fastingClockProvider).valueOrNull ?? DateTime.now();
+  return FastingCalculations.currentState(
+    ref.watch(fastingScheduleModelProvider),
+    spans,
+    days,
+    now,
+  );
 });
