@@ -1,6 +1,6 @@
 # Exercise motion figures
 
-**Date:** 2026-12-04 · **Branch:** `feat/exercise-motion` · **Schema:** v29
+**Date:** 2026-12-04 · **Branch:** `feat/exercise-motion` · **Schema:** v30
 
 ## Problem
 
@@ -23,7 +23,7 @@ media service, and figures we draw ourselves), the user chose to **draw our own 
   Equipment uses `figureProp` / `figurePropFill`. There are no other colours, glows or gradients.
 - **Reduced motion is respected.** With `MediaQuery.disableAnimations`, or `animate: false`, the
   figure holds a still at the hardest point of the rep (`stillPhase`).
-- **Custom exercises** choose what they show (schema v29, two nullable columns on `exercises`):
+- **Custom exercises** choose what they show (schema v30, two nullable columns on `exercises`):
   - `motion_key`: "Moves like", which borrows a catalog exercise's figure.
   - `media_file`: a picture or GIF the user attached. Only the file name is stored. The file lives in
     `<app documents>/exercise_media/` and is device-local (not synced). It's named

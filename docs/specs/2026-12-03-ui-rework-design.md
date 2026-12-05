@@ -31,13 +31,16 @@ Seen on the real app with sample data, after the colour rework:
 1. **Content before chrome.** Text and numbers carry the screen. Containers stay quiet.
 2. **Two layers, no more.** Cards sit on the background. Inside a card the only other fill is an *inset*
    (a field, a value, a tile, a secondary button). Never a card in a card.
-3. **White is what you operate, blue is what you read.** Primary buttons, selected tabs and selected
-   segments are white. Data (charts, rings, progress, suggestions, text links) is blue.
-4. **Green, red and gold mean something.** Green: done or up. Red: down or destructive. Gold: a PR.
-   They never decorate. No other hues exist in dark mode.
+3. **Blue is the one hue that isn't a meaning.** The primary button and selected segment are a solid
+   royal blue (`cta`); the selected tab, eyebrow labels, row icon tiles and data (charts, rings,
+   progress, sparklines, suggestions, text links) use the softer `accent`. Kept moderately saturated,
+   never neon. *(Revised 2026-12-04: the all-grey UI read as too muted; this replaced "white is what
+   you operate, blue is what you read".)*
+4. **Green, red and gold mean something.** Green: done or up. Red: down or destructive. Gold: a PR,
+   so PR values are drawn in gold wherever they're listed. They never decorate. No other hues exist in dark mode.
 5. **Plain text beats a pill.** Metadata is muted text joined with ` · `. A badge is allowed only for a
    status that carries one of the meaning colours, and at most one per card header or row.
-6. **One primary action per screen.** One white button. Everything else is a secondary button or text.
+6. **One primary action per screen.** One blue button. Everything else is a secondary button or text.
 7. **One card, one job.** Label, headline, one visual or one list, at most one action.
 
 ## 3. Tokens
@@ -49,18 +52,18 @@ a `Colors.white54`, or a one-off `withValues(alpha: …)` text colour.
 
 | Token | Value | Use |
 |---|---|---|
-| `background` | `#1C1C20` | Screen. Flat, nothing painted on it. |
-| `surface` | `#26262B` | Cards, tab bar base. |
-| `surfaceHigh` | `#333339` | Insets: fields, values, tiles, secondary buttons, tracks. |
-| `sheet` | `#222226` | Bottom sheets and dialogs. |
+| `background` | `#181C21` | Screen. Flat, nothing painted on it. A cool slate (after Philips Hue's dark UI). |
+| `surface` | `#2F3237` | Cards: a neutral grey clearly lifted off the slate, with `cardShadow` (black 30%, blur 16, y 6) beneath. |
+| `surfaceHigh` | `#3D4045` | Insets: fields, values, tiles, secondary buttons, tracks; the tab bar pill. |
+| `sheet` | `#25292F` | Bottom sheets and dialogs. |
 | `text` | `#EEEEF1` | Titles, values, body. |
-| `textMuted` | `#9D9EA5` | Labels, metadata, inactive tabs. |
+| `textMuted` | `#B2B3BA` | Labels, metadata, inactive tabs. |
 | `textFaint` | `#6F7077` | Placeholders, disabled, axis labels. Never for information the user must read. |
 | `divider` | `#FFFFFF` at 6% | Hairlines inside lists. Prefer spacing. |
-| `cta` / `onCta` | `#EEEEF1` / `#1C1C20` | Primary button, selected segment. |
-| `accent` | `#7FBCF0` | Data, links. |
+| `cta` / `onCta` | `#3464CC` / `#FFFFFF` | Primary button, selected segment (5.5:1). |
+| `accent` | `#6FAAEA` | Data, links, eyebrow labels, icon tiles, selected tab tint. |
 | `success` | `#52CD86` | Done, up. |
-| `danger` | `#EF6567` | Down, destructive. |
+| `danger` | `#F47C76` | Down, destructive. |
 | `gold` | `#EEC651` | PRs. |
 
 `AppColors` already carries most of these. Add `text`, `textMuted`, `textFaint`, `surface`,
@@ -89,7 +92,8 @@ Caps only in `eyebrow`. No other sizes.
 - **Grid:** 4. Allowed gaps: 4, 8, 12, 16, 24.
 - **Screen gutter** 16. **Card padding** 16. **Gap between cards** 12. Row height at least 48.
 - **Radii:** card 20, control 12 (buttons 14), small 8, full only for the tab bar and status badges.
-- **Depth:** no borders, no shadows, no glows, no blur, no gradients. Two exceptions: the tab bar has
+- **Depth:** no borders, no glows, no blur, no gradients. Cards carry one soft `cardShadow` (revised
+  2026-12-04: flat cards read as muddy). Two further exceptions: the tab bar has
   one soft shadow, and the single hero card per screen has a faint accent glow in its top-right corner.
 - **Motion:** switching tabs (Today, Progress, Hub) is instant, with no transition (`TabStack`). A
   page flip and a fade-through were both tried and dropped. Tabs stay alive once visited and keep their
@@ -110,7 +114,7 @@ Build these once in `lib/widgets/ui/` and use them everywhere. Each takes data i
 | `IconAction` | 40 circle, `surfaceHigh`, 20 icon in `text`. |
 | `ValueField` | `surfaceHigh`, radius 12, height 44, centred `body` value with its unit ("80 kg"). Focused: 1.5 `accent` ring. |
 | `DoneToggle` | 36 square, radius 10. Off: `surfaceHigh`. On: `success` with a dark check. |
-| `IconTile` | 36 square, radius 10, `surfaceHigh`, 18 icon in `textMuted`. Active: `wash(accent)` with an `accent` icon. |
+| `IconTile` | 36 square, radius 10, `wash(accent, 0.14)` with an 18 `accent` icon (`danger` on a destructive row). Active: solid `accent` with an `onSolid` icon. |
 | `StatusBadge` | Full radius, `wash(color)` fill, coloured 12 / 700 text. Gold "★ PR", green, red only. |
 | `Delta` | "▲ 6.2%" in `success` or "▼ 3%" in `danger`, 13 / 700, no container. |
 | `Segmented` | `surfaceHigh` track, radius 12, height 40. Selected: `cta` fill with `onCta` text. Others `textMuted`. |
@@ -119,7 +123,7 @@ Build these once in `lib/widgets/ui/` and use them everywhere. Each takes data i
 | `StatBlock` | `meta` label over a `stat` number with its unit. |
 | `ListRow` | Optional `IconTile`, `body` title, `meta` subtitle, trailing value or chevron. No box per row. |
 | `ScreenHeader` | Tab root: `meta` line, `display` title, trailing `IconAction`. Pushed: back `IconAction`, `title`, optional `TextAction`. Opaque, so content never shows under the status bar. |
-| `AppTabBar` | Floating pill, `surfaceHigh`, selected item white on a 12% white fill. A bottom fade keeps content from showing through. |
+| `AppTabBar` | Floating pill, `surfaceHigh`, spanning the width inside the 16 gutters; tabs share it equally. The shell shows icons only (outlined, filled when selected: today, insights, grid view) with the label kept for screen readers; the selected item is `onTabSelected` on a `tabSelected` wash. A bottom fade keeps content from showing through. |
 | `AppSheet` | `sheet`, top radius 24, grab handle, `headline` title, padding 16, primary button pinned at the bottom. |
 | `EmptyState` | `IconTile`, one `body` line, one `meta` line, one `TextAction` or `SecondaryButton`. |
 | `RingTimer` | 4 stroke, `accent` on a `surfaceHigh` track, `statSmall` time inside. |
@@ -153,8 +157,8 @@ Build these once in `lib/widgets/ui/` and use them everywhere. Each takes data i
 ## 6. Light theme
 
 Same structure and components; the palette is the neutral counterpart of dark. The primary button,
-the selected segment, choice and tab are near-black with white text (the mirror of dark's white
-button). The four hues are the dark ones darkened until they pass WCAG AA (4.5:1) as text on both
+the selected segment and choice share dark's royal blue `cta` with white text; the selected tab is
+an `accent` wash with an `accent` icon. The four hues are the dark ones darkened until they pass WCAG AA (4.5:1) as text on both
 `surface` and `background`; `test/theme_contrast_test.dart` enforces this for both themes.
 
 | Token | Value | Contrast on surface / background | Use |
@@ -167,22 +171,56 @@ button). The four hues are the dark ones darkened until they pass WCAG AA (4.5:1
 | `textMuted` | `#66676E` | 5.6 / 5.1 | Labels, metadata, inactive tabs. |
 | `textFaint` | `#8E8F96` | 3.2 / 2.9 | Placeholders, disabled, axis labels only. |
 | `divider` | `#000000` at 8% | | Hairlines. |
-| `cta` / `onCta` | `#1C1C20` / `#FFFFFF` | | Primary button, selected segment and choice. |
-| `accent` | `#2A69A8` | 5.7 / 5.2 | Data, links. |
+| `cta` / `onCta` | `#3464CC` / `#FFFFFF` | | Primary button, selected segment and choice. |
+| `accent` | `#3065C0` | 5.6 / 5.1 | Data, links. |
 | `success` | `#177A45` | 5.4 / 4.9 | Done, up. |
 | `danger` | `#C8373B` | 5.2 / 4.7 | Down, destructive. |
 | `gold` | `#8A6700` | 5.2 / 4.8 | PRs; also caution. |
 | `onSolid` | `#FFFFFF` | | Icons on a solid success / accent / gold fill. |
 | `tabBar` | `#FFFFFF` | | Floating tab bar pill. |
-| `tabSelected` / `onTabSelected` | `#1C1C20` / `#FFFFFF` | | Selected tab. |
+| `tabSelected` / `onTabSelected` | accent at 14% / `#3065C0` | | Selected tab. |
 | `tabBarShadow` | `#000000` at 12% | | The tab bar's one shadow (dark: 35%). |
 | `heroGlow` | accent at 14% | | Hero card corner glow (dark: 24%). |
 | `scrim` | `#000000` at 40% | | Behind sheets and dialogs (dark: 60%). |
 
-Dark gains the matching `tabBar` (`#333339`), `tabSelected` (`text` at 12%), `onTabSelected` (`text`),
+Dark gains the matching `tabBar` (`#333339`), `tabSelected` (`accent` at 18%), `onTabSelected` (`#9DC5F1`, a lighter accent that keeps 5:1 on its wash),
 `tabBarShadow`, `heroGlow` and `scrim` tokens with its existing values. The legacy multi-hue light
 palette, `AppPalette` and the unused tokens are gone; "warning" and the volume colours are `gold` and
 `danger`.
+
+### 6.1 Colour schemes (added 2026-12-04)
+
+Hub → Appearance → Colour picks an `AccentScheme`, stored in SharedPreferences as `theme_accent`
+(default `blue`). A scheme swaps only the accent-driven tokens (`accent`, `cta`/`onCta`,
+`tabSelected`/`onTabSelected`, `heroGlow`) through `AppColors.of(brightness, scheme)`. Surfaces, text
+and the meaning colours (green, red, gold) never change. Every scheme passes the contrast checks in
+both brightnesses (`theme_contrast_test.dart` runs all of them).
+
+| Scheme | Dark accent / button | Light accent / button | Idea |
+|---|---|---|---|
+| Blue | `#6FAAEA` / `#3464CC`, white text | `#3065C0` / `#3464CC` | The default described above. |
+| Mono | `#6FAAEA` / `#EEEEF1`, dark text | `#3065C0` / `#1C1C20` | Black-and-white UI; blue only in data, charts and progress. The original rule 3. |
+| Periwinkle | `#8E9BFA` / `#8E9BFA`, `#161A3D` text | `#4F5BD5` / `#8E9BFA` | A soft blue-violet, friendlier than blue and distinct from green and red. |
+| Amber | `#F5A83C` / `#F5A83C`, dark text | `#8F5200` / `#F5A83C` | Warm, tuned to the brightness of green and red. |
+| Cobalt | `#7A9BFF` / `#3358F0`, white text | `#2F4FD8` / `#3358F0` | A deeper, more saturated blue. |
+| Teal | `#4CC7C2` / `#4CC7C2`, `#0E1F1E` text | `#0A6B67` / `#4CC7C2` | Calm blue-green. |
+| Sage | `#A3C4A0` / `#A3C4A0`, `#16201A` text | `#4A6E4B` / `#A3C4A0` | Earthy grey-green; paler and greyer than `success`. |
+| Terracotta | `#E8946E` / `#E08660`, dark text | `#A3502C` / `#E08660` | Earthy clay. |
+| Rose | `#F497B6` / `#F497B6`, `#2A1520` text | `#AE3A66` / `#F497B6` | Soft pink. |
+
+Added 2026-12-04: Cobalt, Teal, Sage, Terracotta and Rose go through `AppColors._accented` (selected tab at
+accent 18%/14% with a lighter accent icon in dark, hero glow at 24%/14%).
+
+### 6.2 Background styles (added 2026-12-04)
+
+Hub → Appearance → Background picks a `BackgroundStyle` for dark mode, stored as `theme_background`
+(default `slate`). Light mode ignores it.
+
+| Style | Ground | Cards / insets / sheet | Extras |
+|---|---|---|---|
+| Slate | `#181C21` | `#2F3237` / `#3D4045` / `#25292F` | Soft `cardShadow` under cards (after Philips Hue). |
+| Earth | `#1C1A17` | `#2B2824` / `#393530` / `#23201C` | Warm earthy brown with `cardShadow`; secondary text warmed to `#B9B3A8` / `#78736B`. |
+| Black | `#0C0C0D` | `#1E1F21` / `#2C2E31` / `#18191B` | No card shadow. Cards fade to `cardTint` (accent at 7%) at their right edge, and Today's ground carries a faint wash (neighbouring hue 5% left, accent 7% right). An `AccentBackdrop` behind the top of Today: rising bars of light with a trend line (progressive overload), beside the title, in the accent and a neighbouring hue (accent hue + 55°), fading out downwards, with the Today header left unfilled so it shows through (after Revolut). The one exception to "nothing painted on the background". |
 
 ## 7. How each ticket is verified
 

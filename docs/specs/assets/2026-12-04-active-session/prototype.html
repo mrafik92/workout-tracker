@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Working prototype of the lift, rest and set-up loop</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font:inherit;border:0;margin:0;cursor:pointer}
+a{color:#7DA7F5}a:hover{color:#A9C4F9}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: #131210; color: #F2EEE6; font-family: Inter, system-ui, sans-serif">
+
+<sc-if value="{{ isLift }}" hint-placeholder-val="{{ true }}">
+<div style="position: absolute; left: 0; top: 0; width: 390px; height: 844px; box-sizing: border-box; padding: 56px 20px 34px; display: flex; flex-direction: column">
+<div role="img" aria-label="Workout progress" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px">
+<div style="height: 4px; border-radius: 2px; background: #2C2925; overflow: hidden"><div style="width: {{ seg1 }}; height: 4px; background: #F2EEE6"></div></div>
+<div style="height: 4px; border-radius: 2px; background: #2C2925; overflow: hidden"><div style="width: {{ seg2 }}; height: 4px; background: #F2EEE6"></div></div>
+</div>
+<div style="display: flex; align-items: center; margin-top: 12px; height: 44px">
+<div style="flex: 1; font-size: 13px; font-weight: 500; color: #A9A398">Push day A · {{ exCount }}</div>
+</div>
+<div style="display: flex; align-items: center; gap: 16px; margin-top: 16px">
+<sc-if value="{{ isBench }}" hint-placeholder-val="{{ true }}">
+<img src="/_blob/db18de4551edf896f20b600d21886a62" alt="Figure showing the bench press movement" style="width: 96px; height: 96px; border-radius: 20px; background: #2C2925; flex-shrink: 0">
+</sc-if>
+<sc-if value="{{ isIncline }}" hint-placeholder-val="{{ false }}">
+<img src="/_blob/e2aea004e180edef85988a3531eb1720" alt="Figure showing the incline dumbbell bench press movement" style="width: 96px; height: 96px; border-radius: 20px; background: #2C2925; flex-shrink: 0">
+</sc-if>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.4px; line-height: 1.15">{{ exName }}</h1>
+<div style="font-size: 15px; font-weight: 500; color: #A9A398">{{ setLine }}</div>
+</div>
+</div>
+<div style="display: grid; grid-template-columns: 3fr 2fr; gap: 12px; margin-top: 28px">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 10px">
+<div style="font-family: 'Barlow Condensed', Inter, sans-serif; font-weight: 700; font-size: 116px; line-height: 0.9; font-variant-numeric: tabular-nums; white-space: nowrap">{{ wText }}</div>
+<div style="display: flex; align-items: center; justify-content: space-between; width: 100%">
+<button aria-label="Less weight" onClick="{{ wMinus }}" style="width: 48px; height: 48px; border-radius: 24px; background: #1F1D1A; color: #F2EEE6; display: flex; align-items: center; justify-content: center; padding: 0"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 10h10"></path></svg></button>
+<span style="font-size: 15px; font-weight: 600; color: #A9A398">kg</span>
+<button aria-label="More weight" onClick="{{ wPlus }}" style="width: 48px; height: 48px; border-radius: 24px; background: #1F1D1A; color: #F2EEE6; display: flex; align-items: center; justify-content: center; padding: 0"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 10h10M10 5v10"></path></svg></button>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 10px">
+<div style="font-family: 'Barlow Condensed', Inter, sans-serif; font-weight: 700; font-size: 116px; line-height: 0.9; font-variant-numeric: tabular-nums; white-space: nowrap">{{ rText }}</div>
+<div style="display: flex; align-items: center; justify-content: space-between; width: 100%">
+<button aria-label="Fewer reps" onClick="{{ rMinus }}" style="width: 48px; height: 48px; border-radius: 24px; background: #1F1D1A; color: #F2EEE6; display: flex; align-items: center; justify-content: center; padding: 0"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 10h10"></path></svg></button>
+<span style="font-size: 15px; font-weight: 600; color: #A9A398">reps</span>
+<button aria-label="More reps" onClick="{{ rPlus }}" style="width: 48px; height: 48px; border-radius: 24px; background: #1F1D1A; color: #F2EEE6; display: flex; align-items: center; justify-content: center; padding: 0"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 10h10M10 5v10"></path></svg></button>
+</div>
+</div>
+</div>
+<div style="margin-top: 24px; display: flex; flex-direction: column; gap: 4px">
+<div style="font-size: 15px; font-weight: 500; color: #A9A398">{{ lastLine }}</div>
+<div style="font-size: 15px; font-weight: 600; color: #7DA7F5">{{ tipLine }}</div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 20px">
+<sc-for list="{{ chips }}" as="c" hint-placeholder-count="3">
+<div style="height: 56px; box-sizing: border-box; border-radius: 12px; background: {{ c.bg }}; padding: 0 12px; display: flex; align-items: center; justify-content: space-between">
+<span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 11px; font-weight: 600; color: #A9A398">{{ c.label }}</span><span style="font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; color: {{ c.fg }}">{{ c.value }}</span></span>
+<sc-if value="{{ c.done }}" hint-placeholder-val="{{ false }}">
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="#57C987" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5l3.2 3.2L14 5.8"></path></svg>
+</sc-if>
+</div>
+</sc-for>
+</div>
+<div style="flex: 1"></div>
+<button onClick="{{ done }}" style="height: 116px; border-radius: 28px; background: #F2EEE6; color: #131210; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0">
+<span style="font-size: 30px; font-weight: 800; letter-spacing: -0.4px">Done</span>
+<span style="font-size: 15px; font-weight: 600; color: #4B463D">{{ doneSub }}</span>
+</button>
+</div>
+</sc-if>
+
+<sc-if value="{{ isRest }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: 0; top: 0; width: 390px; height: 844px">
+
+<div style="position: absolute; left: 0; top: 0; width: 390px; height: 844px; box-sizing: border-box; padding: 56px 20px 34px; display: flex; flex-direction: column">
+<div role="img" aria-label="Workout progress" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px">
+<div style="height: 4px; border-radius: 2px; background: #2C2925; overflow: hidden"><div style="width: {{ seg1 }}; height: 4px; background: #F2EEE6"></div></div>
+<div style="height: 4px; border-radius: 2px; background: #2C2925; overflow: hidden"><div style="width: {{ seg2 }}; height: 4px; background: #F2EEE6"></div></div>
+</div>
+<div style="display: flex; align-items: center; margin-top: 12px; height: 44px">
+<div style="flex: 1; font-size: 13px; font-weight: 500; color: #A9A398">{{ exName }} · {{ exCount }}</div>
+</div>
+<sc-if value="{{ isBest }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: center; gap: 10px; margin-top: 12px; height: 44px; color: #EFC12E">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.6l2.8 6 6.5.8-4.8 4.5 1.3 6.5L12 17.2l-5.8 3.2 1.3-6.5L2.7 9.4l6.5-.8z"></path></svg>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="font-size: 17px; font-weight: 700">{{ bestText }}</div>
+<div style="font-size: 13px; font-weight: 600; color: #A9A398">Beats 80 kg × 8 from 20 Nov</div>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ notBest }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; align-items: center; gap: 8px; margin-top: 12px; height: 44px">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 18 18" fill="none" stroke="#57C987" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5l3.2 3.2L14 5.8"></path></svg>
+<div style="font-size: 15px; font-weight: 600">{{ loggedText }}</div>
+</div>
+</sc-if>
+<div style="margin-top: 16px; text-align: center; font-size: 15px; font-weight: 600; color: #A9A398">Rest · 20 s in this demo</div>
+<div role="timer" style="text-align: center; font-family: 'Barlow Condensed', Inter, sans-serif; font-weight: 700; font-size: 190px; line-height: 0.9; font-variant-numeric: tabular-nums; white-space: nowrap">{{ timeText }}</div>
+<div style="margin-top: 28px; display: flex; align-items: baseline; justify-content: space-between">
+<div style="font-size: 15px; font-weight: 600">Reps left in the tank?</div>
+<div style="font-size: 13px; font-weight: 600; color: #A9A398">Target 2</div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin-top: 10px">
+<sc-for list="{{ rirs }}" as="q" hint-placeholder-count="6">
+<button onClick="{{ q.pick }}" style="height: 52px; border-radius: 14px; background: {{ q.bg }}; color: {{ q.fg }}; font-size: 17px; font-weight: 700; padding: 0">{{ q.label }}</button>
+</sc-for>
+</div>
+<div style="margin-top: 24px; display: flex; flex-direction: column; gap: 2px">
+<div style="font-size: 13px; font-weight: 600; color: #A9A398">{{ nextLabel }}</div>
+<div style="font-family: 'Barlow Condensed', Inter, sans-serif; font-weight: 700; font-size: 44px; line-height: 1; font-variant-numeric: tabular-nums">{{ nextValue }}</div>
+</div>
+<div style="flex: 1"></div>
+<div style="display: flex; gap: 8px">
+<button aria-label="5 seconds less rest" onClick="{{ less }}" style="width: 64px; height: 64px; border-radius: 20px; background: #1F1D1A; color: #F2EEE6; font-size: 15px; font-weight: 700; padding: 0">−5</button>
+<button aria-label="5 seconds more rest" onClick="{{ more }}" style="width: 64px; height: 64px; border-radius: 20px; background: #1F1D1A; color: #F2EEE6; font-size: 15px; font-weight: 700; padding: 0">+5</button>
+<button onClick="{{ startNext }}" style="flex: 1; height: 64px; border-radius: 20px; background: #F2EEE6; color: #131210; font-size: 17px; font-weight: 800; padding: 0">{{ startLabel }}</button>
+</div>
+</div>
+
+<div style="position: absolute; left: 0; right: 0; bottom: 0; height: {{ fillH }}; overflow: hidden; background: {{ fillBg }}">
+<div style="position: absolute; left: 0; bottom: 0; width: 390px; height: 844px; box-sizing: border-box; padding: 56px 20px 34px; display: flex; flex-direction: column; color: {{ ink }}">
+<div aria-hidden="true" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px">
+<div style="height: 4px; border-radius: 2px; background: {{ inset }}; overflow: hidden"><div style="width: {{ seg1 }}; height: 4px; background: {{ ink }}"></div></div>
+<div style="height: 4px; border-radius: 2px; background: {{ inset }}; overflow: hidden"><div style="width: {{ seg2 }}; height: 4px; background: {{ ink }}"></div></div>
+</div>
+<div style="display: flex; align-items: center; margin-top: 12px; height: 44px">
+<div style="flex: 1; font-size: 13px; font-weight: 500; color: {{ mut }}">{{ exName }} · {{ exCount }}</div>
+</div>
+<sc-if value="{{ isBest }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: center; gap: 10px; margin-top: 12px; height: 44px">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.6l2.8 6 6.5.8-4.8 4.5 1.3 6.5L12 17.2l-5.8 3.2 1.3-6.5L2.7 9.4l6.5-.8z"></path></svg>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="font-size: 17px; font-weight: 700">{{ bestText }}</div>
+<div style="font-size: 13px; font-weight: 600; color: {{ mut }}">Beats 80 kg × 8 from 20 Nov</div>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ notBest }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; align-items: center; gap: 8px; margin-top: 12px; height: 44px">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5l3.2 3.2L14 5.8"></path></svg>
+<div style="font-size: 15px; font-weight: 600">{{ loggedText }}</div>
+</div>
+</sc-if>
+<div style="margin-top: 16px; text-align: center; font-size: 15px; font-weight: 600; color: {{ mut }}">Rest · 20 s in this demo</div>
+<div style="text-align: center; font-family: 'Barlow Condensed', Inter, sans-serif; font-weight: 700; font-size: 190px; line-height: 0.9; font-variant-numeric: tabular-nums; white-space: nowrap">{{ timeText }}</div>
+<div style="margin-top: 28px; display: flex; align-items: baseline; justify-content: space-between">
+<div style="font-size: 15px; font-weight: 600">Reps left in the tank?</div>
+<div style="font-size: 13px; font-weight: 600; color: {{ mut }}">Target 2</div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin-top: 10px">
+<sc-for list="{{ rirsF }}" as="q" hint-placeholder-count="6">
+<button onClick="{{ q.pick }}" style="height: 52px; border-radius: 14px; background: {{ q.bg }}; color: {{ q.fg }}; font-size: 17px; font-weight: 700; padding: 0">{{ q.label }}</button>
+</sc-for>
+</div>
+<div style="margin-top: 24px; display: flex; flex-direction: column; gap: 2px">
+<div style="font-size: 13px; font-weight: 600; color: {{ mut }}">{{ nextLabel }}</div>
+<div style="font-family: 'Barlow Condensed', Inter, sans-serif; font-weight: 700; font-size: 44px; line-height: 1; font-variant-numeric: tabular-nums">{{ nextValue }}</div>
+</div>
+<div style="flex: 1"></div>
+<div style="display: flex; gap: 8px">
+<button aria-label="5 seconds less rest" onClick="{{ less }}" style="width: 64px; height: 64px; border-radius: 20px; background: {{ inset }}; color: {{ ink }}; font-size: 15px; font-weight: 700; padding: 0">−5</button>
+<button aria-label="5 seconds more rest" onClick="{{ more }}" style="width: 64px; height: 64px; border-radius: 20px; background: {{ inset }}; color: {{ ink }}; font-size: 15px; font-weight: 700; padding: 0">+5</button>
+<button onClick="{{ startNext }}" style="flex: 1; height: 64px; border-radius: 20px; background: {{ pBg }}; color: {{ pFg }}; font-size: 17px; font-weight: 800; padding: 0">{{ startLabel }}</button>
+</div>
+</div>
+</div>
+
+</div>
+</sc-if>
+
+<sc-if value="{{ isSetup }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: 0; top: 0; width: 390px; height: 844px">
+
+<div style="position: absolute; left: 0; top: 0; width: 390px; height: 844px; box-sizing: border-box; padding: 56px 20px 34px; display: flex; flex-direction: column">
+<div role="img" aria-label="Workout progress" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px">
+<div style="height: 4px; border-radius: 2px; background: #2C2925; overflow: hidden"><div style="width: {{ seg1 }}; height: 4px; background: #F2EEE6"></div></div>
+<div style="height: 4px; border-radius: 2px; background: #2C2925; overflow: hidden"><div style="width: {{ seg2 }}; height: 4px; background: #F2EEE6"></div></div>
+</div>
+<div style="display: flex; align-items: center; margin-top: 12px; height: 44px">
+<div style="flex: 1; font-size: 13px; font-weight: 500; color: #A9A398">Push day A · {{ exCount }}</div>
+</div>
+<img src="/_blob/e2aea004e180edef85988a3531eb1720" alt="Figure showing the incline dumbbell bench press position and movement" style="margin-top: 8px; width: 168px; height: 168px; border-radius: 28px; background: #2C2925; align-self: center">
+<div style="margin-top: 14px; text-align: center; font-size: 22px; font-weight: 800; letter-spacing: -0.3px; line-height: 1.15">{{ exName }}</div>
+<div style="margin-top: 4px; text-align: center; font-size: 15px; font-weight: 500; color: #A9A398">3 sets · 8–12 reps · target RIR 2</div>
+<div style="margin-top: 14px; text-align: center; font-size: 15px; font-weight: 600; color: #A9A398">Set up · 20 s in this demo</div>
+<div role="timer" style="text-align: center; font-family: 'Barlow Condensed', Inter, sans-serif; font-weight: 700; font-size: 170px; line-height: 0.9; font-variant-numeric: tabular-nums; white-space: nowrap">{{ timeText }}</div>
+<div style="margin-top: 14px; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="font-size: 13px; font-weight: 500; color: #A9A398">Load for set 1</div>
+<div style="font-family: 'Barlow Condensed', Inter, sans-serif; font-weight: 700; font-size: 44px; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap">{{ setupTarget }}</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 2px; text-align: right">
+<div style="font-size: 13px; font-weight: 500; color: #A9A398">Your note</div>
+<div style="font-size: 15px; font-weight: 600; line-height: 1.3">Bench at 30°, low rack</div>
+</div>
+</div>
+<div style="flex: 1"></div>
+<div style="display: flex; gap: 8px">
+<button aria-label="5 seconds less set-up time" onClick="{{ less }}" style="width: 64px; height: 64px; border-radius: 20px; background: #1F1D1A; color: #F2EEE6; font-size: 15px; font-weight: 700; padding: 0">−5</button>
+<button aria-label="5 seconds more set-up time" onClick="{{ more }}" style="width: 64px; height: 64px; border-radius: 20px; background: #1F1D1A; color: #F2EEE6; font-size: 15px; font-weight: 700; padding: 0">+5</button>
+<button onClick="{{ ready }}" style="flex: 1; height: 64px; border-radius: 20px; background: #F2EEE6; color: #131210; font-size: 17px; font-weight: 800; padding: 0">I'm ready</button>
+</div>
+</div>
+
+<div style="position: absolute; left: 0; right: 0; bottom: 0; height: {{ fillH }}; overflow: hidden; background: #E9E4DA">
+<div style="position: absolute; left: 0; bottom: 0; width: 390px; height: 844px; box-sizing: border-box; padding: 56px 20px 34px; display: flex; flex-direction: column; color: #131210">
+<div aria-hidden="true" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px">
+<div style="height: 4px; border-radius: 2px; background: rgba(19,18,16,0.12); overflow: hidden"><div style="width: {{ seg1 }}; height: 4px; background: #131210"></div></div>
+<div style="height: 4px; border-radius: 2px; background: rgba(19,18,16,0.12); overflow: hidden"><div style="width: {{ seg2 }}; height: 4px; background: #131210"></div></div>
+</div>
+<div style="display: flex; align-items: center; margin-top: 12px; height: 44px">
+<div style="flex: 1; font-size: 13px; font-weight: 500; color: #57524A">Push day A · {{ exCount }}</div>
+</div>
+<img src="/_blob/e2aea004e180edef85988a3531eb1720" alt="" style="margin-top: 8px; width: 168px; height: 168px; border-radius: 28px; background: #2C2925; align-self: center">
+<div style="margin-top: 14px; text-align: center; font-size: 22px; font-weight: 800; letter-spacing: -0.3px; line-height: 1.15">{{ exName }}</div>
+<div style="margin-top: 4px; text-align: center; font-size: 15px; font-weight: 500; color: #57524A">3 sets · 8–12 reps · target RIR 2</div>
+<div style="margin-top: 14px; text-align: center; font-size: 15px; font-weight: 600; color: #57524A">Set up · 20 s in this demo</div>
+<div style="text-align: center; font-family: 'Barlow Condensed', Inter, sans-serif; font-weight: 700; font-size: 170px; line-height: 0.9; font-variant-numeric: tabular-nums; white-space: nowrap">{{ timeText }}</div>
+<div style="margin-top: 14px; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="font-size: 13px; font-weight: 500; color: #57524A">Load for set 1</div>
+<div style="font-family: 'Barlow Condensed', Inter, sans-serif; font-weight: 700; font-size: 44px; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap">{{ setupTarget }}</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 2px; text-align: right">
+<div style="font-size: 13px; font-weight: 500; color: #57524A">Your note</div>
+<div style="font-size: 15px; font-weight: 600; line-height: 1.3">Bench at 30°, low rack</div>
+</div>
+</div>
+<div style="flex: 1"></div>
+<div style="display: flex; gap: 8px">
+<button aria-label="5 seconds less set-up time" onClick="{{ less }}" style="width: 64px; height: 64px; border-radius: 20px; background: rgba(19,18,16,0.10); color: #131210; font-size: 15px; font-weight: 700; padding: 0">−5</button>
+<button aria-label="5 seconds more set-up time" onClick="{{ more }}" style="width: 64px; height: 64px; border-radius: 20px; background: rgba(19,18,16,0.10); color: #131210; font-size: 15px; font-weight: 700; padding: 0">+5</button>
+<button onClick="{{ ready }}" style="flex: 1; height: 64px; border-radius: 20px; background: #131210; color: #F2EEE6; font-size: 17px; font-weight: 800; padding: 0">I'm ready</button>
+</div>
+</div>
+</div>
+
+</div>
+</sc-if>
+
+<sc-if value="{{ isFinish }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: 0; top: 0; width: 390px; height: 844px; box-sizing: border-box; padding: 72px 20px 34px; display: flex; flex-direction: column">
+<div style="font-size: 13px; font-weight: 500; color: #A9A398">End of the demo</div>
+<div style="margin-top: 4px; font-size: 28px; font-weight: 800; letter-spacing: -0.4px">What you logged</div>
+<div style="margin-top: 20px; display: flex; flex-direction: column">
+<sc-for list="{{ rows }}" as="row" hint-placeholder-count="6">
+<div style="min-height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid rgba(255,255,255,0.06)">
+<span style="font-size: 15px; font-weight: 500; color: #A9A398">{{ row.title }}</span>
+<span style="font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums">{{ row.value }}</span>
+</div>
+</sc-for>
+</div>
+<div style="flex: 1"></div>
+<button onClick="{{ restart }}" style="height: 64px; border-radius: 20px; background: #F2EEE6; color: #131210; font-size: 17px; font-weight: 800; padding: 0">Run it again</button>
+</div>
+</sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+state = { i: 0, phase: 'lift', w: 82.5, r: 8, end: 0, total: 20, rir: null, best: false, logged: [] };
+
+plan() {
+const b = { ex: 'Bench Press', exIdx: 0, w: 82.5, r: 8, step: 2.5, best: 80, last: 'Last time 80 kg × 8 · RIR 2', tip: 'Add weight · 2.5 kg up on last time' };
+const d = { ex: 'Incline DB Bench Press', exIdx: 1, w: 26, r: 8, step: 2, best: 26, last: 'Last time 24 kg × 12, 11, 10', tip: 'Add weight · 2 kg up on last time' };
+return [b, b, b, d, d, d].map((e, k) => Object.assign({}, e, { set: (k % 3) + 1 }));
+}
+
+componentDidMount() {
+this._timer = setInterval(() => this.tick(), 200);
+}
+
+componentWillUnmount() {
+clearInterval(this._timer);
+}
+
+tick() {
+const ph = this.state.phase;
+if (ph !== 'rest' && ph !== 'setup') return;
+if (Date.now() < this.state.end) {
+this.forceUpdate();
+return;
+}
+if (ph === 'rest') this.startNext();
+else this.ready();
+}
+
+ready() {
+if (this.state.phase === 'setup') this.setState({ phase: 'lift' });
+}
+
+fw(w) {
+return w % 1 === 0 ? String(w) : w.toFixed(1);
+}
+
+done() {
+const s = this.state;
+const p = this.plan();
+const cur = p[s.i];
+const best = s.w > cur.best && !s.logged.some((l) => l.ex === cur.ex && l.w >= s.w);
+const logged = s.logged.concat([{ ex: cur.ex, set: cur.set, w: s.w, r: s.r, rir: null }]);
+if (s.i === p.length - 1) {
+this.setState({ logged: logged, phase: 'finish' });
+return;
+}
+this.setState({ logged: logged, phase: 'rest', end: Date.now() + 20000, total: 20, rir: null, best: best });
+}
+
+startNext() {
+const s = this.state;
+if (s.phase !== 'rest') return;
+const p = this.plan();
+const cur = p[s.i];
+const nx = p[s.i + 1];
+if (nx.exIdx === cur.exIdx) {
+this.setState({ i: s.i + 1, phase: 'lift', r: nx.r });
+return;
+}
+this.setState({ i: s.i + 1, phase: 'setup', end: Date.now() + 20000, total: 20, best: false, w: nx.w, r: nx.r });
+}
+
+pickRir(v) {
+const logged = this.state.logged.slice();
+const last = logged.length - 1;
+if (last >= 0) logged[last] = Object.assign({}, logged[last], { rir: v });
+this.setState({ rir: v, logged: logged });
+}
+
+adjust(d) {
+const s = this.state;
+this.setState({ end: s.end + d * 1000, total: Math.max(5, s.total + d) });
+}
+
+renderVals() {
+const s = this.state;
+const p = this.plan();
+const cur = p[s.i];
+const nx = p[s.i + 1];
+const last = s.logged[s.logged.length - 1];
+const left = Math.max(0, s.end - Date.now());
+const secs = Math.ceil(left / 1000);
+const frac = Math.min(1, left / (s.total * 1000));
+const count = (idx) => s.logged.filter((l) => l.ex === p[idx * 3].ex).length;
+const same = nx ? nx.exIdx === cur.exIdx : false;
+const ink = s.best ? '#131210' : '#F2EEE6';
+const inset = s.best ? 'rgba(19,18,16,0.12)' : 'rgba(255,255,255,0.16)';
+const pBg = s.best ? '#131210' : '#F2EEE6';
+const pFg = s.best ? '#F2EEE6' : '#131210';
+const chips = p.filter((e) => e.exIdx === cur.exIdx).map((e) => {
+const l = s.logged.find((x) => x.ex === e.ex && x.set === e.set);
+const now = e.set === cur.set;
+return {
+label: 'Set ' + e.set,
+value: l ? this.fw(l.w) + ' × ' + l.r : (now ? 'Now' : 'To do'),
+done: !!l,
+bg: now ? '#2C2925' : '#1F1D1A',
+fg: l || now ? '#F2EEE6' : '#A9A398',
+};
+});
+const rirList = (selBg, selFg, bg, fg) => [0, 1, 2, 3, 4, 5].map((v) => ({
+label: v === 5 ? '5+' : String(v),
+pick: () => this.pickRir(v),
+bg: s.rir === v ? selBg : bg,
+fg: s.rir === v ? selFg : fg,
+}));
+const rows = s.logged.map((l) => ({
+title: l.ex + ' · set ' + l.set,
+value: this.fw(l.w) + ' kg × ' + l.r + (l.rir === null ? '' : ' · RIR ' + (l.rir === 5 ? '5+' : l.rir)),
+}));
+const logText = last ? this.fw(last.w) + ' kg × ' + last.r : '';
+return {
+isLift: s.phase === 'lift',
+isRest: s.phase === 'rest',
+isSetup: s.phase === 'setup',
+isFinish: s.phase === 'finish',
+isBench: cur.exIdx === 0,
+isIncline: cur.exIdx === 1,
+isBest: s.best,
+notBest: !s.best,
+exName: cur.ex,
+exCount: 'exercise ' + (cur.exIdx + 1) + ' of 2',
+setLine: 'Set ' + cur.set + ' of 3 · target RIR 2',
+wText: this.fw(s.w),
+rText: String(s.r),
+lastLine: cur.last,
+tipLine: cur.tip,
+doneSub: 'Log ' + this.fw(s.w) + ' kg × ' + s.r,
+seg1: Math.round((count(0) / 3) * 100) + '%',
+seg2: Math.round((count(1) / 3) * 100) + '%',
+chips: chips,
+rirs: rirList('#F2EEE6', '#131210', '#1F1D1A', '#F2EEE6'),
+rirsF: rirList(pBg, pFg, inset, ink),
+rows: rows,
+fillH: Math.round(844 * frac) + 'px',
+fillBg: s.best ? '#EFC12E' : '#2450B8',
+ink: ink,
+mut: s.best ? '#57450A' : '#D6DFF6',
+inset: inset,
+pBg: pBg,
+pFg: pFg,
+timeText: Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0'),
+loggedText: last ? 'Set ' + last.set + ' logged · ' + logText : '',
+bestText: 'New best · ' + logText,
+nextLabel: nx ? (same ? 'Next · set ' + nx.set + ' of 3' : 'Next up · ' + nx.ex) : '',
+nextValue: nx ? this.fw(same ? s.w : nx.w) + ' kg × ' + nx.r : '',
+startLabel: nx ? (same ? 'Start set ' + nx.set : 'Skip rest') : '',
+setupTarget: this.fw(s.w) + ' kg × ' + s.r,
+ready: () => this.ready(),
+done: () => this.done(),
+startNext: () => this.startNext(),
+wMinus: () => this.setState({ w: Math.max(0, s.w - cur.step) }),
+wPlus: () => this.setState({ w: s.w + cur.step }),
+rMinus: () => this.setState({ r: Math.max(1, s.r - 1) }),
+rPlus: () => this.setState({ r: s.r + 1 }),
+less: () => this.adjust(-5),
+more: () => this.adjust(5),
+restart: () => this.setState({ i: 0, phase: 'lift', w: 82.5, r: 8, end: 0, total: 20, rir: null, best: false, logged: [] }),
+};
+}
+}
+</script>
+</body>
+</html>

@@ -9,11 +9,11 @@ attach their own picture or GIF. Spec: `docs/specs/2026-12-04-exercise-motion.md
 - **Engine:** pure Dart models.
 - **Catalog data:** one file per region.
 - **Kit widget:** `MotionFigure`.
-- **App glue:** the `ExerciseMedia` resolver, providers and the schema v29 columns.
+- **App glue:** the `ExerciseMedia` resolver, providers and the schema v30 columns.
 
 Screens only use `ExerciseMedia` / `showExerciseMediaSheet`.
 
-**Tech stack:** Flutter `CustomPainter`, Drift (schema v29), Riverpod, and `image_picker`.
+**Tech stack:** Flutter `CustomPainter`, Drift (schema v30), Riverpod, and `image_picker`.
 
 ---
 
@@ -26,7 +26,7 @@ Screens only use `ExerciseMedia` / `showExerciseMediaSheet`.
 | `lib/data/exercise_motions.dart` | New | `exerciseMotions`, `motionForKey`, muscle → body-part targets |
 | `lib/widgets/ui/motion_figure.dart` | New | `MotionFigure` kit component and painter (exported from `ui.dart`, shown in the gallery) |
 | `lib/theme/app_theme.dart` | Modify | `figureFar`, `figureProp`, `figurePropFill` tokens |
-| `lib/database/tables/exercises_table.dart`, `app_database.dart` | Modify | v29: `motion_key`, `media_file` (guarded `addColumn`) |
+| `lib/database/tables/exercises_table.dart`, `app_database.dart` | Modify | v30: `motion_key`, `media_file` (guarded `addColumn`) |
 | `lib/database/daos/exercises_dao.dart` | Modify | `getExercise`, `watchExercise`, `setExerciseMedia` |
 | `lib/services/exercise_media_store.dart` | New | Copy, resolve and delete attached files |
 | `lib/providers/exercise_media_provider.dart`, `exercise_providers.dart` | New / Modify | `exerciseMediaStoreProvider`, `exerciseProvider(id)` |
@@ -42,7 +42,7 @@ Screens only use `ExerciseMedia` / `showExerciseMediaSheet`.
 - [x] 2. Author all 201 catalog motions by region. Review the contact sheets and fix bad figures.
 - [x] 3. `test/exercise_motions_test.dart`: full coverage, finite values, constant bone lengths, nothing
   below the floor, sane layout, and reps return to start.
-- [x] 4. Schema v29, DAO and `test/migration_v29_exercise_media_test.dart`.
+- [x] 4. Schema v30, DAO and `test/migration_v30_exercise_media_test.dart`.
 - [x] 5. Media store, providers, `ExerciseMedia` resolver and big sheet.
 - [x] 6. Placements: library row, in-session picker, lift picker, editor field (Moves like / attach /
   remove), history card, active-session card.

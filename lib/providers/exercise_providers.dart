@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../database/app_database.dart';
 import 'database_provider.dart';
+import 'data_changes_provider.dart';
 
 final exercisesProvider = StreamProvider<List<Exercise>>((ref) {
   final db = ref.watch(databaseProvider);
@@ -26,6 +27,7 @@ final exerciseMuscleMapProvider =
 /// athlete has not assigned muscles yet.
 final exercisesNeedingMuscleReviewProvider =
     FutureProvider<List<Exercise>>((ref) {
+  ref.refreshOn(const [DataScope.exercises]);
   final db = ref.watch(databaseProvider);
   return db.exercisesDao.getExercisesNeedingMuscleReview();
 });
@@ -34,6 +36,7 @@ final variationsForExerciseProvider = FutureProvider.family<List<Exercise>, int>
   ref,
   exerciseId,
 ) {
+  ref.refreshOn(const [DataScope.exercises]);
   final db = ref.watch(databaseProvider);
   return db.exerciseVariationsDao.getVariations(exerciseId);
 });

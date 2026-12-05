@@ -3,6 +3,7 @@
 
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/screens/debug/ui_gallery_screen.dart';
 import 'package:workout_tracker/theme/app_theme.dart';
@@ -57,11 +58,11 @@ void main() {
           contains(const FontFeature.tabularFigures()),
         );
         if (name == 'dark') {
-          expect(colors.background, const Color(0xFF1C1C20));
-          expect(colors.surface, const Color(0xFF26262B));
-          expect(colors.surfaceHigh, const Color(0xFF333339));
+          expect(colors.background, const Color(0xFF181C21));
+          expect(colors.surface, const Color(0xFF2F3237));
+          expect(colors.surfaceHigh, const Color(0xFF3D4045));
           expect(colors.text, const Color(0xFFEEEEF1));
-          expect(colors.textMuted, const Color(0xFF9D9EA5));
+          expect(colors.textMuted, const Color(0xFFB2B3BA));
           expect(colors.textFaint, const Color(0xFF6F7077));
           expect(theme.scaffoldBackgroundColor, colors.background);
         }
@@ -1220,7 +1221,9 @@ void main() {
           tester.view.devicePixelRatio = 2.625;
           addTearDown(tester.view.reset);
           await tester.pumpWidget(
-            MaterialApp(theme: theme, home: const UiGalleryScreen()),
+            ProviderScope(
+              child: MaterialApp(theme: theme, home: const UiGalleryScreen()),
+            ),
           );
           await tester.pumpAndSettle();
           expect(find.text('Component gallery'), findsOneWidget);

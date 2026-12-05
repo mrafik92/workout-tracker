@@ -115,7 +115,7 @@ class ExercisesDao extends DatabaseAccessor<AppDatabase>
   Stream<Exercise?> watchExercise(int id) =>
       (select(exercises)..where((e) => e.id.equals(id))).watchSingleOrNull();
 
-  /// Sets what an exercise shows as its figure (schema v29): [motionKey]
+  /// Sets what an exercise shows as its figure (schema v30): [motionKey]
   /// borrows a catalog exercise's figure, [mediaFile] names an attached
   /// image in exercise_media/. Pass `Value(null)` to clear one; leave a
   /// field absent to keep it.
@@ -361,6 +361,18 @@ class ExercisesDao extends DatabaseAccessor<AppDatabase>
       }
     }
     return mergedCount;
+  }
+
+  /// Whether the global exercise catalog has been seeded into this database
+  /// (any row with a `canonical_key`). Catalog rows are never hard-deleted,
+  /// so false means a fresh or reset database (#46).
+  Future<bool> hasGlobalCatalog() async {
+    final row = await (selectOnly(exercises)
+          ..addColumns([exercises.id])
+          ..where(exercises.canonicalKey.isNotNull())
+          ..limit(1))
+        .getSingleOrNull();
+    return row != null;
   }
 
   /// Atomically upgrades or initializes the local exercise library to

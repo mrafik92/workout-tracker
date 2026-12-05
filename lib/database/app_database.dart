@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
 
@@ -78,6 +79,10 @@ class AppDatabase extends _$AppDatabase {
   /// Test-only constructor that accepts an explicit [QueryExecutor].
   AppDatabase.forTesting(super.e);
 
+  /// Opens the database now, running any pending migration, instead of on
+  /// whatever screen touches it first. Throws if open/migration fails.
+  Future<void> ensureOpen() => customSelect('SELECT 1').get();
+
   static const List<String> _kSyncedTables = [
     'exercises',
     'workout_sessions',
@@ -101,16 +106,25 @@ class AppDatabase extends _$AppDatabase {
   ];
 
   @override
-  int get schemaVersion => 29;
+  int get schemaVersion => 30;
+
+  /// Deletions of synced rows, recorded by the `trg_sync_del_<table>`
+  /// triggers (#42): `(table_name, sync_id, deleted_at)` with `deleted_at` in
+  /// Unix seconds. A future sync pushes these as deletes.
+  static const kSyncTombstonesTable = '_sync_tombstones';
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (m) async {
           await m.createAll();
           await _ensureSyncUniqueIndexes();
+          await _ensureSyncTriggers();
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');
+          // Rebuilding a table in a migration drops its triggers; re-create
+          // any that are missing on every open so none is ever lost.
+          await _ensureSyncTriggers();
         },
         onUpgrade: (m, from, to) async {
           if (from < 2) {
@@ -661,6 +675,9 @@ class AppDatabase extends _$AppDatabase {
             await _migrateToV28(m);
           }
           if (from < 29) {
+            await _ensureSyncTriggers();
+          }
+          if (from < 30) {
             // Exercise figures: "Moves like" and an attached image/GIF.
             final tables = await customSelect(
               "SELECT name FROM sqlite_master WHERE type='table'",
@@ -706,6 +723,57 @@ class AppDatabase extends _$AppDatabase {
       );
     }
   }
+
+  /// Creates [kSyncTombstonesTable] and, for every table in [_kSyncedTables],
+  /// the two sync triggers (#42). Idempotent.
+  ///
+  /// - `trg_sync_touch_<t>`: after an UPDATE that left `updated_at` unchanged,
+  ///   sets it to now, so every write path (DAOs, raw SQL) bumps it.
+  /// - `trg_sync_del_<t>`: after a DELETE, records the row's `sync_id` in
+  ///   [kSyncTombstonesTable], so hard deletes stay visible to sync.
+  ///
+  /// Same names and shape as the TEMP triggers in `feat/supabase-auth-sync`'s
+  /// `SyncService.ensureLocalSyncInfrastructure`, which can drop its copies.
+  Future<void> _ensureSyncTriggers() async {
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS $kSyncTombstonesTable (
+        table_name TEXT NOT NULL,
+        sync_id TEXT NOT NULL,
+        deleted_at INTEGER NOT NULL,
+        PRIMARY KEY (table_name, sync_id)
+      );
+    ''');
+    final tableNames = (await customSelect(
+      "SELECT name FROM sqlite_master WHERE type='table'",
+    ).get())
+        .map((r) => r.read<String>('name'))
+        .toSet();
+    for (final t in _kSyncedTables) {
+      if (!tableNames.contains(t)) continue;
+      await customStatement('''
+        CREATE TRIGGER IF NOT EXISTS trg_sync_touch_$t
+        AFTER UPDATE ON $t
+        WHEN NEW.updated_at = OLD.updated_at
+        BEGIN
+          UPDATE $t SET updated_at = CAST(strftime('%s', 'now') AS INTEGER)
+          WHERE id = NEW.id;
+        END;
+      ''');
+      await customStatement('''
+        CREATE TRIGGER IF NOT EXISTS trg_sync_del_$t
+        AFTER DELETE ON $t
+        BEGIN
+          INSERT OR REPLACE INTO $kSyncTombstonesTable
+            (table_name, sync_id, deleted_at)
+          VALUES ('$t', OLD.sync_id, CAST(strftime('%s', 'now') AS INTEGER));
+        END;
+      ''');
+    }
+  }
+
+  /// The synced table names, for tests.
+  @visibleForTesting
+  static List<String> get syncedTables => _kSyncedTables;
 
   Future<void> _migrateToV28(Migrator m) async {
     final tables = await customSelect(

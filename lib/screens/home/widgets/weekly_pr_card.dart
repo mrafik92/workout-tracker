@@ -68,7 +68,13 @@ class _WeeklyPRListState extends State<WeeklyPRList> {
                 ),
               ),
               const SizedBox(width: AppSpace.md),
-              Text('${_kg(pr.weightKg)} kg × ${pr.reps}', style: t.meta),
+              Text(
+                '${_kg(pr.weightKg)} kg × ${pr.reps}',
+                style: t.meta.copyWith(
+                  color: context.colors.gold,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ],
           ),
         if (canCollapse)

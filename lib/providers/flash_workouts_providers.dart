@@ -3,7 +3,7 @@ import '../database/app_database.dart';
 import '../models/next_wod_result.dart';
 import 'database_provider.dart';
 import 'next_workout_provider.dart';
-import 'session_providers.dart';
+import 'data_changes_provider.dart';
 
 /// Stream of all active (non-archived) Flash Workouts (`phaseId IS NULL`).
 final flashWorkoutsProvider = StreamProvider<List<WodTemplate>>((ref) {
@@ -15,13 +15,12 @@ final flashWorkoutsProvider = StreamProvider<List<WodTemplate>>((ref) {
 /// and coaching notes support.
 final flashWorkoutResultProvider =
     FutureProvider.family<NextWodResult?, int>((ref, wodTemplateId) async {
-  // Recompute when sessions change so suggestions and lastSessionDate stay fresh.
-  ref.watch(recentSessionsProvider);
+  // Recompute when sessions change so suggestions and lastSessionDate stay
+  // fresh, and when the workout or its exercises are edited.
+  ref.refreshOn(const [DataScope.sessions, DataScope.programs, DataScope.exercises]);
   final db = ref.watch(databaseProvider);
 
-  final wod = await (db.select(db.wodTemplates)
-        ..where((w) => w.id.equals(wodTemplateId)))
-      .getSingleOrNull();
+  final wod = await db.programsDao.getWodTemplate(wodTemplateId);
   if (wod == null) return null;
 
   final allExercises = await db.exercisesDao.getAllExercises();
@@ -48,7 +47,7 @@ final flashWorkoutLast7DaysProvider =
 /// (completedDays, outOfDays) consistency over the last 30 days for a Flash Workout.
 final flashWorkoutConsistencyProvider =
     FutureProvider.family<(int, int), int>((ref, wodTemplateId) {
-  ref.watch(recentSessionsProvider);
+  ref.refreshOn(const [DataScope.sessions]);
   return ref
       .read(databaseProvider)
       .sessionsDao

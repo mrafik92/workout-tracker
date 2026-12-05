@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-/// Images and GIFs the athlete attaches to exercises (schema v29
+/// Images and GIFs the athlete attaches to exercises (schema v30
 /// `exercises.media_file`). Files live in the app documents' exercise_media/
 /// folder; the database stores only the file name, so the folder can move
 /// with the app's sandbox. Files are device-local and are not synced.

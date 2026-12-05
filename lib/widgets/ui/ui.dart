@@ -9,6 +9,7 @@ library;
 export '../../theme/app_theme.dart'
     show AppColors, AppTypography, AppSpace, AppRadius, AppColorsContext;
 export 'app_card.dart';
+export 'backdrop.dart';
 export 'buttons.dart';
 export 'charts.dart';
 export 'chrome.dart';

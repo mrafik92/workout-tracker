@@ -4,17 +4,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:workout_tracker/database/app_database.dart';
 
-/// Schema v28 -> v29 migration test: exercise figures.
+/// Schema v29 -> v30 migration test: exercise figures.
 ///
 /// Adds two nullable columns to exercises: `motion_key` (a custom exercise
 /// borrows a catalog exercise's figure) and `media_file` (an attached image
-/// or GIF). Builds a real v28 database by creating the current schema and
+/// or GIF). Builds a real v29 database by creating the current schema and
 /// dropping the two columns, seeds catalog and custom exercises with
 /// history, then verifies the columns appear empty, nothing is lost, the
 /// new DAO setter works, and the migration is idempotent.
 void main() {
-  /// A v28 database: today's schema without the v29 columns.
-  Future<Database> v28Database() async {
+  /// A v29 database: today's schema without the v30 columns.
+  Future<Database> v29Database() async {
     final raw = sqlite3.openInMemory();
     final fresh = AppDatabase.forTesting(
       NativeDatabase.opened(raw, closeUnderlyingOnClose: false),
@@ -23,7 +23,7 @@ void main() {
     await fresh.close();
     raw.execute('ALTER TABLE exercises DROP COLUMN motion_key;');
     raw.execute('ALTER TABLE exercises DROP COLUMN media_file;');
-    raw.execute('PRAGMA user_version = 28;');
+    raw.execute('PRAGMA user_version = 29;');
     return raw;
   }
 
@@ -32,8 +32,8 @@ void main() {
       r['name'] as String,
   };
 
-  test('v28 -> v29 adds empty motion_key and media_file, keeps every row', () async {
-    final raw = await v28Database();
+  test('v29 -> v30 adds empty motion_key and media_file, keeps every row', () async {
+    final raw = await v29Database();
     expect(columns(raw, 'exercises'), isNot(contains('motion_key')));
 
     raw.execute(
@@ -90,7 +90,7 @@ void main() {
   });
 
   test(
-    'a fresh v29 database has the columns and opens twice cleanly',
+    'a fresh v30 database has the columns and opens twice cleanly',
     () async {
       final raw = sqlite3.openInMemory();
       final first = AppDatabase.forTesting(

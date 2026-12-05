@@ -108,7 +108,13 @@ void main() {
         expect(find.text(title), findsOneWidget, reason: title);
       }
       expect(find.text('1 session'), findsOneWidget);
-      // Debug builds keep the developer entry.
+      expect(find.text('Colour'), findsOneWidget);
+      // Debug builds keep the developer entry (below the fold).
+      await tester.scrollUntilVisible(
+        find.text('Component gallery'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Component gallery'), findsOneWidget);
 
       // The destructive row's title is red; the icon stays muted.
@@ -128,6 +134,79 @@ void main() {
       await tester.pumpAndSettle();
       expect(container.read(themeProvider).brightness, Brightness.dark);
       await unmount(tester);
+    });
+
+    testWidgets('colour row switches the scheme and remembers it', (
+      tester,
+    ) async {
+      final container = await pump(tester, const SettingsScreen());
+      expect(container.read(themeProvider).accent, AccentScheme.blue);
+      expect(find.text('Blue'), findsOneWidget);
+
+      await tester.tap(find.text('Colour'));
+      await tester.pumpAndSettle();
+      for (final scheme in AccentScheme.values) {
+        expect(find.text(scheme.description), findsOneWidget);
+      }
+      await tester.tap(find.text('Amber'));
+      await tester.pumpAndSettle();
+
+      expect(container.read(themeProvider).accent, AccentScheme.amber);
+      expect(find.text('Amber'), findsOneWidget); // the row's value
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('theme_accent'), 'amber');
+      // A fresh start reads it back.
+      expect(ThemeNotifier.preload(prefs).accent, AccentScheme.amber);
+      await unmount(tester);
+    });
+
+    testWidgets('background row switches to black and remembers it', (
+      tester,
+    ) async {
+      final container = await pump(tester, const SettingsScreen());
+      expect(container.read(themeProvider).background, BackgroundStyle.slate);
+      expect(find.text('Slate'), findsOneWidget);
+
+      await tester.tap(find.text('Background'));
+      await tester.pumpAndSettle();
+      expect(find.text('Used in dark mode'), findsOneWidget);
+      await tester.tap(find.text('Black'));
+      await tester.pumpAndSettle();
+
+      expect(container.read(themeProvider).background, BackgroundStyle.black);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('theme_background'), 'black');
+      expect(ThemeNotifier.preload(prefs).background, BackgroundStyle.black);
+      // The colour scheme is untouched.
+      expect(container.read(themeProvider).accent, AccentScheme.blue);
+      await unmount(tester);
+    });
+
+    test('black swaps the dark ground only', () {
+      final black = AppColors.of(
+        Brightness.dark,
+        AccentScheme.amber,
+        BackgroundStyle.black,
+      );
+      expect(black.background, const Color(0xFF0C0C0D));
+      expect(
+        black.accent,
+        AppColors.of(Brightness.dark, AccentScheme.amber).accent,
+      );
+      expect(
+        AppColors.of(
+          Brightness.light,
+          AccentScheme.blue,
+          BackgroundStyle.black,
+        ),
+        AppColors.light,
+      );
+    });
+
+    test('an unknown stored scheme falls back to Blue', () async {
+      SharedPreferences.setMockInitialValues({'flutter.theme_accent': 'neon'});
+      final prefs = await SharedPreferences.getInstance();
+      expect(ThemeNotifier.preload(prefs).accent, AccentScheme.blue);
     });
 
     testWidgets('clear history asks first; cancel keeps sessions', (

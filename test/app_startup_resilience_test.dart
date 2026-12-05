@@ -132,6 +132,29 @@ void main() {
   );
 
   test(
+    'runAppStartup seeds the exercise catalog when the database lacks it, '
+    'even if the prefs flag says it was seeded (#46)',
+    () async {
+      // The flag outlived the database (cleared, reset or restored).
+      SharedPreferences.setMockInitialValues({'global_catalog_seeded_v2': true});
+      final db = AppDatabase.forTesting(NativeDatabase.memory());
+      addTearDown(db.close);
+      expect(await db.exercisesDao.hasGlobalCatalog(), isFalse);
+
+      final container = ProviderContainer(
+        overrides: [databaseProvider.overrideWithValue(db)],
+      );
+      addTearDown(container.dispose);
+
+      final result = await runAppStartup(container);
+
+      expect(result.success, isTrue);
+      expect(await db.exercisesDao.hasGlobalCatalog(), isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    },
+  );
+
+  test(
     'runAppStartup reports a fatal StartupResult when the database itself '
     'cannot be opened/migrated (the one case that must show an error '
     'screen instead of booting into a broken state)',

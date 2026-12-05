@@ -7,7 +7,6 @@ import '../../providers/database_provider.dart';
 import '../../providers/exercise_providers.dart';
 import '../../providers/flash_workouts_providers.dart';
 import '../../providers/home_providers.dart';
-import '../../providers/next_workout_provider.dart';
 import '../../providers/program_providers.dart';
 import '../../providers/session_providers.dart';
 import '../../providers/theme_provider.dart';
@@ -18,6 +17,7 @@ import '../../widgets/glass_route.dart';
 import '../../widgets/ui/ui.dart';
 import '../debug/ui_gallery_screen.dart';
 import 'exercise_library_screen.dart';
+import 'widgets/appearance_sheets.dart';
 import 'profile_screen.dart';
 import 'program_list_screen.dart';
 import '../flash/flash_workouts_screen.dart';
@@ -50,7 +50,10 @@ class SettingsScreen extends ConsumerWidget {
         weightVm.latestWeightKg ??
         weightVm.trendWeightKg ??
         ref.watch(latestBodyweightProvider).valueOrNull?.weightKg;
-    final isDarkMode = ref.watch(themeProvider).brightness == Brightness.dark;
+    final themeState = ref.watch(themeProvider);
+    final isDarkMode = themeState.brightness == Brightness.dark;
+    final accent = themeState.accent;
+    final background = themeState.background;
 
     void push(Widget screen) => Navigator.of(context).push(glassRoute(screen));
 
@@ -159,6 +162,38 @@ class SettingsScreen extends ConsumerWidget {
                               .toggleBrightness(),
                         ),
                       ),
+                      ListRow(
+                        icon: Icons.palette_outlined,
+                        title: 'Colour',
+                        value: accent.label,
+                        onTap: () async {
+                          final picked = await showAccentSchemeSheet(
+                            context,
+                            current: accent,
+                          );
+                          if (picked != null) {
+                            await ref
+                                .read(themeProvider.notifier)
+                                .setAccent(picked);
+                          }
+                        },
+                      ),
+                      ListRow(
+                        icon: Icons.wallpaper_outlined,
+                        title: 'Background',
+                        value: background.label,
+                        onTap: () async {
+                          final picked = await showBackgroundStyleSheet(
+                            context,
+                            current: background,
+                          );
+                          if (picked != null) {
+                            await ref
+                                .read(themeProvider.notifier)
+                                .setBackground(picked);
+                          }
+                        },
+                      ),
                     ],
                   ),
 
@@ -248,9 +283,6 @@ class SettingsScreen extends ConsumerWidget {
     await db.setsDao.clearAllSets();
     await db.sessionsDao.clearAllSessions();
 
-    ref.invalidate(nextWodProvider);
-    ref.invalidate(activeProgramProvider);
-    ref.invalidate(personalRecordsProvider);
 
     if (context.mounted) {
       ScaffoldMessenger.of(

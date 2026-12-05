@@ -35,6 +35,22 @@ class SessionsDao extends DatabaseAccessor<AppDatabase>
   Future<int> insertSession(WorkoutSessionsCompanion entry) =>
       into(workoutSessions).insert(entry);
 
+  /// Saves a finished workout: the session row and every set from
+  /// [buildSets] (given the new session id) in one transaction, so a failure
+  /// part-way leaves nothing behind (#38). Returns the new session id.
+  Future<int> saveCompletedSession(
+    WorkoutSessionsCompanion session,
+    Iterable<WorkoutSetsCompanion> Function(int sessionId) buildSets,
+  ) {
+    return transaction(() async {
+      final sessionId = await into(workoutSessions).insert(session);
+      for (final set in buildSets(sessionId)) {
+        await into(attachedDatabase.workoutSets).insert(set);
+      }
+      return sessionId;
+    });
+  }
+
   Future<void> updateSession(WorkoutSessionsCompanion entry) =>
       (update(workoutSessions)..where((s) => s.id.equals(entry.id.value)))
           .write(entry.copyWith(updatedAt: Value(DateTime.now().toUtc())));

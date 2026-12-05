@@ -82,27 +82,29 @@ Future<StartupResult> runAppStartup(ProviderContainer container) async {
   try {
     // Forces any pending schema migration to run now, on startup, rather
     // than on whatever screen happens to touch the DB first.
-    await db.customSelect('SELECT 1').get();
+    await db.ensureOpen();
   } catch (e) {
     debugPrint('Startup: database open/migration failed (fatal): $e');
     return StartupResult.fatal(e);
   }
 
   // First-launch seeding (exercises + muscles) — non-critical. If it
-  // throws partway, don't hang and don't set the "seeded" flags, so it
+  // throws partway, don't hang and don't set the "seeded" flag, so it
   // simply retries on the next launch.
+  //
+  // Seeds when the database has no catalog, whatever the flag says: the flag
+  // lives in SharedPreferences and can outlive a cleared or restored
+  // database (#46). The flag still forces one sync on installs that predate
+  // catalog v2. Don't re-run the sync for catalog updates: it renames catalog
+  // exercises back and resets their muscles, undoing user edits; ship catalog
+  // changes as a migration step instead.
   try {
     final prefs = await SharedPreferences.getInstance();
     final globalCatalogSeeded =
         prefs.getBool('global_catalog_seeded_v2') ?? false;
 
-    if (!globalCatalogSeeded) {
+    if (!globalCatalogSeeded || !await db.exercisesDao.hasGlobalCatalog()) {
       await db.exercisesDao.syncGlobalCatalogV1();
-      await prefs.setBool('exercises_seeded', true);
-      await prefs.setBool('muscles_seeded_v1', true);
-      await prefs.setBool('muscles_seeded_v2', true);
-      await prefs.setBool('bodyweight_seeded_v1', true);
-      await prefs.setBool('global_catalog_seeded_v1', true);
       await prefs.setBool('global_catalog_seeded_v2', true);
     }
 
@@ -124,15 +126,21 @@ Future<StartupResult> runAppStartup(ProviderContainer container) async {
   List<DailyTask> savedTasks = const [];
   List<WodTemplate> savedFlashWorkouts = const [];
   int maxHistoricalTaskId = 0;
+  bool sweepLegacyReminderIds = false;
   try {
     savedTasks = await db.dailyTasksDao.getAllTasks();
     savedFlashWorkouts = await db.programsDao.getFlashWorkouts();
     final prefs = await SharedPreferences.getInstance();
     final sweptOnce = prefs.getBool('orphaned_task_alarms_swept_v1') ?? false;
+    // Reminder IDs moved to non-overlapping ranges (#40); clear the old ones
+    // once.
+    sweepLegacyReminderIds =
+        !(prefs.getBool('legacy_reminder_ids_swept_v1') ?? false);
     final dbMaxId = await db.dailyTasksDao.getMaxHistoricalTaskId();
     // On first upgrade launch, sweep at least IDs 1..30 in AlarmManager even if
     // sqlite_sequence was empty/reset; thereafter sweep 1..dbMaxId.
-    maxHistoricalTaskId = !sweptOnce && dbMaxId < 30 ? 30 : dbMaxId;
+    maxHistoricalTaskId =
+        (!sweptOnce || sweepLegacyReminderIds) && dbMaxId < 30 ? 30 : dbMaxId;
   } catch (e) {
     debugPrint('Startup: reading saved reminders failed (non-fatal): $e');
   }
@@ -145,9 +153,11 @@ Future<StartupResult> runAppStartup(ProviderContainer container) async {
         tasks: savedTasks,
         flashWorkouts: savedFlashWorkouts,
         maxHistoricalTaskId: maxHistoricalTaskId,
+        sweepLegacyIds: sweepLegacyReminderIds,
       ).timeout(_nonCriticalStepTimeout);
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool('orphaned_task_alarms_swept_v1', true);
+      await prefs.setBool('legacy_reminder_ids_swept_v1', true);
     } catch (e) {
       debugPrint(
         'Startup: supplement/flash reminder reschedule failed (non-fatal): $e',
@@ -195,8 +205,8 @@ class WorkoutTrackerApp extends ConsumerWidget {
     return MaterialApp(
       title: 'Workout Tracker',
       debugShowCheckedModeBanner: false,
-      theme: AppThemeData.light(),
-      darkTheme: AppThemeData.dark(),
+      theme: AppThemeData.light(themeState.accent),
+      darkTheme: AppThemeData.dark(themeState.accent, themeState.background),
       themeMode: themeState.brightness == Brightness.dark
           ? ThemeMode.dark
           : ThemeMode.light,

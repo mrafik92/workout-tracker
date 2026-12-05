@@ -9,13 +9,9 @@ import '../../database/app_database.dart';
 import '../../database/daos/exercises_dao.dart' show ExerciseDeleteOutcome;
 import '../../models/exercise_muscle_seed.dart';
 import '../../models/exercise_tracking_mode.dart';
-import '../../providers/challenges_providers.dart';
 import '../../providers/database_provider.dart';
 import '../../providers/exercise_media_provider.dart';
 import '../../providers/exercise_providers.dart';
-import '../../providers/home_providers.dart';
-import '../../providers/muscle_volume_provider.dart';
-import '../../providers/next_workout_provider.dart';
 import '../../utils/constants.dart';
 import '../../utils/exercise_deduplicator.dart';
 import '../../widgets/exercise_media.dart';
@@ -110,7 +106,7 @@ class _ExerciseLibraryScreenState extends ConsumerState<ExerciseLibraryScreen> {
     ExerciseTrackingMode trackingMode =
         existing?.mode ?? ExerciseTrackingMode.weightedReps;
     List<ExerciseMuscleSeed> assignments = List.from(initialAssignments);
-    // How it moves (schema v29). Only custom exercises choose; a picked
+    // How it moves (schema v30). Only custom exercises choose; a picked
     // picture is copied into the media store on save.
     final custom = existing == null || existing.canonicalKey == null;
     String? movesLike = existing?.motionKey;
@@ -466,11 +462,6 @@ class _ExerciseLibraryScreenState extends ConsumerState<ExerciseLibraryScreen> {
         sourceId: source.id,
         targetId: target.id,
       );
-      ref.invalidate(nextWodProvider);
-      ref.invalidate(progressiveOverloadProvider);
-      ref.invalidate(weeklyMuscleVolumeProvider);
-      ref.invalidate(activeChallengesProvider);
-      ref.invalidate(completedChallengesProvider);
       messenger.showSnackBar(
         SnackBar(
           content: Text(

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../database/app_database.dart';
 import 'database_provider.dart';
 import 'next_workout_provider.dart';
+import 'data_changes_provider.dart';
 
 /// The single active program (status = 0). Null if none.
 final activeProgramProvider = StreamProvider<Program?>((ref) {
@@ -10,6 +11,7 @@ final activeProgramProvider = StreamProvider<Program?>((ref) {
 
 /// All phases for the active program, sorted by phase_number.
 final activePhasesProvider = FutureProvider<List<ProgramPhase>>((ref) async {
+  ref.refreshOn(const [DataScope.programs]);
   final program = await ref.watch(activeProgramProvider.future);
   if (program == null) return [];
   return ref
@@ -21,23 +23,27 @@ final activePhasesProvider = FutureProvider<List<ProgramPhase>>((ref) async {
 /// WOD templates for a specific phase (used in phase cards).
 final wodTemplatesForPhaseProvider =
     FutureProvider.family<List<WodTemplate>, int>((ref, phaseId) {
+  ref.refreshOn(const [DataScope.programs]);
   return ref.watch(databaseProvider).programsDao.getWodTemplatesForPhase(phaseId);
 });
 
 /// All template exercises for a specific WOD (standalone + circuit), used for program preview.
 final wodTemplateExercisesProvider =
     FutureProvider.family<List<WodTemplateExercise>, int>((ref, wodTemplateId) {
+  ref.refreshOn(const [DataScope.programs]);
   return ref.read(databaseProvider).programsDao.getAllTemplateExercises(wodTemplateId);
 });
 
 /// Circuit groups for a specific WOD (used for program preview).
 final wodCircuitGroupsProvider =
     FutureProvider.family<List<WodExerciseGroup>, int>((ref, wodTemplateId) {
+  ref.refreshOn(const [DataScope.programs]);
   return ref.read(databaseProvider).programsDao.getGroupsForWod(wodTemplateId);
 });
 
 /// All programs (for the program management screen).
 final allProgramsProvider = FutureProvider<List<Program>>((ref) {
+  ref.refreshOn(const [DataScope.programs]);
   return ref.watch(databaseProvider).programsDao.getAllPrograms();
 });
 

@@ -5,6 +5,7 @@ import '../../database/app_database.dart';
 import '../../database/daos/sessions_dao.dart';
 import '../../models/exercise_tracking_mode.dart';
 import '../../models/personal_record_entry.dart';
+import '../../models/weight_history_point.dart';
 import '../../providers/database_provider.dart';
 import '../../providers/exercise_providers.dart';
 import '../../providers/home_providers.dart';
@@ -321,7 +322,6 @@ class _PersonalRecordsScreenState extends ConsumerState<PersonalRecordsScreen> {
         .read(databaseProvider)
         .setsDao
         .deleteSetsByExercise(record.exerciseId);
-    ref.invalidate(personalRecordsProvider);
   }
 
   void _openHistory(BuildContext context, PersonalRecordEntry record) {
@@ -870,6 +870,16 @@ class _PersonalRecordsScreenState extends ConsumerState<PersonalRecordsScreen> {
       record: record,
       primaryMuscle: primaryByExerciseId[record.exerciseId] ?? 'Other',
       goal: goalsMap[record.exerciseId],
+      trend: record.isWeightedReps
+          ? [
+              for (final p
+                  in ref
+                          .watch(strengthHistoryProvider(record.exerciseId))
+                          .valueOrNull ??
+                      const <WeightHistoryPoint>[])
+                p.maxWeightKg,
+            ]
+          : const [],
       onTap: () => _openHistory(context, record),
       onLongPress: () => _confirmDeleteRecord(record),
       onSetGoal: () => _promptGoalForExercise(

@@ -10,7 +10,7 @@ import '../providers/exercise_media_provider.dart';
 import 'ui/ui.dart';
 
 /// The catalog key whose figure shows [exercise]: the catalog exercise a
-/// custom one "moves like" (`motion_key`, schema v29), else its own key.
+/// custom one "moves like" (`motion_key`, schema v30), else its own key.
 String? exerciseMotionKey(Exercise exercise) =>
     exercise.motionKey ?? exercise.canonicalKey;
 

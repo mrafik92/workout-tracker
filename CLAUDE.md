@@ -65,11 +65,15 @@ lib/
 - **DB access**: `ref.read(databaseProvider)` returns a single `AppDatabase`, then `db.<x>Dao.method()`.
   Widgets/screens must not write raw SQL. Put queries in a DAO.
 - **State**: Riverpod for data and DI. `setState` for local UI state. Reactive lists should come from DAO
-  `watch…()` streams exposed as `StreamProvider`s.
-- **Active session** (`lib/screens/log/`) is the most complex area: a 2.8k-line
-  `active_session_screen.dart` state class owns all logic, and the widgets are logic-free. **Read
-  [`lib/screens/log/ARCHITECTURE.md`](lib/screens/log/ARCHITECTURE.md) before touching it.** That file covers
-  index-based completion, reorder clamping, and the resume rules.
+  `watch…()` streams exposed as `StreamProvider`s. A derived `FutureProvider` that reads the DB calls
+  `ref.refreshOn(const [DataScope.sessions, …])` (`providers/data_changes_provider.dart`) for the tables
+  it reads, so it refreshes after any write. Screens don't `ref.invalidate` DB-backed providers after
+  writing; only providers backed by SharedPreferences still need that.
+- **Active session** (`lib/screens/log/`) is the most complex area. `ActiveSessionController` holds the
+  session's rules (cursors, completion, advance, skip/reorder/remove, save/resume, finish rows) as plain,
+  unit-tested Dart; `active_session_screen.dart` keeps timers, audio, notifications, sheets and DB work; the
+  widgets are logic-free. **Read [`lib/screens/log/ARCHITECTURE.md`](lib/screens/log/ARCHITECTURE.md) before
+  touching it.** That file covers index-based completion, reorder clamping, and the resume rules.
 
 ## Domain rules that bite
 
@@ -87,14 +91,22 @@ lib/
 - **Sync columns** (schema v28, preparation for Supabase): every table has `syncId` (UUID v4 for user rows,
   **deterministic UUID v5** for global catalog/muscles/variations; see `utils/sync_ids.dart`), `userId`,
   `updatedAt` (UTC), and `deletedAt`. New tables must use `SyncColumnsMixin` and be added to
-  `AppDatabase._kSyncedTables`. Bump `updatedAt` on updates.
-- **In-progress workouts** live in SharedPreferences under `workout_progress_<wodTemplateId>` (JSON). Home
-  cards, the flash screen, week view, and the session screen all read or clear this key. Keep the format
-  backward-compatible.
+  `AppDatabase._kSyncedTables`. Since schema v29, SQLite triggers on every table in that list keep sync
+  state for every write path: an UPDATE that leaves `updated_at` unchanged sets it to now
+  (`trg_sync_touch_<t>`), and every DELETE records `(table_name, sync_id, deleted_at)` in
+  `_sync_tombstones` (`trg_sync_del_<t>`). `beforeOpen` re-creates missing triggers, so a migration that
+  rebuilds a table doesn't lose them. Hard deletes are fine; don't hand-roll `updatedAt` bumps or tombstones.
+- **In-progress workouts** live in SharedPreferences under `workout_progress_<wodTemplateId>` as
+  `WorkoutProgress` JSON (`models/workout_progress.dart`). Only `WorkoutProgressStore`
+  (`services/workout_progress_store.dart`) touches the key; use its `has` / `load` / `save` / `clear`. Keep
+  the format backward-compatible: add fields, bump `WorkoutProgress.currentVersion` when the meaning
+  changes, and keep decoding older versions.
 - **Flash workouts** are `wod_templates` rows with `phaseId == null` (schema v22).
 - **Notifications** (`NotificationService`): reminders are rescheduled from DB on every startup. Notification
-  IDs are partitioned: flash reminders use base `10000` + weekday stride, the weigh-in reminder uses `3001`,
-  and the workout/rest notifications use `2001`/`2002`. Avoid collisions when adding new reminders.
+  IDs are partitioned: each recurring reminder owns a block of 8 IDs (`base + 0` daily, `base + 1..7` per
+  weekday) in its kind's range: supplements `1,000,000 + taskId * 8`, flash workouts
+  `100,000,000 + wodId * 8`. The fixed IDs are `2001` (workout), `2002` (rest) and `3001` (weigh-in). A new
+  reminder kind gets its own range; `notification_service_test.dart` checks that nothing collides.
 - **Startup must never hang.** Every non-DB step in `runAppStartup` is wrapped in try/catch with a timeout
   (fix for the "infinite spinner" bug, covered by `app_startup_resilience_test.dart` /
   `startup_migration_regression_test.dart`). Keep any new startup work inside that pattern.

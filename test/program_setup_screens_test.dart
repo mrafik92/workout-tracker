@@ -229,6 +229,76 @@ void main() {
     await unmount(tester);
   });
 
+  Future<int> seedEmptyWod(int phaseId, int number, String name) =>
+      db.programsDao.insertWodTemplate(
+        WodTemplatesCompanion(
+          phaseId: Value(phaseId),
+          wodNumber: Value(number),
+          name: Value(name),
+        ),
+      );
+
+  testWidgets('a workout is deleted from its card, after a confirm', (
+    tester,
+  ) async {
+    // Regression: the program screen had no way to delete a workout.
+    final (program, phaseId) = await seedProgram(status: 0);
+    final wodId = await seedWod(phaseId);
+    await seedEmptyWod(phaseId, 2, 'WOD 2');
+    SharedPreferences.setMockInitialValues({'workout_progress_$wodId': '{}'});
+    await pump(tester, ProgramSetupScreen(existingProgram: program));
+
+    // Read-only overview: no delete.
+    expect(find.byTooltip('Delete workout'), findsNothing);
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Delete workout'), findsNWidgets(2));
+
+    // Cancel keeps it.
+    await tester.tap(find.byTooltip('Delete workout').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Delete workout?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Push Day A'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Delete workout').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Push Day A'), findsNothing);
+    final wods = await db.programsDao.getWodTemplatesForPhase(phaseId);
+    expect(wods.map((w) => (w.name, w.wodNumber)), [('WOD 2', 1)]);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.containsKey('workout_progress_$wodId'), isFalse);
+    await unmount(tester);
+  });
+
+  testWidgets('a workout card swiped left is deleted, after a confirm', (
+    tester,
+  ) async {
+    final (program, phaseId) = await seedProgram();
+    await seedEmptyWod(phaseId, 1, 'WOD 1');
+    await seedEmptyWod(phaseId, 2, 'WOD 2');
+    await pump(
+      tester,
+      ProgramSetupScreen(existingProgram: program, initialReadOnly: false),
+    );
+
+    await tester.drag(find.text('WOD 1'), const Offset(-600, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete workout?'), findsOneWidget);
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('WOD 1'), findsNothing);
+    expect(find.text('WOD 2'), findsOneWidget);
+    final wods = await db.programsDao.getWodTemplatesForPhase(phaseId);
+    expect(wods.map((w) => (w.name, w.wodNumber)), [('WOD 2', 1)]);
+    await unmount(tester);
+  });
+
   testWidgets('workout setup shows prescriptions and edits in a sheet', (
     tester,
   ) async {

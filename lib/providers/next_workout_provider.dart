@@ -8,6 +8,7 @@ import '../models/wod_item.dart';
 import '../utils/rir_conversion.dart';
 import 'database_provider.dart';
 import 'program_providers.dart';
+import 'data_changes_provider.dart';
 
 // ── Shared helper ─────────────────────────────────────────────────────────────
 
@@ -97,6 +98,7 @@ Future<List<WodItem>> buildWodItems(
 /// Used by the WOD selection screen so the user can pick any WOD, not just the next one.
 final allCurrentPhaseWodsProvider =
     FutureProvider<List<NextWodResult>>((ref) async {
+  ref.refreshOn(const [DataScope.sessions, DataScope.programs, DataScope.exercises]);
   final recommended = await ref.watch(nextWodProvider.future);
   if (recommended == null || recommended.phase == null) return [];
 
@@ -129,6 +131,7 @@ final allCurrentPhaseWodsProvider =
 /// Computes the next WOD to perform and weight suggestions for each exercise.
 /// Returns null when there is no active program.
 final nextWodProvider = FutureProvider<NextWodResult?>((ref) async {
+  ref.refreshOn(const [DataScope.sessions, DataScope.programs, DataScope.exercises]);
   final program = await ref.watch(activeProgramProvider.future);
   if (program == null) return null;
 

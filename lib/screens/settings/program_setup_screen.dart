@@ -1,11 +1,10 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:drift/drift.dart' show Value;
 import '../../database/app_database.dart';
 import '../../providers/database_provider.dart';
 import '../../providers/exercise_providers.dart';
-import '../../providers/muscle_volume_provider.dart';
-import '../../providers/next_workout_provider.dart';
 import '../../providers/program_providers.dart';
 import '../../widgets/glass_route.dart';
 import '../../widgets/ui/ui.dart';
@@ -13,6 +12,7 @@ import '../reports/weekly_muscle_report_screen.dart';
 import 'widgets/program_widgets.dart';
 import 'wod_exercise_setup_screen.dart';
 import 'wod_setup_screen.dart';
+import '../../services/workout_progress_store.dart';
 
 class ProgramSetupScreen extends ConsumerStatefulWidget {
   final Program? existingProgram;
@@ -125,10 +125,7 @@ class _ProgramSetupScreenState extends ConsumerState<ProgramSetupScreen> {
             ),
           );
         }
-        ref.invalidate(currentProgramWeekProvider);
       }
-      ref.invalidate(allProgramsProvider);
-      ref.invalidate(activeProgramProvider);
       if (mounted) {
         setState(() => _saving = false);
         Navigator.of(context).pop();
@@ -149,12 +146,10 @@ class _ProgramSetupScreenState extends ConsumerState<ProgramSetupScreen> {
           durationWeeks: Value(weeks),
         ),
       );
-      ref.invalidate(allProgramsProvider);
-      ref.invalidate(activeProgramProvider);
       if (mounted) {
-        Navigator.of(
+        unawaited(Navigator.of(
           context,
-        ).pushReplacement(glassRoute(WodSetupScreen(phaseId: phaseId)));
+        ).pushReplacement(glassRoute(WodSetupScreen(phaseId: phaseId))));
       }
     }
   }
@@ -179,8 +174,6 @@ class _ProgramSetupScreenState extends ConsumerState<ProgramSetupScreen> {
     }
     await db.programsDao.updateProgramStatus(widget.existingProgram!.id, 0);
 
-    ref.invalidate(allProgramsProvider);
-    ref.invalidate(activeProgramProvider);
 
     if (mounted) Navigator.of(context).pop();
   }
@@ -208,8 +201,6 @@ class _ProgramSetupScreenState extends ConsumerState<ProgramSetupScreen> {
       await db.sessionsDao.deleteSession(session.id);
     }
 
-    ref.invalidate(nextWodProvider);
-    ref.invalidate(activeProgramProvider);
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -389,7 +380,6 @@ class _ProgramSetupScreenState extends ConsumerState<ProgramSetupScreen> {
   }
 
   void _openVolumeReport() {
-    ref.invalidate(phaseMuscleVolumeProvider(_phaseId!));
     Navigator.of(context).push(
       glassRoute(
         WeeklyMuscleReportScreen(
@@ -456,17 +446,41 @@ class _WodListState extends ConsumerState<_WodList> {
       ),
     );
     await _load();
-    ref.invalidate(wodTemplatesForPhaseProvider(widget.phaseId));
-    ref.invalidate(nextWodProvider);
     if (mounted) {
       await Navigator.of(
         context,
       ).push(glassRoute(WodExerciseSetupScreen(wodTemplateId: id)));
-      // The new workout's card read its (empty) exercise list before the
-      // exercises were added: refresh it, as the edit button does.
-      ref.invalidate(wodTemplateExercisesProvider(id));
-      ref.invalidate(wodCircuitGroupsProvider(id));
     }
+  }
+
+  Future<bool> _confirmDelete(WodTemplate wod) async =>
+      await showAppConfirm(
+        context,
+        title: 'Delete workout?',
+        message:
+            'Delete "${wod.name}"? Its exercises will be removed. '
+            'Logged sessions are kept in History.',
+        confirmLabel: 'Delete',
+        destructive: true,
+      ) ==
+      true;
+
+  Future<void> _deleteWod(WodTemplate wod) async {
+    if (await _confirmDelete(wod) && mounted) await _performDelete(wod);
+  }
+
+  /// Removes [wod] from the list at once (a swiped card must leave the tree
+  /// in the same frame), then from the database.
+  Future<void> _performDelete(WodTemplate wod) async {
+    final wods = List<WodTemplate>.from(_wods!)
+      ..removeWhere((w) => w.id == wod.id);
+    setState(() => _wods = wods);
+    await ref.read(databaseProvider).programsDao.deleteWodTemplate(wod.id);
+    // A half-logged session of a deleted workout can never be resumed.
+    try {
+      await WorkoutProgressStore.clear(wod.id);
+    } catch (_) {}
+    await _renumber(wods);
   }
 
   Future<void> _onReorder(int oldIndex, int newIndex) async {
@@ -475,7 +489,11 @@ class _WodListState extends ConsumerState<_WodList> {
     final item = wods.removeAt(oldIndex);
     wods.insert(newIndex, item);
     setState(() => _wods = wods);
+    await _renumber(wods);
+  }
 
+  /// Writes `wodNumber` 1…n in list order.
+  Future<void> _renumber(List<WodTemplate> wods) async {
     final db = ref.read(databaseProvider);
     for (int i = 0; i < wods.length; i++) {
       await db.programsDao.updateWodTemplate(
@@ -488,17 +506,43 @@ class _WodListState extends ConsumerState<_WodList> {
         ),
       );
     }
-    ref.invalidate(wodTemplatesForPhaseProvider(widget.phaseId));
-    ref.invalidate(nextWodProvider);
+  }
+
+  /// While editing, a card swiped to the left asks, then deletes.
+  Widget _swipeToDelete(WodTemplate wod, Widget card) {
+    if (widget.readOnly) return card;
+    final c = context.colors;
+    return Dismissible(
+      key: ValueKey('dismiss-${wod.id}'),
+      direction: DismissDirection.endToStart,
+      confirmDismiss: (_) => _confirmDelete(wod),
+      onDismissed: (_) => _performDelete(wod),
+      background: ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        child: ColoredBox(
+          color: c.wash(c.danger),
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: Padding(
+              padding: const EdgeInsets.only(right: AppSpace.card),
+              child: Icon(Icons.delete_outline_rounded, color: c.danger),
+            ),
+          ),
+        ),
+      ),
+      child: card,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     // Sync from provider after external edits (e.g. returning from WodSetupScreen)
+    // Only settled data: a refreshing provider still carries the old list,
+    // which would put a just-deleted workout back.
     ref.listen(wodTemplatesForPhaseProvider(widget.phaseId), (_, next) {
-      next.whenData((wods) {
-        if (mounted) setState(() => _wods = wods);
-      });
+      if (next case AsyncData(:final value, isLoading: false) when mounted) {
+        setState(() => _wods = value);
+      }
     });
 
     final wods = _wods;
@@ -542,11 +586,15 @@ class _WodListState extends ConsumerState<_WodList> {
               Padding(
                 key: ValueKey(wods[i].id),
                 padding: const EdgeInsets.only(bottom: AppSpace.cardGap),
-                child: _WodTile(
-                  wod: wods[i],
-                  phaseId: widget.phaseId,
-                  readOnly: widget.readOnly,
-                  dragIndex: widget.readOnly ? null : i,
+                child: _swipeToDelete(
+                  wods[i],
+                  _WodTile(
+                    wod: wods[i],
+                    phaseId: widget.phaseId,
+                    readOnly: widget.readOnly,
+                    dragIndex: widget.readOnly ? null : i,
+                    onDelete: () => _deleteWod(wods[i]),
+                  ),
                 ),
               ),
           ],
@@ -572,10 +620,12 @@ class _WodTile extends ConsumerStatefulWidget {
   final int phaseId;
   final bool readOnly;
   final int? dragIndex;
+  final VoidCallback onDelete;
   const _WodTile({
     required this.wod,
     required this.phaseId,
     required this.readOnly,
+    required this.onDelete,
     this.dragIndex,
   });
 
@@ -625,16 +675,11 @@ class _WodTileState extends ConsumerState<_WodTile> {
             notes: Value(widget.wod.notes),
           ),
         );
-    ref.invalidate(wodTemplatesForPhaseProvider(widget.phaseId));
   }
 
   void _openExercises() {
     Navigator.of(context)
-        .push(glassRoute(WodExerciseSetupScreen(wodTemplateId: widget.wod.id)))
-        .then((_) {
-          ref.invalidate(wodTemplateExercisesProvider(widget.wod.id));
-          ref.invalidate(wodCircuitGroupsProvider(widget.wod.id));
-        });
+        .push(glassRoute(WodExerciseSetupScreen(wodTemplateId: widget.wod.id)));
   }
 
   @override
@@ -742,13 +787,18 @@ class _WodTileState extends ConsumerState<_WodTile> {
                     ],
                   ),
                 ),
-                if (!widget.readOnly)
+                if (!widget.readOnly) ...[
                   IconAction.bare(
                     icon: Icons.edit_outlined,
                     tooltip: 'Edit exercises',
                     onPressed: _openExercises,
-                  )
-                else
+                  ),
+                  IconAction.bare(
+                    icon: Icons.delete_outline_rounded,
+                    tooltip: 'Delete workout',
+                    onPressed: widget.onDelete,
+                  ),
+                ] else
                   const SizedBox(width: AppSpace.md),
               ],
             ),

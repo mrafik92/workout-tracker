@@ -21,9 +21,21 @@ class ShellScreen extends ConsumerWidget {
   ];
 
   static const _tabs = [
-    AppTabItem('Today'),
-    AppTabItem('Progress'),
-    AppTabItem('Hub'),
+    AppTabItem(
+      'Today',
+      icon: Icons.today_outlined,
+      selectedIcon: Icons.today_rounded,
+    ),
+    AppTabItem(
+      'Progress',
+      icon: Icons.insights_outlined,
+      selectedIcon: Icons.insights_rounded,
+    ),
+    AppTabItem(
+      'Hub',
+      icon: Icons.grid_view_outlined,
+      selectedIcon: Icons.grid_view_rounded,
+    ),
   ];
 
   @override
@@ -43,6 +55,7 @@ class ShellScreen extends ConsumerWidget {
         bottomNavigationBar: AppTabBar(
           items: _tabs,
           selectedIndex: selectedIndex,
+          showLabels: false,
           onSelected: (index) =>
               ref.read(shellIndexProvider.notifier).state = index,
         ),
