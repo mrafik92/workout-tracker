@@ -27,4 +27,23 @@ class UserProfiles extends Table with SyncColumnsMixin {
   BoolColumn get weighInRemindersEnabled =>
       boolean().nullable().withDefault(const Constant(true))();
   DateTimeColumn get weighInLastReminderAt => dateTime().nullable()();
+
+  // ── Fasting schedule (schema v32) ───────────────────────────────────────
+  // All nullable/additive: no schedule means fasting is off.
+  // Default protocol for "Start fast": 16_8 | 18_6 | 20_4 | omad | 24h | 36h | custom.
+  TextColumn get fastingProtocol => text().nullable()();
+  IntColumn get fastingTargetMinutes => integer().nullable()();
+  // Usual start time in minutes after local midnight (1200 = 20:00).
+  IntColumn get fastingStartMinuteOfDay => integer().nullable()();
+  // Planned fast days, bit 0 = Monday (same as daily_tasks.reminderDays).
+  IntColumn get fastDaysMask => integer().nullable()();
+  // modified | water | timeRestricted
+  TextColumn get fastDayType => text().nullable()();
+  IntColumn get fastDayKcal => integer().nullable()();
+  // rebank (default when null) | extra
+  TextColumn get fastingCalorieMode => text().nullable()();
+  // When the current fast-day schedule took effect; the projection's anchor.
+  DateTimeColumn get fastingScheduleSince => dateTime().nullable()();
+  BoolColumn get fastingRemindersEnabled =>
+      boolean().nullable().withDefault(const Constant(true))();
 }
