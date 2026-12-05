@@ -38,7 +38,8 @@ top bar and no flood.
   "Flash workout".
 - The workout name, 34 px.
 - Three numerals (`sessionStat`): exercises, sets, and minutes ("Minutes, about").
-- The focus line, in the accent colour (below).
+- ~~The focus line~~: removed by the owner on 2026-12-05 after the first phone round; the per-row
+  markers say the same thing per exercise. `readyFocusLine` stays in the controller, unused.
 - One row per exercise in plan order: figure thumbnail (44 px), name, "3 × 8–12 · 82.5 kg" (sets,
   rep range or hold time, first load), and on the right what the suggestion asks for today. The
   list scrolls under a fixed button when the workout is long. A circuit is one row group with its
@@ -123,7 +124,7 @@ Timers keep `Curves.linear`.
 | Moment | What moves |
 |---|---|
 | **Enter** | The iron ground grows from the rectangle of the button that was pressed to the full screen (`enter`, `weight`), its corners going from the button's radius to square. Ready's content fades in over the last 60%. Without a rectangle, the ground rises from the bottom edge. |
-| **Ready arrives** | Title and numerals are there at once. Rows fade and rise 12 px, `stagger` apart, at most eight staggered. As each row lands its figure performs one rep and then holds; the first exercise's figure keeps moving. |
+| **Ready arrives** | Title and numerals are there at once. Rows fade and rise 12 px, `stagger` apart, at most eight staggered. As each row lands its figure starts moving and keeps moving (owner, 2026-12-05: every exercise, not only the first); a done row on the resume form holds still. |
 | **Start** | Heavy haptic and `playGoSound` on press; the clock starts. Chalk (the `setUp` flood) rises from the bottom over Ready (`rise`, `weight`), the view becomes the first Lift at full, and the chalk drains away (`settle`, `drain`). Resume does the same and lands on the saved stage. |
 | **Done → Rest or Set up** | The view changes at once (fade, `quick`) and the stage's flood rises from empty to full (`rise`, `weight`), then drains linearly for the rest of the time. |
 | **Hold → Rest** | The flood rises from wherever the hold left it. |

@@ -590,6 +590,8 @@ void main() {
         expect(ready.title, 'QA Workout');
         expect(ready.primaryLabel, 'Start');
         expect(ready.primarySubLabel, 'First: Back Squat · 100 kg × 5');
+        // No focus line (removed by the owner): the row markers say it.
+        expect(ready.focus, isNull);
         expect(ready.onStartOver, isNull);
         expect(ready.onDiscard, isNull);
         expect(

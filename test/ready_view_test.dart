@@ -344,7 +344,7 @@ void main() {
 
     // Rows scrolled in after the arrival are already there.
     expect(_opacityOf(tester, 'Exercise 12'), 1);
-    expect(log.last('Exercise 12'), ReadyFigureMotion.once);
+    expect(log.last('Exercise 12'), ReadyFigureMotion.loop);
   });
 
   testWidgets('a circuit is one group: its name, rounds and exercises', (
@@ -395,9 +395,9 @@ void main() {
     expect(pushdowns.dy, greaterThan(curls.dy));
     expect(curls.dx, greaterThan(circuit.dx));
     expect(find.text('+1 rep'), findsOneWidget);
-    // Only the first exercise keeps moving.
+    // Every exercise keeps moving, circuit stations too.
     expect(log.last('Bench Press'), ReadyFigureMotion.loop);
-    expect(log.last('Curls'), ReadyFigureMotion.once);
+    expect(log.last('Curls'), ReadyFigureMotion.loop);
   });
 
   testWidgets('every callback fires', (tester) async {
@@ -421,7 +421,7 @@ void main() {
     expect(resumeLog.calls, ['close', 'primary', 'start over', 'discard']);
   });
 
-  testWidgets('rows arrive staggered; each figure plays once as it lands', (
+  testWidgets('rows arrive staggered; each figure starts moving as it lands', (
     tester,
   ) async {
     final log = _Log();
@@ -453,7 +453,7 @@ void main() {
 
     await tester.pump(AppMotion.stagger);
     expect(_opacityOf(tester, 'Bench Press'), 1);
-    expect(log.last('Bench Press'), ReadyFigureMotion.once);
+    expect(log.last('Bench Press'), ReadyFigureMotion.loop);
     expect(_opacityOf(tester, 'Plank'), lessThan(1));
 
     await tester.pumpAndSettle();
@@ -463,7 +463,7 @@ void main() {
       'Plank',
     ]) {
       expect(_opacityOf(tester, name), 1, reason: name);
-      expect(log.last(name), ReadyFigureMotion.once, reason: name);
+      expect(log.last(name), ReadyFigureMotion.loop, reason: name);
     }
     expect(log.last('Overhead Press'), ReadyFigureMotion.loop);
     expect(
@@ -476,13 +476,16 @@ void main() {
     );
   });
 
-  testWidgets('resuming, the next exercise keeps moving', (tester) async {
+  testWidgets('resuming, exercises to do move and done ones hold still', (
+    tester,
+  ) async {
     final log = _Log();
     await _pump(tester, const Size(390, 844), _resume(log));
     await tester.pumpAndSettle();
     expect(log.last('Incline DB Bench Press'), ReadyFigureMotion.loop);
-    expect(log.last('Overhead Press'), ReadyFigureMotion.once);
-    expect(log.last('Plank'), ReadyFigureMotion.once);
+    expect(log.last('Plank'), ReadyFigureMotion.loop);
+    expect(log.last('Overhead Press'), ReadyFigureMotion.still);
+    expect(log.last('Bench Press'), ReadyFigureMotion.still);
   });
 
   testWidgets('reduced motion: every row is there at once, landed', (
@@ -503,7 +506,7 @@ void main() {
       expect(log.motions[name], isNot(contains(ReadyFigureMotion.still)));
     }
     expect(log.last('Overhead Press'), ReadyFigureMotion.loop);
-    expect(log.last('Bench Press'), ReadyFigureMotion.once);
+    expect(log.last('Bench Press'), ReadyFigureMotion.loop);
     expect(tester.hasRunningAnimations, isFalse);
   });
 }
