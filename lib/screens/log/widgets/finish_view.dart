@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../models/exercise_tracking_mode.dart';
 import '../../../theme/app_theme.dart';
+import '../../../widgets/ui/count_up.dart';
 import '../../../widgets/ui/state_flood.dart';
 
 /// One set as the Finish view shows it: a top set, or a new best. Weights
@@ -123,7 +124,14 @@ String formatFinishVolume(double kg) =>
 /// The header, numerals and exercise rows scroll; the two buttons stay at
 /// the bottom. [rir] is an optional slot for the last set's RIR row, shown
 /// under the stats so it is visible without scrolling.
-class FinishView extends StatelessWidget {
+///
+/// Motion (motion spec §5 "Finish"): time, sets and volume count up from
+/// zero once through [CountUp] (`count`, `weight`) and end on exactly the
+/// values above; then the lines under them (the volume change, new bests
+/// and exercise rows) fade in, [AppMotion.stagger] apart, each over
+/// [AppMotion.settle]. The [rir] row and the buttons are there and live
+/// from the first frame. Under reduced motion everything shows at once.
+class FinishView extends StatefulWidget {
   const FinishView({
     super.key,
     required this.workoutName,
@@ -174,6 +182,64 @@ class FinishView extends StatelessWidget {
   /// While true, Save shows "Saving…" and both buttons are disabled.
   final bool saving;
 
+  /// The most lines that fade in one after another; the rest come with
+  /// the last of them.
+  static const int maxStaggered = 8;
+
+  /// From the first frame until the count-up has ended and the last line
+  /// has faded in.
+  static Duration get revealDuration =>
+      AppMotion.count + AppMotion.stagger * maxStaggered + AppMotion.settle;
+
+  @override
+  State<FinishView> createState() => _FinishViewState();
+}
+
+class _FinishViewState extends State<FinishView>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _reveal = AnimationController(
+    vsync: this,
+    duration: FinishView.revealDuration,
+  );
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (AppMotion.reduced(context)) {
+      _reveal.value = 1;
+    } else {
+      _reveal.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _reveal.dispose();
+    super.dispose();
+  }
+
+  /// The [index]th line under the numerals, fading in after the count-up.
+  Widget _line(int index, Widget child) {
+    final total = FinishView.revealDuration.inMicroseconds;
+    final begin =
+        (AppMotion.count +
+                AppMotion.stagger * index.clamp(0, FinishView.maxStaggered))
+            .inMicroseconds /
+        total;
+    final end = begin + AppMotion.settle.inMicroseconds / total;
+    return FadeTransition(
+      opacity: _reveal.drive(
+        CurveTween(
+          curve: Interval(begin, end.clamp(0.0, 1.0), curve: AppMotion.weight),
+        ),
+      ),
+      child: child,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final ink = SessionInk.of(context);
@@ -182,6 +248,11 @@ class FinishView extends StatelessWidget {
     final inset = MediaQuery.paddingOf(context);
 
     final changeLine = _volumeChangeLine(context);
+    final newBests = widget.newBests;
+    final exercises = widget.exercises;
+    final rir = widget.rir;
+    final saving = widget.saving;
+    var lines = 0;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -200,7 +271,9 @@ class FinishView extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    detail == null ? workoutName : '$workoutName · $detail',
+                    widget.detail == null
+                        ? widget.workoutName
+                        : '${widget.workoutName} · ${widget.detail}',
                     style: type.meta.copyWith(color: ink.muted),
                   ),
                   const SizedBox(height: AppSpace.xs),
@@ -215,78 +288,90 @@ class FinishView extends StatelessWidget {
                       Expanded(
                         child: _Stat(
                           label: 'Time',
-                          value: formatFinishClock(elapsed.inSeconds),
+                          value: widget.elapsed.inSeconds,
+                          format: (n) => formatFinishClock(n.round()),
                         ),
                       ),
                       const SizedBox(width: AppSpace.md),
                       Expanded(
-                        child: _Stat(label: 'Sets', value: '$sets'),
+                        child: _Stat(
+                          label: 'Sets',
+                          value: widget.sets,
+                          format: (n) => '${n.round()}',
+                        ),
                       ),
                       const SizedBox(width: AppSpace.md),
                       Expanded(
                         child: _Stat(
                           label: 'Volume',
-                          value: formatFinishVolume(volumeKg),
+                          value: widget.volumeKg,
+                          format: (n) => formatFinishVolume(n.toDouble()),
                         ),
                       ),
                     ],
                   ),
                   if (changeLine != null) ...[
                     const SizedBox(height: AppSpace.md),
-                    changeLine,
+                    _line(lines++, changeLine),
                   ],
                   if (newBests.isNotEmpty) ...[
                     const SizedBox(height: AppSpace.lg),
-                    _NewBests(bests: newBests),
+                    _line(lines++, _NewBests(bests: newBests)),
                   ],
                   if (rir != null) ...[
                     const SizedBox(height: AppSpace.lg),
-                    rir!,
+                    rir,
                   ],
                   if (exercises.isNotEmpty) ...[
                     const SizedBox(height: AppSpace.lg + AppSpace.xs),
                     for (final e in exercises)
-                      _ExerciseRow(exercise: e, divider: colors.divider),
+                      _line(
+                        lines++,
+                        _ExerciseRow(exercise: e, divider: colors.divider),
+                      ),
                   ],
                   const SizedBox(height: AppSpace.lg),
                 ],
               ),
             ),
           ),
-          Center(child: _BackLink(onTap: saving ? null : onBack)),
+          Center(child: _BackLink(onTap: saving ? null : widget.onBack)),
           const SizedBox(height: AppSpace.sm),
-          _SaveButton(saving: saving, onTap: saving ? null : onSave),
+          _SaveButton(saving: saving, onTap: saving ? null : widget.onSave),
         ],
       ),
     );
   }
 
   Widget? _volumeChangeLine(BuildContext context) {
-    final change = volumeChangePercent;
+    final change = widget.volumeChangePercent;
     if (change == null) return null;
     final ink = SessionInk.of(context);
     final base = context.type.body.copyWith(fontWeight: FontWeight.w600);
     final rounded = double.parse(change.abs().toStringAsFixed(1));
     if (rounded == 0) {
       return Text(
-        'Same volume as your last $workoutName',
+        'Same volume as your last ${widget.workoutName}',
         style: base.copyWith(color: ink.muted),
       );
     }
     final up = change > 0;
     return Text(
       '${up ? '▲' : '▼'} ${rounded.toStringAsFixed(1)}% volume on your last '
-      '$workoutName',
+      '${widget.workoutName}',
       style: base.copyWith(color: up ? context.colors.success : ink.muted),
     );
   }
 }
 
 class _Stat extends StatelessWidget {
-  const _Stat({required this.label, required this.value});
+  const _Stat({required this.label, required this.value, required this.format});
 
   final String label;
-  final String value;
+
+  /// The end value; [format] shows it and every step of the count-up.
+  final num value;
+  final String Function(num value) format;
 
   @override
   Widget build(BuildContext context) {
@@ -300,9 +385,9 @@ class _Stat extends StatelessWidget {
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: AlignmentDirectional.centerStart,
-          child: Text(
-            value,
-            maxLines: 1,
+          child: CountUp(
+            value: value,
+            format: format,
             style: type.sessionStat.copyWith(color: ink.text),
           ),
         ),

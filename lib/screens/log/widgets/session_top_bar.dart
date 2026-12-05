@@ -32,6 +32,16 @@ extension SessionInkTones on SessionInk {
 /// padding; the host places it inside the stage's margins. Colours come
 /// from [SessionInk.of], so it reads on the ground and inside a
 /// [StateFlood].
+///
+/// Motion (motion spec §5 "A set is logged"): when a segment's value
+/// changes it slides to its new fill over [AppMotion.rise] with
+/// [AppMotion.weight]; the first build shows the values as given, and
+/// under reduced motion every change is a cut. Each copy under a
+/// [StateFlood] animates from the value it last showed, so two copies
+/// built together stay on the same frame. A flood copy created by the
+/// change itself (the flood arriving with the rest) starts at the new
+/// fill: a flood rising over the same [AppMotion.rise] reaches the bar
+/// only as the fill ends, so the two copies meet at the same fill.
 class SessionTopBar extends StatelessWidget {
   const SessionTopBar({
     super.key,
@@ -68,6 +78,7 @@ class SessionTopBar extends StatelessWidget {
     final ink = SessionInk.of(context);
     final type = context.type;
     final track = ink.raised(context);
+    final fill = AppMotion.of(context, AppMotion.rise);
 
     Widget bar = Row(
       children: [
@@ -80,9 +91,15 @@ class SessionTopBar extends StatelessWidget {
                 height: segmentHeight,
                 child: ColoredBox(
                   color: track,
-                  child: FractionallySizedBox(
-                    alignment: Alignment.centerLeft,
-                    widthFactor: segments[i].clamp(0.0, 1.0),
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(end: segments[i].clamp(0.0, 1.0)),
+                    duration: fill,
+                    curve: AppMotion.weight,
+                    builder: (context, value, child) => FractionallySizedBox(
+                      alignment: Alignment.centerLeft,
+                      widthFactor: value,
+                      child: child,
+                    ),
                     child: ColoredBox(color: ink.text),
                   ),
                 ),
