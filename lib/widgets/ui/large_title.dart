@@ -463,7 +463,7 @@ class _MorphScope extends InheritedWidget {
 
 /// The screen's primary button, which flies into the top bar of the
 /// enclosing [LargeTitleScrollView] as a compact pill when it scrolls up
-/// to the top (the Train screen's "Start workout" becomes "▶ Start").
+/// to the top (the Today screen's "Start workout" becomes "▶ Start").
 /// Outside a [LargeTitleScrollView] it is just [child].
 ///
 /// [child] is the button as it sits in its card (a [PrimaryButton]); give

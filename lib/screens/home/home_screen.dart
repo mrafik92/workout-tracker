@@ -33,7 +33,7 @@ class HomeScreen extends ConsumerWidget {
         themeState.background == BackgroundStyle.black;
 
     final screen = LargeTitleScrollView(
-      title: 'Train',
+      title: 'Today',
       // The art scrolls away with the header.
       background: backdrop ? const AccentBackdrop() : null,
       leading: IconAction(
