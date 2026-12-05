@@ -1063,6 +1063,48 @@ abstract final class AppSpace {
   static const double rowMin = 48;
 }
 
+/// Durations and curves of the session's motion (docs/specs/
+/// 2026-12-05-session-ready-and-motion.md §4). Every animation takes its
+/// timing from here, and is a cut when the system asks for reduced motion:
+/// pass durations through [AppMotion.of]. Timers keep `Curves.linear`.
+abstract final class AppMotion {
+  /// Digit roll, stage view fade, chip check.
+  static const Duration quick = Duration(milliseconds: 120);
+
+  /// A flood rising.
+  static const Duration rise = Duration(milliseconds: 260);
+
+  /// The reveal after Start, the new-best swell.
+  static const Duration settle = Duration(milliseconds: 360);
+
+  /// Entering the session.
+  static const Duration enter = Duration(milliseconds: 420);
+
+  /// Leaving it.
+  static const Duration exit = Duration(milliseconds: 320);
+
+  /// The Finish count-up.
+  static const Duration count = Duration(milliseconds: 700);
+
+  /// Between Ready rows.
+  static const Duration stagger = Duration(milliseconds: 60);
+
+  /// Everything that arrives: fast at the start, heavy at the end.
+  static const Curve weight = Cubic(0.2, 0, 0, 1);
+
+  /// Everything that leaves.
+  static const Curve drain = Curves.easeInCubic;
+
+  /// True when [context] asks for reduced motion
+  /// (`MediaQuery.disableAnimationsOf`); false outside a `MediaQuery`.
+  static bool reduced(BuildContext context) =>
+      MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+  /// [duration], or [Duration.zero] when [context] asks for reduced motion.
+  static Duration of(BuildContext context, Duration duration) =>
+      reduced(context) ? Duration.zero : duration;
+}
+
 /// Blur radii for the two glass surfaces (spec addendum 2026-12-05).
 abstract final class AppBlur {
   /// The collapsed large-title header and the tab bar.

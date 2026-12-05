@@ -13,6 +13,7 @@ export '../../theme/app_theme.dart'
         AppSpace,
         AppRadius,
         AppBlur,
+        AppMotion,
         AppColorsContext,
         FloodColors,
         SessionFloods;
@@ -21,11 +22,13 @@ export 'backdrop.dart';
 export 'buttons.dart';
 export 'charts.dart';
 export 'chrome.dart';
+export 'count_up.dart';
 export 'fields.dart';
 export 'indicators.dart';
 export 'large_title.dart';
 export 'list_row.dart';
 export 'motion_figure.dart' show MotionFigure, FigureStyle;
 export 'numeral_stepper.dart';
+export 'rolling_numeral.dart';
 export 'selection.dart';
 export 'state_flood.dart';
