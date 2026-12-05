@@ -3156,6 +3156,17 @@ class $WorkoutSessionsTable extends WorkoutSessions
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _fastedMinutesMeta = const VerificationMeta(
+    'fastedMinutes',
+  );
+  @override
+  late final GeneratedColumn<int> fastedMinutes = GeneratedColumn<int>(
+    'fasted_minutes',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     syncId,
@@ -3168,6 +3179,7 @@ class $WorkoutSessionsTable extends WorkoutSessions
     wodTemplateId,
     weekNumber,
     notes,
+    fastedMinutes,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3248,6 +3260,15 @@ class $WorkoutSessionsTable extends WorkoutSessions
         notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
       );
     }
+    if (data.containsKey('fasted_minutes')) {
+      context.handle(
+        _fastedMinutesMeta,
+        fastedMinutes.isAcceptableOrUnknown(
+          data['fasted_minutes']!,
+          _fastedMinutesMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -3297,6 +3318,10 @@ class $WorkoutSessionsTable extends WorkoutSessions
         DriftSqlType.string,
         data['${effectivePrefix}notes'],
       ),
+      fastedMinutes: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}fasted_minutes'],
+      ),
     );
   }
 
@@ -3317,6 +3342,11 @@ class WorkoutSession extends DataClass implements Insertable<WorkoutSession> {
   final int? wodTemplateId;
   final int? weekNumber;
   final String? notes;
+
+  /// Minutes into a running fast when the session started (schema v32).
+  /// Null = not fasted. Stored, not derived, so History does not change when
+  /// a fast is edited later.
+  final int? fastedMinutes;
   const WorkoutSession({
     required this.syncId,
     this.userId,
@@ -3328,6 +3358,7 @@ class WorkoutSession extends DataClass implements Insertable<WorkoutSession> {
     this.wodTemplateId,
     this.weekNumber,
     this.notes,
+    this.fastedMinutes,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3351,6 +3382,9 @@ class WorkoutSession extends DataClass implements Insertable<WorkoutSession> {
     }
     if (!nullToAbsent || notes != null) {
       map['notes'] = Variable<String>(notes);
+    }
+    if (!nullToAbsent || fastedMinutes != null) {
+      map['fasted_minutes'] = Variable<int>(fastedMinutes);
     }
     return map;
   }
@@ -3377,6 +3411,9 @@ class WorkoutSession extends DataClass implements Insertable<WorkoutSession> {
       notes: notes == null && nullToAbsent
           ? const Value.absent()
           : Value(notes),
+      fastedMinutes: fastedMinutes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fastedMinutes),
     );
   }
 
@@ -3396,6 +3433,7 @@ class WorkoutSession extends DataClass implements Insertable<WorkoutSession> {
       wodTemplateId: serializer.fromJson<int?>(json['wodTemplateId']),
       weekNumber: serializer.fromJson<int?>(json['weekNumber']),
       notes: serializer.fromJson<String?>(json['notes']),
+      fastedMinutes: serializer.fromJson<int?>(json['fastedMinutes']),
     );
   }
   @override
@@ -3412,6 +3450,7 @@ class WorkoutSession extends DataClass implements Insertable<WorkoutSession> {
       'wodTemplateId': serializer.toJson<int?>(wodTemplateId),
       'weekNumber': serializer.toJson<int?>(weekNumber),
       'notes': serializer.toJson<String?>(notes),
+      'fastedMinutes': serializer.toJson<int?>(fastedMinutes),
     };
   }
 
@@ -3426,6 +3465,7 @@ class WorkoutSession extends DataClass implements Insertable<WorkoutSession> {
     Value<int?> wodTemplateId = const Value.absent(),
     Value<int?> weekNumber = const Value.absent(),
     Value<String?> notes = const Value.absent(),
+    Value<int?> fastedMinutes = const Value.absent(),
   }) => WorkoutSession(
     syncId: syncId ?? this.syncId,
     userId: userId.present ? userId.value : this.userId,
@@ -3439,6 +3479,9 @@ class WorkoutSession extends DataClass implements Insertable<WorkoutSession> {
         : this.wodTemplateId,
     weekNumber: weekNumber.present ? weekNumber.value : this.weekNumber,
     notes: notes.present ? notes.value : this.notes,
+    fastedMinutes: fastedMinutes.present
+        ? fastedMinutes.value
+        : this.fastedMinutes,
   );
   WorkoutSession copyWithCompanion(WorkoutSessionsCompanion data) {
     return WorkoutSession(
@@ -3458,6 +3501,9 @@ class WorkoutSession extends DataClass implements Insertable<WorkoutSession> {
           ? data.weekNumber.value
           : this.weekNumber,
       notes: data.notes.present ? data.notes.value : this.notes,
+      fastedMinutes: data.fastedMinutes.present
+          ? data.fastedMinutes.value
+          : this.fastedMinutes,
     );
   }
 
@@ -3473,7 +3519,8 @@ class WorkoutSession extends DataClass implements Insertable<WorkoutSession> {
           ..write('workoutName: $workoutName, ')
           ..write('wodTemplateId: $wodTemplateId, ')
           ..write('weekNumber: $weekNumber, ')
-          ..write('notes: $notes')
+          ..write('notes: $notes, ')
+          ..write('fastedMinutes: $fastedMinutes')
           ..write(')'))
         .toString();
   }
@@ -3490,6 +3537,7 @@ class WorkoutSession extends DataClass implements Insertable<WorkoutSession> {
     wodTemplateId,
     weekNumber,
     notes,
+    fastedMinutes,
   );
   @override
   bool operator ==(Object other) =>
@@ -3504,7 +3552,8 @@ class WorkoutSession extends DataClass implements Insertable<WorkoutSession> {
           other.workoutName == this.workoutName &&
           other.wodTemplateId == this.wodTemplateId &&
           other.weekNumber == this.weekNumber &&
-          other.notes == this.notes);
+          other.notes == this.notes &&
+          other.fastedMinutes == this.fastedMinutes);
 }
 
 class WorkoutSessionsCompanion extends UpdateCompanion<WorkoutSession> {
@@ -3518,6 +3567,7 @@ class WorkoutSessionsCompanion extends UpdateCompanion<WorkoutSession> {
   final Value<int?> wodTemplateId;
   final Value<int?> weekNumber;
   final Value<String?> notes;
+  final Value<int?> fastedMinutes;
   const WorkoutSessionsCompanion({
     this.syncId = const Value.absent(),
     this.userId = const Value.absent(),
@@ -3529,6 +3579,7 @@ class WorkoutSessionsCompanion extends UpdateCompanion<WorkoutSession> {
     this.wodTemplateId = const Value.absent(),
     this.weekNumber = const Value.absent(),
     this.notes = const Value.absent(),
+    this.fastedMinutes = const Value.absent(),
   });
   WorkoutSessionsCompanion.insert({
     this.syncId = const Value.absent(),
@@ -3541,6 +3592,7 @@ class WorkoutSessionsCompanion extends UpdateCompanion<WorkoutSession> {
     this.wodTemplateId = const Value.absent(),
     this.weekNumber = const Value.absent(),
     this.notes = const Value.absent(),
+    this.fastedMinutes = const Value.absent(),
   }) : date = Value(date),
        workoutName = Value(workoutName);
   static Insertable<WorkoutSession> custom({
@@ -3554,6 +3606,7 @@ class WorkoutSessionsCompanion extends UpdateCompanion<WorkoutSession> {
     Expression<int>? wodTemplateId,
     Expression<int>? weekNumber,
     Expression<String>? notes,
+    Expression<int>? fastedMinutes,
   }) {
     return RawValuesInsertable({
       if (syncId != null) 'sync_id': syncId,
@@ -3566,6 +3619,7 @@ class WorkoutSessionsCompanion extends UpdateCompanion<WorkoutSession> {
       if (wodTemplateId != null) 'wod_template_id': wodTemplateId,
       if (weekNumber != null) 'week_number': weekNumber,
       if (notes != null) 'notes': notes,
+      if (fastedMinutes != null) 'fasted_minutes': fastedMinutes,
     });
   }
 
@@ -3580,6 +3634,7 @@ class WorkoutSessionsCompanion extends UpdateCompanion<WorkoutSession> {
     Value<int?>? wodTemplateId,
     Value<int?>? weekNumber,
     Value<String?>? notes,
+    Value<int?>? fastedMinutes,
   }) {
     return WorkoutSessionsCompanion(
       syncId: syncId ?? this.syncId,
@@ -3592,6 +3647,7 @@ class WorkoutSessionsCompanion extends UpdateCompanion<WorkoutSession> {
       wodTemplateId: wodTemplateId ?? this.wodTemplateId,
       weekNumber: weekNumber ?? this.weekNumber,
       notes: notes ?? this.notes,
+      fastedMinutes: fastedMinutes ?? this.fastedMinutes,
     );
   }
 
@@ -3628,6 +3684,9 @@ class WorkoutSessionsCompanion extends UpdateCompanion<WorkoutSession> {
     if (notes.present) {
       map['notes'] = Variable<String>(notes.value);
     }
+    if (fastedMinutes.present) {
+      map['fasted_minutes'] = Variable<int>(fastedMinutes.value);
+    }
     return map;
   }
 
@@ -3643,7 +3702,8 @@ class WorkoutSessionsCompanion extends UpdateCompanion<WorkoutSession> {
           ..write('workoutName: $workoutName, ')
           ..write('wodTemplateId: $wodTemplateId, ')
           ..write('weekNumber: $weekNumber, ')
-          ..write('notes: $notes')
+          ..write('notes: $notes, ')
+          ..write('fastedMinutes: $fastedMinutes')
           ..write(')'))
         .toString();
   }
@@ -4530,6 +4590,20 @@ class $BodyweightEntriesTable extends BodyweightEntries
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _fastedOverrideMeta = const VerificationMeta(
+    'fastedOverride',
+  );
+  @override
+  late final GeneratedColumn<bool> fastedOverride = GeneratedColumn<bool>(
+    'fasted_override',
+    aliasedName,
+    true,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("fasted_override" IN (0, 1))',
+    ),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     syncId,
@@ -4540,6 +4614,7 @@ class $BodyweightEntriesTable extends BodyweightEntries
     date,
     weightKg,
     notes,
+    fastedOverride,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -4602,6 +4677,15 @@ class $BodyweightEntriesTable extends BodyweightEntries
         notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
       );
     }
+    if (data.containsKey('fasted_override')) {
+      context.handle(
+        _fastedOverrideMeta,
+        fastedOverride.isAcceptableOrUnknown(
+          data['fasted_override']!,
+          _fastedOverrideMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -4643,6 +4727,10 @@ class $BodyweightEntriesTable extends BodyweightEntries
         DriftSqlType.string,
         data['${effectivePrefix}notes'],
       ),
+      fastedOverride: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}fasted_override'],
+      ),
     );
   }
 
@@ -4661,6 +4749,10 @@ class BodyweightEntry extends DataClass implements Insertable<BodyweightEntry> {
   final DateTime date;
   final double weightKg;
   final String? notes;
+
+  /// Fasted weigh-in override (schema v32): null = decide by the fasting
+  /// rule (spec §5.2), true/false = the user's call.
+  final bool? fastedOverride;
   const BodyweightEntry({
     required this.syncId,
     this.userId,
@@ -4670,6 +4762,7 @@ class BodyweightEntry extends DataClass implements Insertable<BodyweightEntry> {
     required this.date,
     required this.weightKg,
     this.notes,
+    this.fastedOverride,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -4687,6 +4780,9 @@ class BodyweightEntry extends DataClass implements Insertable<BodyweightEntry> {
     map['weight_kg'] = Variable<double>(weightKg);
     if (!nullToAbsent || notes != null) {
       map['notes'] = Variable<String>(notes);
+    }
+    if (!nullToAbsent || fastedOverride != null) {
+      map['fasted_override'] = Variable<bool>(fastedOverride);
     }
     return map;
   }
@@ -4707,6 +4803,9 @@ class BodyweightEntry extends DataClass implements Insertable<BodyweightEntry> {
       notes: notes == null && nullToAbsent
           ? const Value.absent()
           : Value(notes),
+      fastedOverride: fastedOverride == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fastedOverride),
     );
   }
 
@@ -4724,6 +4823,7 @@ class BodyweightEntry extends DataClass implements Insertable<BodyweightEntry> {
       date: serializer.fromJson<DateTime>(json['date']),
       weightKg: serializer.fromJson<double>(json['weightKg']),
       notes: serializer.fromJson<String?>(json['notes']),
+      fastedOverride: serializer.fromJson<bool?>(json['fastedOverride']),
     );
   }
   @override
@@ -4738,6 +4838,7 @@ class BodyweightEntry extends DataClass implements Insertable<BodyweightEntry> {
       'date': serializer.toJson<DateTime>(date),
       'weightKg': serializer.toJson<double>(weightKg),
       'notes': serializer.toJson<String?>(notes),
+      'fastedOverride': serializer.toJson<bool?>(fastedOverride),
     };
   }
 
@@ -4750,6 +4851,7 @@ class BodyweightEntry extends DataClass implements Insertable<BodyweightEntry> {
     DateTime? date,
     double? weightKg,
     Value<String?> notes = const Value.absent(),
+    Value<bool?> fastedOverride = const Value.absent(),
   }) => BodyweightEntry(
     syncId: syncId ?? this.syncId,
     userId: userId.present ? userId.value : this.userId,
@@ -4759,6 +4861,9 @@ class BodyweightEntry extends DataClass implements Insertable<BodyweightEntry> {
     date: date ?? this.date,
     weightKg: weightKg ?? this.weightKg,
     notes: notes.present ? notes.value : this.notes,
+    fastedOverride: fastedOverride.present
+        ? fastedOverride.value
+        : this.fastedOverride,
   );
   BodyweightEntry copyWithCompanion(BodyweightEntriesCompanion data) {
     return BodyweightEntry(
@@ -4770,6 +4875,9 @@ class BodyweightEntry extends DataClass implements Insertable<BodyweightEntry> {
       date: data.date.present ? data.date.value : this.date,
       weightKg: data.weightKg.present ? data.weightKg.value : this.weightKg,
       notes: data.notes.present ? data.notes.value : this.notes,
+      fastedOverride: data.fastedOverride.present
+          ? data.fastedOverride.value
+          : this.fastedOverride,
     );
   }
 
@@ -4783,7 +4891,8 @@ class BodyweightEntry extends DataClass implements Insertable<BodyweightEntry> {
           ..write('id: $id, ')
           ..write('date: $date, ')
           ..write('weightKg: $weightKg, ')
-          ..write('notes: $notes')
+          ..write('notes: $notes, ')
+          ..write('fastedOverride: $fastedOverride')
           ..write(')'))
         .toString();
   }
@@ -4798,6 +4907,7 @@ class BodyweightEntry extends DataClass implements Insertable<BodyweightEntry> {
     date,
     weightKg,
     notes,
+    fastedOverride,
   );
   @override
   bool operator ==(Object other) =>
@@ -4810,7 +4920,8 @@ class BodyweightEntry extends DataClass implements Insertable<BodyweightEntry> {
           other.id == this.id &&
           other.date == this.date &&
           other.weightKg == this.weightKg &&
-          other.notes == this.notes);
+          other.notes == this.notes &&
+          other.fastedOverride == this.fastedOverride);
 }
 
 class BodyweightEntriesCompanion extends UpdateCompanion<BodyweightEntry> {
@@ -4822,6 +4933,7 @@ class BodyweightEntriesCompanion extends UpdateCompanion<BodyweightEntry> {
   final Value<DateTime> date;
   final Value<double> weightKg;
   final Value<String?> notes;
+  final Value<bool?> fastedOverride;
   const BodyweightEntriesCompanion({
     this.syncId = const Value.absent(),
     this.userId = const Value.absent(),
@@ -4831,6 +4943,7 @@ class BodyweightEntriesCompanion extends UpdateCompanion<BodyweightEntry> {
     this.date = const Value.absent(),
     this.weightKg = const Value.absent(),
     this.notes = const Value.absent(),
+    this.fastedOverride = const Value.absent(),
   });
   BodyweightEntriesCompanion.insert({
     this.syncId = const Value.absent(),
@@ -4841,6 +4954,7 @@ class BodyweightEntriesCompanion extends UpdateCompanion<BodyweightEntry> {
     required DateTime date,
     required double weightKg,
     this.notes = const Value.absent(),
+    this.fastedOverride = const Value.absent(),
   }) : date = Value(date),
        weightKg = Value(weightKg);
   static Insertable<BodyweightEntry> custom({
@@ -4852,6 +4966,7 @@ class BodyweightEntriesCompanion extends UpdateCompanion<BodyweightEntry> {
     Expression<DateTime>? date,
     Expression<double>? weightKg,
     Expression<String>? notes,
+    Expression<bool>? fastedOverride,
   }) {
     return RawValuesInsertable({
       if (syncId != null) 'sync_id': syncId,
@@ -4862,6 +4977,7 @@ class BodyweightEntriesCompanion extends UpdateCompanion<BodyweightEntry> {
       if (date != null) 'date': date,
       if (weightKg != null) 'weight_kg': weightKg,
       if (notes != null) 'notes': notes,
+      if (fastedOverride != null) 'fasted_override': fastedOverride,
     });
   }
 
@@ -4874,6 +4990,7 @@ class BodyweightEntriesCompanion extends UpdateCompanion<BodyweightEntry> {
     Value<DateTime>? date,
     Value<double>? weightKg,
     Value<String?>? notes,
+    Value<bool?>? fastedOverride,
   }) {
     return BodyweightEntriesCompanion(
       syncId: syncId ?? this.syncId,
@@ -4884,6 +5001,7 @@ class BodyweightEntriesCompanion extends UpdateCompanion<BodyweightEntry> {
       date: date ?? this.date,
       weightKg: weightKg ?? this.weightKg,
       notes: notes ?? this.notes,
+      fastedOverride: fastedOverride ?? this.fastedOverride,
     );
   }
 
@@ -4914,6 +5032,9 @@ class BodyweightEntriesCompanion extends UpdateCompanion<BodyweightEntry> {
     if (notes.present) {
       map['notes'] = Variable<String>(notes.value);
     }
+    if (fastedOverride.present) {
+      map['fasted_override'] = Variable<bool>(fastedOverride.value);
+    }
     return map;
   }
 
@@ -4927,7 +5048,8 @@ class BodyweightEntriesCompanion extends UpdateCompanion<BodyweightEntry> {
           ..write('id: $id, ')
           ..write('date: $date, ')
           ..write('weightKg: $weightKg, ')
-          ..write('notes: $notes')
+          ..write('notes: $notes, ')
+          ..write('fastedOverride: $fastedOverride')
           ..write(')'))
         .toString();
   }
@@ -8111,6 +8233,108 @@ class $UserProfilesTable extends UserProfiles
         type: DriftSqlType.dateTime,
         requiredDuringInsert: false,
       );
+  static const VerificationMeta _fastingProtocolMeta = const VerificationMeta(
+    'fastingProtocol',
+  );
+  @override
+  late final GeneratedColumn<String> fastingProtocol = GeneratedColumn<String>(
+    'fasting_protocol',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _fastingTargetMinutesMeta =
+      const VerificationMeta('fastingTargetMinutes');
+  @override
+  late final GeneratedColumn<int> fastingTargetMinutes = GeneratedColumn<int>(
+    'fasting_target_minutes',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _fastingStartMinuteOfDayMeta =
+      const VerificationMeta('fastingStartMinuteOfDay');
+  @override
+  late final GeneratedColumn<int> fastingStartMinuteOfDay =
+      GeneratedColumn<int>(
+        'fasting_start_minute_of_day',
+        aliasedName,
+        true,
+        type: DriftSqlType.int,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _fastDaysMaskMeta = const VerificationMeta(
+    'fastDaysMask',
+  );
+  @override
+  late final GeneratedColumn<int> fastDaysMask = GeneratedColumn<int>(
+    'fast_days_mask',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _fastDayTypeMeta = const VerificationMeta(
+    'fastDayType',
+  );
+  @override
+  late final GeneratedColumn<String> fastDayType = GeneratedColumn<String>(
+    'fast_day_type',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _fastDayKcalMeta = const VerificationMeta(
+    'fastDayKcal',
+  );
+  @override
+  late final GeneratedColumn<int> fastDayKcal = GeneratedColumn<int>(
+    'fast_day_kcal',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _fastingCalorieModeMeta =
+      const VerificationMeta('fastingCalorieMode');
+  @override
+  late final GeneratedColumn<String> fastingCalorieMode =
+      GeneratedColumn<String>(
+        'fasting_calorie_mode',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _fastingScheduleSinceMeta =
+      const VerificationMeta('fastingScheduleSince');
+  @override
+  late final GeneratedColumn<DateTime> fastingScheduleSince =
+      GeneratedColumn<DateTime>(
+        'fasting_schedule_since',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _fastingRemindersEnabledMeta =
+      const VerificationMeta('fastingRemindersEnabled');
+  @override
+  late final GeneratedColumn<bool> fastingRemindersEnabled =
+      GeneratedColumn<bool>(
+        'fasting_reminders_enabled',
+        aliasedName,
+        true,
+        type: DriftSqlType.bool,
+        requiredDuringInsert: false,
+        defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'CHECK ("fasting_reminders_enabled" IN (0, 1))',
+        ),
+        defaultValue: const Constant(true),
+      );
   @override
   List<GeneratedColumn> get $columns => [
     syncId,
@@ -8133,6 +8357,15 @@ class $UserProfilesTable extends UserProfiles
     weighInIntervalDays,
     weighInRemindersEnabled,
     weighInLastReminderAt,
+    fastingProtocol,
+    fastingTargetMinutes,
+    fastingStartMinuteOfDay,
+    fastDaysMask,
+    fastDayType,
+    fastDayKcal,
+    fastingCalorieMode,
+    fastingScheduleSince,
+    fastingRemindersEnabled,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -8293,6 +8526,87 @@ class $UserProfilesTable extends UserProfiles
         ),
       );
     }
+    if (data.containsKey('fasting_protocol')) {
+      context.handle(
+        _fastingProtocolMeta,
+        fastingProtocol.isAcceptableOrUnknown(
+          data['fasting_protocol']!,
+          _fastingProtocolMeta,
+        ),
+      );
+    }
+    if (data.containsKey('fasting_target_minutes')) {
+      context.handle(
+        _fastingTargetMinutesMeta,
+        fastingTargetMinutes.isAcceptableOrUnknown(
+          data['fasting_target_minutes']!,
+          _fastingTargetMinutesMeta,
+        ),
+      );
+    }
+    if (data.containsKey('fasting_start_minute_of_day')) {
+      context.handle(
+        _fastingStartMinuteOfDayMeta,
+        fastingStartMinuteOfDay.isAcceptableOrUnknown(
+          data['fasting_start_minute_of_day']!,
+          _fastingStartMinuteOfDayMeta,
+        ),
+      );
+    }
+    if (data.containsKey('fast_days_mask')) {
+      context.handle(
+        _fastDaysMaskMeta,
+        fastDaysMask.isAcceptableOrUnknown(
+          data['fast_days_mask']!,
+          _fastDaysMaskMeta,
+        ),
+      );
+    }
+    if (data.containsKey('fast_day_type')) {
+      context.handle(
+        _fastDayTypeMeta,
+        fastDayType.isAcceptableOrUnknown(
+          data['fast_day_type']!,
+          _fastDayTypeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('fast_day_kcal')) {
+      context.handle(
+        _fastDayKcalMeta,
+        fastDayKcal.isAcceptableOrUnknown(
+          data['fast_day_kcal']!,
+          _fastDayKcalMeta,
+        ),
+      );
+    }
+    if (data.containsKey('fasting_calorie_mode')) {
+      context.handle(
+        _fastingCalorieModeMeta,
+        fastingCalorieMode.isAcceptableOrUnknown(
+          data['fasting_calorie_mode']!,
+          _fastingCalorieModeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('fasting_schedule_since')) {
+      context.handle(
+        _fastingScheduleSinceMeta,
+        fastingScheduleSince.isAcceptableOrUnknown(
+          data['fasting_schedule_since']!,
+          _fastingScheduleSinceMeta,
+        ),
+      );
+    }
+    if (data.containsKey('fasting_reminders_enabled')) {
+      context.handle(
+        _fastingRemindersEnabledMeta,
+        fastingRemindersEnabled.isAcceptableOrUnknown(
+          data['fasting_reminders_enabled']!,
+          _fastingRemindersEnabledMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -8382,6 +8696,42 @@ class $UserProfilesTable extends UserProfiles
         DriftSqlType.dateTime,
         data['${effectivePrefix}weigh_in_last_reminder_at'],
       ),
+      fastingProtocol: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}fasting_protocol'],
+      ),
+      fastingTargetMinutes: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}fasting_target_minutes'],
+      ),
+      fastingStartMinuteOfDay: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}fasting_start_minute_of_day'],
+      ),
+      fastDaysMask: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}fast_days_mask'],
+      ),
+      fastDayType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}fast_day_type'],
+      ),
+      fastDayKcal: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}fast_day_kcal'],
+      ),
+      fastingCalorieMode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}fasting_calorie_mode'],
+      ),
+      fastingScheduleSince: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}fasting_schedule_since'],
+      ),
+      fastingRemindersEnabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}fasting_reminders_enabled'],
+      ),
     );
   }
 
@@ -8412,6 +8762,15 @@ class UserProfile extends DataClass implements Insertable<UserProfile> {
   final int? weighInIntervalDays;
   final bool? weighInRemindersEnabled;
   final DateTime? weighInLastReminderAt;
+  final String? fastingProtocol;
+  final int? fastingTargetMinutes;
+  final int? fastingStartMinuteOfDay;
+  final int? fastDaysMask;
+  final String? fastDayType;
+  final int? fastDayKcal;
+  final String? fastingCalorieMode;
+  final DateTime? fastingScheduleSince;
+  final bool? fastingRemindersEnabled;
   const UserProfile({
     required this.syncId,
     this.userId,
@@ -8433,6 +8792,15 @@ class UserProfile extends DataClass implements Insertable<UserProfile> {
     this.weighInIntervalDays,
     this.weighInRemindersEnabled,
     this.weighInLastReminderAt,
+    this.fastingProtocol,
+    this.fastingTargetMinutes,
+    this.fastingStartMinuteOfDay,
+    this.fastDaysMask,
+    this.fastDayType,
+    this.fastDayKcal,
+    this.fastingCalorieMode,
+    this.fastingScheduleSince,
+    this.fastingRemindersEnabled,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -8487,6 +8855,37 @@ class UserProfile extends DataClass implements Insertable<UserProfile> {
         weighInLastReminderAt,
       );
     }
+    if (!nullToAbsent || fastingProtocol != null) {
+      map['fasting_protocol'] = Variable<String>(fastingProtocol);
+    }
+    if (!nullToAbsent || fastingTargetMinutes != null) {
+      map['fasting_target_minutes'] = Variable<int>(fastingTargetMinutes);
+    }
+    if (!nullToAbsent || fastingStartMinuteOfDay != null) {
+      map['fasting_start_minute_of_day'] = Variable<int>(
+        fastingStartMinuteOfDay,
+      );
+    }
+    if (!nullToAbsent || fastDaysMask != null) {
+      map['fast_days_mask'] = Variable<int>(fastDaysMask);
+    }
+    if (!nullToAbsent || fastDayType != null) {
+      map['fast_day_type'] = Variable<String>(fastDayType);
+    }
+    if (!nullToAbsent || fastDayKcal != null) {
+      map['fast_day_kcal'] = Variable<int>(fastDayKcal);
+    }
+    if (!nullToAbsent || fastingCalorieMode != null) {
+      map['fasting_calorie_mode'] = Variable<String>(fastingCalorieMode);
+    }
+    if (!nullToAbsent || fastingScheduleSince != null) {
+      map['fasting_schedule_since'] = Variable<DateTime>(fastingScheduleSince);
+    }
+    if (!nullToAbsent || fastingRemindersEnabled != null) {
+      map['fasting_reminders_enabled'] = Variable<bool>(
+        fastingRemindersEnabled,
+      );
+    }
     return map;
   }
 
@@ -8536,6 +8935,33 @@ class UserProfile extends DataClass implements Insertable<UserProfile> {
       weighInLastReminderAt: weighInLastReminderAt == null && nullToAbsent
           ? const Value.absent()
           : Value(weighInLastReminderAt),
+      fastingProtocol: fastingProtocol == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fastingProtocol),
+      fastingTargetMinutes: fastingTargetMinutes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fastingTargetMinutes),
+      fastingStartMinuteOfDay: fastingStartMinuteOfDay == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fastingStartMinuteOfDay),
+      fastDaysMask: fastDaysMask == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fastDaysMask),
+      fastDayType: fastDayType == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fastDayType),
+      fastDayKcal: fastDayKcal == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fastDayKcal),
+      fastingCalorieMode: fastingCalorieMode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fastingCalorieMode),
+      fastingScheduleSince: fastingScheduleSince == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fastingScheduleSince),
+      fastingRemindersEnabled: fastingRemindersEnabled == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fastingRemindersEnabled),
     );
   }
 
@@ -8573,6 +8999,25 @@ class UserProfile extends DataClass implements Insertable<UserProfile> {
       weighInLastReminderAt: serializer.fromJson<DateTime?>(
         json['weighInLastReminderAt'],
       ),
+      fastingProtocol: serializer.fromJson<String?>(json['fastingProtocol']),
+      fastingTargetMinutes: serializer.fromJson<int?>(
+        json['fastingTargetMinutes'],
+      ),
+      fastingStartMinuteOfDay: serializer.fromJson<int?>(
+        json['fastingStartMinuteOfDay'],
+      ),
+      fastDaysMask: serializer.fromJson<int?>(json['fastDaysMask']),
+      fastDayType: serializer.fromJson<String?>(json['fastDayType']),
+      fastDayKcal: serializer.fromJson<int?>(json['fastDayKcal']),
+      fastingCalorieMode: serializer.fromJson<String?>(
+        json['fastingCalorieMode'],
+      ),
+      fastingScheduleSince: serializer.fromJson<DateTime?>(
+        json['fastingScheduleSince'],
+      ),
+      fastingRemindersEnabled: serializer.fromJson<bool?>(
+        json['fastingRemindersEnabled'],
+      ),
     );
   }
   @override
@@ -8603,6 +9048,21 @@ class UserProfile extends DataClass implements Insertable<UserProfile> {
       'weighInLastReminderAt': serializer.toJson<DateTime?>(
         weighInLastReminderAt,
       ),
+      'fastingProtocol': serializer.toJson<String?>(fastingProtocol),
+      'fastingTargetMinutes': serializer.toJson<int?>(fastingTargetMinutes),
+      'fastingStartMinuteOfDay': serializer.toJson<int?>(
+        fastingStartMinuteOfDay,
+      ),
+      'fastDaysMask': serializer.toJson<int?>(fastDaysMask),
+      'fastDayType': serializer.toJson<String?>(fastDayType),
+      'fastDayKcal': serializer.toJson<int?>(fastDayKcal),
+      'fastingCalorieMode': serializer.toJson<String?>(fastingCalorieMode),
+      'fastingScheduleSince': serializer.toJson<DateTime?>(
+        fastingScheduleSince,
+      ),
+      'fastingRemindersEnabled': serializer.toJson<bool?>(
+        fastingRemindersEnabled,
+      ),
     };
   }
 
@@ -8627,6 +9087,15 @@ class UserProfile extends DataClass implements Insertable<UserProfile> {
     Value<int?> weighInIntervalDays = const Value.absent(),
     Value<bool?> weighInRemindersEnabled = const Value.absent(),
     Value<DateTime?> weighInLastReminderAt = const Value.absent(),
+    Value<String?> fastingProtocol = const Value.absent(),
+    Value<int?> fastingTargetMinutes = const Value.absent(),
+    Value<int?> fastingStartMinuteOfDay = const Value.absent(),
+    Value<int?> fastDaysMask = const Value.absent(),
+    Value<String?> fastDayType = const Value.absent(),
+    Value<int?> fastDayKcal = const Value.absent(),
+    Value<String?> fastingCalorieMode = const Value.absent(),
+    Value<DateTime?> fastingScheduleSince = const Value.absent(),
+    Value<bool?> fastingRemindersEnabled = const Value.absent(),
   }) => UserProfile(
     syncId: syncId ?? this.syncId,
     userId: userId.present ? userId.value : this.userId,
@@ -8662,6 +9131,27 @@ class UserProfile extends DataClass implements Insertable<UserProfile> {
     weighInLastReminderAt: weighInLastReminderAt.present
         ? weighInLastReminderAt.value
         : this.weighInLastReminderAt,
+    fastingProtocol: fastingProtocol.present
+        ? fastingProtocol.value
+        : this.fastingProtocol,
+    fastingTargetMinutes: fastingTargetMinutes.present
+        ? fastingTargetMinutes.value
+        : this.fastingTargetMinutes,
+    fastingStartMinuteOfDay: fastingStartMinuteOfDay.present
+        ? fastingStartMinuteOfDay.value
+        : this.fastingStartMinuteOfDay,
+    fastDaysMask: fastDaysMask.present ? fastDaysMask.value : this.fastDaysMask,
+    fastDayType: fastDayType.present ? fastDayType.value : this.fastDayType,
+    fastDayKcal: fastDayKcal.present ? fastDayKcal.value : this.fastDayKcal,
+    fastingCalorieMode: fastingCalorieMode.present
+        ? fastingCalorieMode.value
+        : this.fastingCalorieMode,
+    fastingScheduleSince: fastingScheduleSince.present
+        ? fastingScheduleSince.value
+        : this.fastingScheduleSince,
+    fastingRemindersEnabled: fastingRemindersEnabled.present
+        ? fastingRemindersEnabled.value
+        : this.fastingRemindersEnabled,
   );
   UserProfile copyWithCompanion(UserProfilesCompanion data) {
     return UserProfile(
@@ -8705,6 +9195,33 @@ class UserProfile extends DataClass implements Insertable<UserProfile> {
       weighInLastReminderAt: data.weighInLastReminderAt.present
           ? data.weighInLastReminderAt.value
           : this.weighInLastReminderAt,
+      fastingProtocol: data.fastingProtocol.present
+          ? data.fastingProtocol.value
+          : this.fastingProtocol,
+      fastingTargetMinutes: data.fastingTargetMinutes.present
+          ? data.fastingTargetMinutes.value
+          : this.fastingTargetMinutes,
+      fastingStartMinuteOfDay: data.fastingStartMinuteOfDay.present
+          ? data.fastingStartMinuteOfDay.value
+          : this.fastingStartMinuteOfDay,
+      fastDaysMask: data.fastDaysMask.present
+          ? data.fastDaysMask.value
+          : this.fastDaysMask,
+      fastDayType: data.fastDayType.present
+          ? data.fastDayType.value
+          : this.fastDayType,
+      fastDayKcal: data.fastDayKcal.present
+          ? data.fastDayKcal.value
+          : this.fastDayKcal,
+      fastingCalorieMode: data.fastingCalorieMode.present
+          ? data.fastingCalorieMode.value
+          : this.fastingCalorieMode,
+      fastingScheduleSince: data.fastingScheduleSince.present
+          ? data.fastingScheduleSince.value
+          : this.fastingScheduleSince,
+      fastingRemindersEnabled: data.fastingRemindersEnabled.present
+          ? data.fastingRemindersEnabled.value
+          : this.fastingRemindersEnabled,
     );
   }
 
@@ -8730,13 +9247,22 @@ class UserProfile extends DataClass implements Insertable<UserProfile> {
           ..write('planTargetDate: $planTargetDate, ')
           ..write('weighInIntervalDays: $weighInIntervalDays, ')
           ..write('weighInRemindersEnabled: $weighInRemindersEnabled, ')
-          ..write('weighInLastReminderAt: $weighInLastReminderAt')
+          ..write('weighInLastReminderAt: $weighInLastReminderAt, ')
+          ..write('fastingProtocol: $fastingProtocol, ')
+          ..write('fastingTargetMinutes: $fastingTargetMinutes, ')
+          ..write('fastingStartMinuteOfDay: $fastingStartMinuteOfDay, ')
+          ..write('fastDaysMask: $fastDaysMask, ')
+          ..write('fastDayType: $fastDayType, ')
+          ..write('fastDayKcal: $fastDayKcal, ')
+          ..write('fastingCalorieMode: $fastingCalorieMode, ')
+          ..write('fastingScheduleSince: $fastingScheduleSince, ')
+          ..write('fastingRemindersEnabled: $fastingRemindersEnabled')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     syncId,
     userId,
     updatedAt,
@@ -8757,7 +9283,16 @@ class UserProfile extends DataClass implements Insertable<UserProfile> {
     weighInIntervalDays,
     weighInRemindersEnabled,
     weighInLastReminderAt,
-  );
+    fastingProtocol,
+    fastingTargetMinutes,
+    fastingStartMinuteOfDay,
+    fastDaysMask,
+    fastDayType,
+    fastDayKcal,
+    fastingCalorieMode,
+    fastingScheduleSince,
+    fastingRemindersEnabled,
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -8781,7 +9316,16 @@ class UserProfile extends DataClass implements Insertable<UserProfile> {
           other.planTargetDate == this.planTargetDate &&
           other.weighInIntervalDays == this.weighInIntervalDays &&
           other.weighInRemindersEnabled == this.weighInRemindersEnabled &&
-          other.weighInLastReminderAt == this.weighInLastReminderAt);
+          other.weighInLastReminderAt == this.weighInLastReminderAt &&
+          other.fastingProtocol == this.fastingProtocol &&
+          other.fastingTargetMinutes == this.fastingTargetMinutes &&
+          other.fastingStartMinuteOfDay == this.fastingStartMinuteOfDay &&
+          other.fastDaysMask == this.fastDaysMask &&
+          other.fastDayType == this.fastDayType &&
+          other.fastDayKcal == this.fastDayKcal &&
+          other.fastingCalorieMode == this.fastingCalorieMode &&
+          other.fastingScheduleSince == this.fastingScheduleSince &&
+          other.fastingRemindersEnabled == this.fastingRemindersEnabled);
 }
 
 class UserProfilesCompanion extends UpdateCompanion<UserProfile> {
@@ -8805,6 +9349,15 @@ class UserProfilesCompanion extends UpdateCompanion<UserProfile> {
   final Value<int?> weighInIntervalDays;
   final Value<bool?> weighInRemindersEnabled;
   final Value<DateTime?> weighInLastReminderAt;
+  final Value<String?> fastingProtocol;
+  final Value<int?> fastingTargetMinutes;
+  final Value<int?> fastingStartMinuteOfDay;
+  final Value<int?> fastDaysMask;
+  final Value<String?> fastDayType;
+  final Value<int?> fastDayKcal;
+  final Value<String?> fastingCalorieMode;
+  final Value<DateTime?> fastingScheduleSince;
+  final Value<bool?> fastingRemindersEnabled;
   const UserProfilesCompanion({
     this.syncId = const Value.absent(),
     this.userId = const Value.absent(),
@@ -8826,6 +9379,15 @@ class UserProfilesCompanion extends UpdateCompanion<UserProfile> {
     this.weighInIntervalDays = const Value.absent(),
     this.weighInRemindersEnabled = const Value.absent(),
     this.weighInLastReminderAt = const Value.absent(),
+    this.fastingProtocol = const Value.absent(),
+    this.fastingTargetMinutes = const Value.absent(),
+    this.fastingStartMinuteOfDay = const Value.absent(),
+    this.fastDaysMask = const Value.absent(),
+    this.fastDayType = const Value.absent(),
+    this.fastDayKcal = const Value.absent(),
+    this.fastingCalorieMode = const Value.absent(),
+    this.fastingScheduleSince = const Value.absent(),
+    this.fastingRemindersEnabled = const Value.absent(),
   });
   UserProfilesCompanion.insert({
     this.syncId = const Value.absent(),
@@ -8848,6 +9410,15 @@ class UserProfilesCompanion extends UpdateCompanion<UserProfile> {
     this.weighInIntervalDays = const Value.absent(),
     this.weighInRemindersEnabled = const Value.absent(),
     this.weighInLastReminderAt = const Value.absent(),
+    this.fastingProtocol = const Value.absent(),
+    this.fastingTargetMinutes = const Value.absent(),
+    this.fastingStartMinuteOfDay = const Value.absent(),
+    this.fastDaysMask = const Value.absent(),
+    this.fastDayType = const Value.absent(),
+    this.fastDayKcal = const Value.absent(),
+    this.fastingCalorieMode = const Value.absent(),
+    this.fastingScheduleSince = const Value.absent(),
+    this.fastingRemindersEnabled = const Value.absent(),
   });
   static Insertable<UserProfile> custom({
     Expression<String>? syncId,
@@ -8870,6 +9441,15 @@ class UserProfilesCompanion extends UpdateCompanion<UserProfile> {
     Expression<int>? weighInIntervalDays,
     Expression<bool>? weighInRemindersEnabled,
     Expression<DateTime>? weighInLastReminderAt,
+    Expression<String>? fastingProtocol,
+    Expression<int>? fastingTargetMinutes,
+    Expression<int>? fastingStartMinuteOfDay,
+    Expression<int>? fastDaysMask,
+    Expression<String>? fastDayType,
+    Expression<int>? fastDayKcal,
+    Expression<String>? fastingCalorieMode,
+    Expression<DateTime>? fastingScheduleSince,
+    Expression<bool>? fastingRemindersEnabled,
   }) {
     return RawValuesInsertable({
       if (syncId != null) 'sync_id': syncId,
@@ -8895,6 +9475,20 @@ class UserProfilesCompanion extends UpdateCompanion<UserProfile> {
         'weigh_in_reminders_enabled': weighInRemindersEnabled,
       if (weighInLastReminderAt != null)
         'weigh_in_last_reminder_at': weighInLastReminderAt,
+      if (fastingProtocol != null) 'fasting_protocol': fastingProtocol,
+      if (fastingTargetMinutes != null)
+        'fasting_target_minutes': fastingTargetMinutes,
+      if (fastingStartMinuteOfDay != null)
+        'fasting_start_minute_of_day': fastingStartMinuteOfDay,
+      if (fastDaysMask != null) 'fast_days_mask': fastDaysMask,
+      if (fastDayType != null) 'fast_day_type': fastDayType,
+      if (fastDayKcal != null) 'fast_day_kcal': fastDayKcal,
+      if (fastingCalorieMode != null)
+        'fasting_calorie_mode': fastingCalorieMode,
+      if (fastingScheduleSince != null)
+        'fasting_schedule_since': fastingScheduleSince,
+      if (fastingRemindersEnabled != null)
+        'fasting_reminders_enabled': fastingRemindersEnabled,
     });
   }
 
@@ -8919,6 +9513,15 @@ class UserProfilesCompanion extends UpdateCompanion<UserProfile> {
     Value<int?>? weighInIntervalDays,
     Value<bool?>? weighInRemindersEnabled,
     Value<DateTime?>? weighInLastReminderAt,
+    Value<String?>? fastingProtocol,
+    Value<int?>? fastingTargetMinutes,
+    Value<int?>? fastingStartMinuteOfDay,
+    Value<int?>? fastDaysMask,
+    Value<String?>? fastDayType,
+    Value<int?>? fastDayKcal,
+    Value<String?>? fastingCalorieMode,
+    Value<DateTime?>? fastingScheduleSince,
+    Value<bool?>? fastingRemindersEnabled,
   }) {
     return UserProfilesCompanion(
       syncId: syncId ?? this.syncId,
@@ -8943,6 +9546,17 @@ class UserProfilesCompanion extends UpdateCompanion<UserProfile> {
           weighInRemindersEnabled ?? this.weighInRemindersEnabled,
       weighInLastReminderAt:
           weighInLastReminderAt ?? this.weighInLastReminderAt,
+      fastingProtocol: fastingProtocol ?? this.fastingProtocol,
+      fastingTargetMinutes: fastingTargetMinutes ?? this.fastingTargetMinutes,
+      fastingStartMinuteOfDay:
+          fastingStartMinuteOfDay ?? this.fastingStartMinuteOfDay,
+      fastDaysMask: fastDaysMask ?? this.fastDaysMask,
+      fastDayType: fastDayType ?? this.fastDayType,
+      fastDayKcal: fastDayKcal ?? this.fastDayKcal,
+      fastingCalorieMode: fastingCalorieMode ?? this.fastingCalorieMode,
+      fastingScheduleSince: fastingScheduleSince ?? this.fastingScheduleSince,
+      fastingRemindersEnabled:
+          fastingRemindersEnabled ?? this.fastingRemindersEnabled,
     );
   }
 
@@ -9013,6 +9627,39 @@ class UserProfilesCompanion extends UpdateCompanion<UserProfile> {
         weighInLastReminderAt.value,
       );
     }
+    if (fastingProtocol.present) {
+      map['fasting_protocol'] = Variable<String>(fastingProtocol.value);
+    }
+    if (fastingTargetMinutes.present) {
+      map['fasting_target_minutes'] = Variable<int>(fastingTargetMinutes.value);
+    }
+    if (fastingStartMinuteOfDay.present) {
+      map['fasting_start_minute_of_day'] = Variable<int>(
+        fastingStartMinuteOfDay.value,
+      );
+    }
+    if (fastDaysMask.present) {
+      map['fast_days_mask'] = Variable<int>(fastDaysMask.value);
+    }
+    if (fastDayType.present) {
+      map['fast_day_type'] = Variable<String>(fastDayType.value);
+    }
+    if (fastDayKcal.present) {
+      map['fast_day_kcal'] = Variable<int>(fastDayKcal.value);
+    }
+    if (fastingCalorieMode.present) {
+      map['fasting_calorie_mode'] = Variable<String>(fastingCalorieMode.value);
+    }
+    if (fastingScheduleSince.present) {
+      map['fasting_schedule_since'] = Variable<DateTime>(
+        fastingScheduleSince.value,
+      );
+    }
+    if (fastingRemindersEnabled.present) {
+      map['fasting_reminders_enabled'] = Variable<bool>(
+        fastingRemindersEnabled.value,
+      );
+    }
     return map;
   }
 
@@ -9038,7 +9685,16 @@ class UserProfilesCompanion extends UpdateCompanion<UserProfile> {
           ..write('planTargetDate: $planTargetDate, ')
           ..write('weighInIntervalDays: $weighInIntervalDays, ')
           ..write('weighInRemindersEnabled: $weighInRemindersEnabled, ')
-          ..write('weighInLastReminderAt: $weighInLastReminderAt')
+          ..write('weighInLastReminderAt: $weighInLastReminderAt, ')
+          ..write('fastingProtocol: $fastingProtocol, ')
+          ..write('fastingTargetMinutes: $fastingTargetMinutes, ')
+          ..write('fastingStartMinuteOfDay: $fastingStartMinuteOfDay, ')
+          ..write('fastDaysMask: $fastDaysMask, ')
+          ..write('fastDayType: $fastDayType, ')
+          ..write('fastDayKcal: $fastDayKcal, ')
+          ..write('fastingCalorieMode: $fastingCalorieMode, ')
+          ..write('fastingScheduleSince: $fastingScheduleSince, ')
+          ..write('fastingRemindersEnabled: $fastingRemindersEnabled')
           ..write(')'))
         .toString();
   }
@@ -13166,6 +13822,1198 @@ class UserExerciseSettingsCompanion
   }
 }
 
+class $FastsTable extends Fasts with TableInfo<$FastsTable, Fast> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $FastsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _syncIdMeta = const VerificationMeta('syncId');
+  @override
+  late final GeneratedColumn<String> syncId = GeneratedColumn<String>(
+    'sync_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    clientDefault: generateUuidV4,
+  );
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+    'user_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    clientDefault: () => DateTime.now().toUtc(),
+  );
+  static const VerificationMeta _deletedAtMeta = const VerificationMeta(
+    'deletedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> deletedAt = GeneratedColumn<DateTime>(
+    'deleted_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _startedAtMeta = const VerificationMeta(
+    'startedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> startedAt = GeneratedColumn<DateTime>(
+    'started_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _endedAtMeta = const VerificationMeta(
+    'endedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> endedAt = GeneratedColumn<DateTime>(
+    'ended_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _targetMinutesMeta = const VerificationMeta(
+    'targetMinutes',
+  );
+  @override
+  late final GeneratedColumn<int> targetMinutes = GeneratedColumn<int>(
+    'target_minutes',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _protocolMeta = const VerificationMeta(
+    'protocol',
+  );
+  @override
+  late final GeneratedColumn<String> protocol = GeneratedColumn<String>(
+    'protocol',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
+  @override
+  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
+    'notes',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    syncId,
+    userId,
+    updatedAt,
+    deletedAt,
+    id,
+    startedAt,
+    endedAt,
+    targetMinutes,
+    protocol,
+    notes,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'fasts';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<Fast> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('sync_id')) {
+      context.handle(
+        _syncIdMeta,
+        syncId.isAcceptableOrUnknown(data['sync_id']!, _syncIdMeta),
+      );
+    }
+    if (data.containsKey('user_id')) {
+      context.handle(
+        _userIdMeta,
+        userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('deleted_at')) {
+      context.handle(
+        _deletedAtMeta,
+        deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta),
+      );
+    }
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('started_at')) {
+      context.handle(
+        _startedAtMeta,
+        startedAt.isAcceptableOrUnknown(data['started_at']!, _startedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_startedAtMeta);
+    }
+    if (data.containsKey('ended_at')) {
+      context.handle(
+        _endedAtMeta,
+        endedAt.isAcceptableOrUnknown(data['ended_at']!, _endedAtMeta),
+      );
+    }
+    if (data.containsKey('target_minutes')) {
+      context.handle(
+        _targetMinutesMeta,
+        targetMinutes.isAcceptableOrUnknown(
+          data['target_minutes']!,
+          _targetMinutesMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_targetMinutesMeta);
+    }
+    if (data.containsKey('protocol')) {
+      context.handle(
+        _protocolMeta,
+        protocol.isAcceptableOrUnknown(data['protocol']!, _protocolMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_protocolMeta);
+    }
+    if (data.containsKey('notes')) {
+      context.handle(
+        _notesMeta,
+        notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  Fast map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Fast(
+      syncId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sync_id'],
+      )!,
+      userId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}user_id'],
+      ),
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      deletedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}deleted_at'],
+      ),
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      startedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}started_at'],
+      )!,
+      endedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}ended_at'],
+      ),
+      targetMinutes: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}target_minutes'],
+      )!,
+      protocol: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}protocol'],
+      )!,
+      notes: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notes'],
+      ),
+    );
+  }
+
+  @override
+  $FastsTable createAlias(String alias) {
+    return $FastsTable(attachedDatabase, alias);
+  }
+}
+
+class Fast extends DataClass implements Insertable<Fast> {
+  final String syncId;
+  final String? userId;
+  final DateTime updatedAt;
+  final DateTime? deletedAt;
+  final int id;
+  final DateTime startedAt;
+  final DateTime? endedAt;
+
+  /// Target length in minutes, 60 to 4320 (72 h).
+  final int targetMinutes;
+
+  /// `16_8`, `18_6`, `20_4`, `omad`, `24h`, `36h` or `custom`. Display only:
+  /// [targetMinutes] is the truth.
+  final String protocol;
+  final String? notes;
+  const Fast({
+    required this.syncId,
+    this.userId,
+    required this.updatedAt,
+    this.deletedAt,
+    required this.id,
+    required this.startedAt,
+    this.endedAt,
+    required this.targetMinutes,
+    required this.protocol,
+    this.notes,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['sync_id'] = Variable<String>(syncId);
+    if (!nullToAbsent || userId != null) {
+      map['user_id'] = Variable<String>(userId);
+    }
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    if (!nullToAbsent || deletedAt != null) {
+      map['deleted_at'] = Variable<DateTime>(deletedAt);
+    }
+    map['id'] = Variable<int>(id);
+    map['started_at'] = Variable<DateTime>(startedAt);
+    if (!nullToAbsent || endedAt != null) {
+      map['ended_at'] = Variable<DateTime>(endedAt);
+    }
+    map['target_minutes'] = Variable<int>(targetMinutes);
+    map['protocol'] = Variable<String>(protocol);
+    if (!nullToAbsent || notes != null) {
+      map['notes'] = Variable<String>(notes);
+    }
+    return map;
+  }
+
+  FastsCompanion toCompanion(bool nullToAbsent) {
+    return FastsCompanion(
+      syncId: Value(syncId),
+      userId: userId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(userId),
+      updatedAt: Value(updatedAt),
+      deletedAt: deletedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedAt),
+      id: Value(id),
+      startedAt: Value(startedAt),
+      endedAt: endedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(endedAt),
+      targetMinutes: Value(targetMinutes),
+      protocol: Value(protocol),
+      notes: notes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(notes),
+    );
+  }
+
+  factory Fast.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Fast(
+      syncId: serializer.fromJson<String>(json['syncId']),
+      userId: serializer.fromJson<String?>(json['userId']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+      deletedAt: serializer.fromJson<DateTime?>(json['deletedAt']),
+      id: serializer.fromJson<int>(json['id']),
+      startedAt: serializer.fromJson<DateTime>(json['startedAt']),
+      endedAt: serializer.fromJson<DateTime?>(json['endedAt']),
+      targetMinutes: serializer.fromJson<int>(json['targetMinutes']),
+      protocol: serializer.fromJson<String>(json['protocol']),
+      notes: serializer.fromJson<String?>(json['notes']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'syncId': serializer.toJson<String>(syncId),
+      'userId': serializer.toJson<String?>(userId),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+      'deletedAt': serializer.toJson<DateTime?>(deletedAt),
+      'id': serializer.toJson<int>(id),
+      'startedAt': serializer.toJson<DateTime>(startedAt),
+      'endedAt': serializer.toJson<DateTime?>(endedAt),
+      'targetMinutes': serializer.toJson<int>(targetMinutes),
+      'protocol': serializer.toJson<String>(protocol),
+      'notes': serializer.toJson<String?>(notes),
+    };
+  }
+
+  Fast copyWith({
+    String? syncId,
+    Value<String?> userId = const Value.absent(),
+    DateTime? updatedAt,
+    Value<DateTime?> deletedAt = const Value.absent(),
+    int? id,
+    DateTime? startedAt,
+    Value<DateTime?> endedAt = const Value.absent(),
+    int? targetMinutes,
+    String? protocol,
+    Value<String?> notes = const Value.absent(),
+  }) => Fast(
+    syncId: syncId ?? this.syncId,
+    userId: userId.present ? userId.value : this.userId,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
+    id: id ?? this.id,
+    startedAt: startedAt ?? this.startedAt,
+    endedAt: endedAt.present ? endedAt.value : this.endedAt,
+    targetMinutes: targetMinutes ?? this.targetMinutes,
+    protocol: protocol ?? this.protocol,
+    notes: notes.present ? notes.value : this.notes,
+  );
+  Fast copyWithCompanion(FastsCompanion data) {
+    return Fast(
+      syncId: data.syncId.present ? data.syncId.value : this.syncId,
+      userId: data.userId.present ? data.userId.value : this.userId,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+      id: data.id.present ? data.id.value : this.id,
+      startedAt: data.startedAt.present ? data.startedAt.value : this.startedAt,
+      endedAt: data.endedAt.present ? data.endedAt.value : this.endedAt,
+      targetMinutes: data.targetMinutes.present
+          ? data.targetMinutes.value
+          : this.targetMinutes,
+      protocol: data.protocol.present ? data.protocol.value : this.protocol,
+      notes: data.notes.present ? data.notes.value : this.notes,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('Fast(')
+          ..write('syncId: $syncId, ')
+          ..write('userId: $userId, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('id: $id, ')
+          ..write('startedAt: $startedAt, ')
+          ..write('endedAt: $endedAt, ')
+          ..write('targetMinutes: $targetMinutes, ')
+          ..write('protocol: $protocol, ')
+          ..write('notes: $notes')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    syncId,
+    userId,
+    updatedAt,
+    deletedAt,
+    id,
+    startedAt,
+    endedAt,
+    targetMinutes,
+    protocol,
+    notes,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Fast &&
+          other.syncId == this.syncId &&
+          other.userId == this.userId &&
+          other.updatedAt == this.updatedAt &&
+          other.deletedAt == this.deletedAt &&
+          other.id == this.id &&
+          other.startedAt == this.startedAt &&
+          other.endedAt == this.endedAt &&
+          other.targetMinutes == this.targetMinutes &&
+          other.protocol == this.protocol &&
+          other.notes == this.notes);
+}
+
+class FastsCompanion extends UpdateCompanion<Fast> {
+  final Value<String> syncId;
+  final Value<String?> userId;
+  final Value<DateTime> updatedAt;
+  final Value<DateTime?> deletedAt;
+  final Value<int> id;
+  final Value<DateTime> startedAt;
+  final Value<DateTime?> endedAt;
+  final Value<int> targetMinutes;
+  final Value<String> protocol;
+  final Value<String?> notes;
+  const FastsCompanion({
+    this.syncId = const Value.absent(),
+    this.userId = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.id = const Value.absent(),
+    this.startedAt = const Value.absent(),
+    this.endedAt = const Value.absent(),
+    this.targetMinutes = const Value.absent(),
+    this.protocol = const Value.absent(),
+    this.notes = const Value.absent(),
+  });
+  FastsCompanion.insert({
+    this.syncId = const Value.absent(),
+    this.userId = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.id = const Value.absent(),
+    required DateTime startedAt,
+    this.endedAt = const Value.absent(),
+    required int targetMinutes,
+    required String protocol,
+    this.notes = const Value.absent(),
+  }) : startedAt = Value(startedAt),
+       targetMinutes = Value(targetMinutes),
+       protocol = Value(protocol);
+  static Insertable<Fast> custom({
+    Expression<String>? syncId,
+    Expression<String>? userId,
+    Expression<DateTime>? updatedAt,
+    Expression<DateTime>? deletedAt,
+    Expression<int>? id,
+    Expression<DateTime>? startedAt,
+    Expression<DateTime>? endedAt,
+    Expression<int>? targetMinutes,
+    Expression<String>? protocol,
+    Expression<String>? notes,
+  }) {
+    return RawValuesInsertable({
+      if (syncId != null) 'sync_id': syncId,
+      if (userId != null) 'user_id': userId,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deletedAt != null) 'deleted_at': deletedAt,
+      if (id != null) 'id': id,
+      if (startedAt != null) 'started_at': startedAt,
+      if (endedAt != null) 'ended_at': endedAt,
+      if (targetMinutes != null) 'target_minutes': targetMinutes,
+      if (protocol != null) 'protocol': protocol,
+      if (notes != null) 'notes': notes,
+    });
+  }
+
+  FastsCompanion copyWith({
+    Value<String>? syncId,
+    Value<String?>? userId,
+    Value<DateTime>? updatedAt,
+    Value<DateTime?>? deletedAt,
+    Value<int>? id,
+    Value<DateTime>? startedAt,
+    Value<DateTime?>? endedAt,
+    Value<int>? targetMinutes,
+    Value<String>? protocol,
+    Value<String?>? notes,
+  }) {
+    return FastsCompanion(
+      syncId: syncId ?? this.syncId,
+      userId: userId ?? this.userId,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deletedAt: deletedAt ?? this.deletedAt,
+      id: id ?? this.id,
+      startedAt: startedAt ?? this.startedAt,
+      endedAt: endedAt ?? this.endedAt,
+      targetMinutes: targetMinutes ?? this.targetMinutes,
+      protocol: protocol ?? this.protocol,
+      notes: notes ?? this.notes,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (syncId.present) {
+      map['sync_id'] = Variable<String>(syncId.value);
+    }
+    if (userId.present) {
+      map['user_id'] = Variable<String>(userId.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<DateTime>(deletedAt.value);
+    }
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (startedAt.present) {
+      map['started_at'] = Variable<DateTime>(startedAt.value);
+    }
+    if (endedAt.present) {
+      map['ended_at'] = Variable<DateTime>(endedAt.value);
+    }
+    if (targetMinutes.present) {
+      map['target_minutes'] = Variable<int>(targetMinutes.value);
+    }
+    if (protocol.present) {
+      map['protocol'] = Variable<String>(protocol.value);
+    }
+    if (notes.present) {
+      map['notes'] = Variable<String>(notes.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FastsCompanion(')
+          ..write('syncId: $syncId, ')
+          ..write('userId: $userId, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('id: $id, ')
+          ..write('startedAt: $startedAt, ')
+          ..write('endedAt: $endedAt, ')
+          ..write('targetMinutes: $targetMinutes, ')
+          ..write('protocol: $protocol, ')
+          ..write('notes: $notes')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $FastingDaysTable extends FastingDays
+    with TableInfo<$FastingDaysTable, FastingDay> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $FastingDaysTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _syncIdMeta = const VerificationMeta('syncId');
+  @override
+  late final GeneratedColumn<String> syncId = GeneratedColumn<String>(
+    'sync_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    clientDefault: generateUuidV4,
+  );
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+    'user_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    clientDefault: () => DateTime.now().toUtc(),
+  );
+  static const VerificationMeta _deletedAtMeta = const VerificationMeta(
+    'deletedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> deletedAt = GeneratedColumn<DateTime>(
+    'deleted_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _dayMeta = const VerificationMeta('day');
+  @override
+  late final GeneratedColumn<DateTime> day = GeneratedColumn<DateTime>(
+    'day',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _typeMeta = const VerificationMeta('type');
+  @override
+  late final GeneratedColumn<String> type = GeneratedColumn<String>(
+    'type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _kcalTargetMeta = const VerificationMeta(
+    'kcalTarget',
+  );
+  @override
+  late final GeneratedColumn<int> kcalTarget = GeneratedColumn<int>(
+    'kcal_target',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('done'),
+  );
+  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
+  @override
+  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
+    'notes',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    syncId,
+    userId,
+    updatedAt,
+    deletedAt,
+    id,
+    day,
+    type,
+    kcalTarget,
+    status,
+    notes,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'fasting_days';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<FastingDay> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('sync_id')) {
+      context.handle(
+        _syncIdMeta,
+        syncId.isAcceptableOrUnknown(data['sync_id']!, _syncIdMeta),
+      );
+    }
+    if (data.containsKey('user_id')) {
+      context.handle(
+        _userIdMeta,
+        userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('deleted_at')) {
+      context.handle(
+        _deletedAtMeta,
+        deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta),
+      );
+    }
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('day')) {
+      context.handle(
+        _dayMeta,
+        day.isAcceptableOrUnknown(data['day']!, _dayMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dayMeta);
+    }
+    if (data.containsKey('type')) {
+      context.handle(
+        _typeMeta,
+        type.isAcceptableOrUnknown(data['type']!, _typeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_typeMeta);
+    }
+    if (data.containsKey('kcal_target')) {
+      context.handle(
+        _kcalTargetMeta,
+        kcalTarget.isAcceptableOrUnknown(data['kcal_target']!, _kcalTargetMeta),
+      );
+    }
+    if (data.containsKey('status')) {
+      context.handle(
+        _statusMeta,
+        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    }
+    if (data.containsKey('notes')) {
+      context.handle(
+        _notesMeta,
+        notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  FastingDay map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return FastingDay(
+      syncId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sync_id'],
+      )!,
+      userId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}user_id'],
+      ),
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      deletedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}deleted_at'],
+      ),
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      day: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}day'],
+      )!,
+      type: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}type'],
+      )!,
+      kcalTarget: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}kcal_target'],
+      )!,
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
+      )!,
+      notes: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notes'],
+      ),
+    );
+  }
+
+  @override
+  $FastingDaysTable createAlias(String alias) {
+    return $FastingDaysTable(attachedDatabase, alias);
+  }
+}
+
+class FastingDay extends DataClass implements Insertable<FastingDay> {
+  final String syncId;
+  final String? userId;
+  final DateTime updatedAt;
+  final DateTime? deletedAt;
+  final int id;
+
+  /// Local midnight of the day.
+  final DateTime day;
+
+  /// `modified`, `water` or `timeRestricted`.
+  final String type;
+
+  /// 0 for `water`; ignored for `timeRestricted`.
+  final int kcalTarget;
+
+  /// `done`, `broken` (ate normally) or `skipped` (planned day not fasted).
+  final String status;
+  final String? notes;
+  const FastingDay({
+    required this.syncId,
+    this.userId,
+    required this.updatedAt,
+    this.deletedAt,
+    required this.id,
+    required this.day,
+    required this.type,
+    required this.kcalTarget,
+    required this.status,
+    this.notes,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['sync_id'] = Variable<String>(syncId);
+    if (!nullToAbsent || userId != null) {
+      map['user_id'] = Variable<String>(userId);
+    }
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    if (!nullToAbsent || deletedAt != null) {
+      map['deleted_at'] = Variable<DateTime>(deletedAt);
+    }
+    map['id'] = Variable<int>(id);
+    map['day'] = Variable<DateTime>(day);
+    map['type'] = Variable<String>(type);
+    map['kcal_target'] = Variable<int>(kcalTarget);
+    map['status'] = Variable<String>(status);
+    if (!nullToAbsent || notes != null) {
+      map['notes'] = Variable<String>(notes);
+    }
+    return map;
+  }
+
+  FastingDaysCompanion toCompanion(bool nullToAbsent) {
+    return FastingDaysCompanion(
+      syncId: Value(syncId),
+      userId: userId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(userId),
+      updatedAt: Value(updatedAt),
+      deletedAt: deletedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedAt),
+      id: Value(id),
+      day: Value(day),
+      type: Value(type),
+      kcalTarget: Value(kcalTarget),
+      status: Value(status),
+      notes: notes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(notes),
+    );
+  }
+
+  factory FastingDay.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return FastingDay(
+      syncId: serializer.fromJson<String>(json['syncId']),
+      userId: serializer.fromJson<String?>(json['userId']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+      deletedAt: serializer.fromJson<DateTime?>(json['deletedAt']),
+      id: serializer.fromJson<int>(json['id']),
+      day: serializer.fromJson<DateTime>(json['day']),
+      type: serializer.fromJson<String>(json['type']),
+      kcalTarget: serializer.fromJson<int>(json['kcalTarget']),
+      status: serializer.fromJson<String>(json['status']),
+      notes: serializer.fromJson<String?>(json['notes']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'syncId': serializer.toJson<String>(syncId),
+      'userId': serializer.toJson<String?>(userId),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+      'deletedAt': serializer.toJson<DateTime?>(deletedAt),
+      'id': serializer.toJson<int>(id),
+      'day': serializer.toJson<DateTime>(day),
+      'type': serializer.toJson<String>(type),
+      'kcalTarget': serializer.toJson<int>(kcalTarget),
+      'status': serializer.toJson<String>(status),
+      'notes': serializer.toJson<String?>(notes),
+    };
+  }
+
+  FastingDay copyWith({
+    String? syncId,
+    Value<String?> userId = const Value.absent(),
+    DateTime? updatedAt,
+    Value<DateTime?> deletedAt = const Value.absent(),
+    int? id,
+    DateTime? day,
+    String? type,
+    int? kcalTarget,
+    String? status,
+    Value<String?> notes = const Value.absent(),
+  }) => FastingDay(
+    syncId: syncId ?? this.syncId,
+    userId: userId.present ? userId.value : this.userId,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
+    id: id ?? this.id,
+    day: day ?? this.day,
+    type: type ?? this.type,
+    kcalTarget: kcalTarget ?? this.kcalTarget,
+    status: status ?? this.status,
+    notes: notes.present ? notes.value : this.notes,
+  );
+  FastingDay copyWithCompanion(FastingDaysCompanion data) {
+    return FastingDay(
+      syncId: data.syncId.present ? data.syncId.value : this.syncId,
+      userId: data.userId.present ? data.userId.value : this.userId,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+      id: data.id.present ? data.id.value : this.id,
+      day: data.day.present ? data.day.value : this.day,
+      type: data.type.present ? data.type.value : this.type,
+      kcalTarget: data.kcalTarget.present
+          ? data.kcalTarget.value
+          : this.kcalTarget,
+      status: data.status.present ? data.status.value : this.status,
+      notes: data.notes.present ? data.notes.value : this.notes,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FastingDay(')
+          ..write('syncId: $syncId, ')
+          ..write('userId: $userId, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('id: $id, ')
+          ..write('day: $day, ')
+          ..write('type: $type, ')
+          ..write('kcalTarget: $kcalTarget, ')
+          ..write('status: $status, ')
+          ..write('notes: $notes')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    syncId,
+    userId,
+    updatedAt,
+    deletedAt,
+    id,
+    day,
+    type,
+    kcalTarget,
+    status,
+    notes,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is FastingDay &&
+          other.syncId == this.syncId &&
+          other.userId == this.userId &&
+          other.updatedAt == this.updatedAt &&
+          other.deletedAt == this.deletedAt &&
+          other.id == this.id &&
+          other.day == this.day &&
+          other.type == this.type &&
+          other.kcalTarget == this.kcalTarget &&
+          other.status == this.status &&
+          other.notes == this.notes);
+}
+
+class FastingDaysCompanion extends UpdateCompanion<FastingDay> {
+  final Value<String> syncId;
+  final Value<String?> userId;
+  final Value<DateTime> updatedAt;
+  final Value<DateTime?> deletedAt;
+  final Value<int> id;
+  final Value<DateTime> day;
+  final Value<String> type;
+  final Value<int> kcalTarget;
+  final Value<String> status;
+  final Value<String?> notes;
+  const FastingDaysCompanion({
+    this.syncId = const Value.absent(),
+    this.userId = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.id = const Value.absent(),
+    this.day = const Value.absent(),
+    this.type = const Value.absent(),
+    this.kcalTarget = const Value.absent(),
+    this.status = const Value.absent(),
+    this.notes = const Value.absent(),
+  });
+  FastingDaysCompanion.insert({
+    this.syncId = const Value.absent(),
+    this.userId = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.id = const Value.absent(),
+    required DateTime day,
+    required String type,
+    this.kcalTarget = const Value.absent(),
+    this.status = const Value.absent(),
+    this.notes = const Value.absent(),
+  }) : day = Value(day),
+       type = Value(type);
+  static Insertable<FastingDay> custom({
+    Expression<String>? syncId,
+    Expression<String>? userId,
+    Expression<DateTime>? updatedAt,
+    Expression<DateTime>? deletedAt,
+    Expression<int>? id,
+    Expression<DateTime>? day,
+    Expression<String>? type,
+    Expression<int>? kcalTarget,
+    Expression<String>? status,
+    Expression<String>? notes,
+  }) {
+    return RawValuesInsertable({
+      if (syncId != null) 'sync_id': syncId,
+      if (userId != null) 'user_id': userId,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deletedAt != null) 'deleted_at': deletedAt,
+      if (id != null) 'id': id,
+      if (day != null) 'day': day,
+      if (type != null) 'type': type,
+      if (kcalTarget != null) 'kcal_target': kcalTarget,
+      if (status != null) 'status': status,
+      if (notes != null) 'notes': notes,
+    });
+  }
+
+  FastingDaysCompanion copyWith({
+    Value<String>? syncId,
+    Value<String?>? userId,
+    Value<DateTime>? updatedAt,
+    Value<DateTime?>? deletedAt,
+    Value<int>? id,
+    Value<DateTime>? day,
+    Value<String>? type,
+    Value<int>? kcalTarget,
+    Value<String>? status,
+    Value<String?>? notes,
+  }) {
+    return FastingDaysCompanion(
+      syncId: syncId ?? this.syncId,
+      userId: userId ?? this.userId,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deletedAt: deletedAt ?? this.deletedAt,
+      id: id ?? this.id,
+      day: day ?? this.day,
+      type: type ?? this.type,
+      kcalTarget: kcalTarget ?? this.kcalTarget,
+      status: status ?? this.status,
+      notes: notes ?? this.notes,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (syncId.present) {
+      map['sync_id'] = Variable<String>(syncId.value);
+    }
+    if (userId.present) {
+      map['user_id'] = Variable<String>(userId.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<DateTime>(deletedAt.value);
+    }
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (day.present) {
+      map['day'] = Variable<DateTime>(day.value);
+    }
+    if (type.present) {
+      map['type'] = Variable<String>(type.value);
+    }
+    if (kcalTarget.present) {
+      map['kcal_target'] = Variable<int>(kcalTarget.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (notes.present) {
+      map['notes'] = Variable<String>(notes.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FastingDaysCompanion(')
+          ..write('syncId: $syncId, ')
+          ..write('userId: $userId, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('id: $id, ')
+          ..write('day: $day, ')
+          ..write('type: $type, ')
+          ..write('kcalTarget: $kcalTarget, ')
+          ..write('status: $status, ')
+          ..write('notes: $notes')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -13200,6 +15048,12 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $ChallengeMilestonesTable(this);
   late final $UserExerciseSettingsTable userExerciseSettings =
       $UserExerciseSettingsTable(this);
+  late final $FastsTable fasts = $FastsTable(this);
+  late final $FastingDaysTable fastingDays = $FastingDaysTable(this);
+  late final Index idxFastingDaysLiveDay = Index(
+    'idx_fasting_days_live_day',
+    'CREATE UNIQUE INDEX IF NOT EXISTS idx_fasting_days_live_day ON fasting_days (day) WHERE deleted_at IS NULL',
+  );
   late final ExercisesDao exercisesDao = ExercisesDao(this as AppDatabase);
   late final ProgramsDao programsDao = ProgramsDao(this as AppDatabase);
   late final SessionsDao sessionsDao = SessionsDao(this as AppDatabase);
@@ -13218,6 +15072,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     this as AppDatabase,
   );
   late final ChallengesDao challengesDao = ChallengesDao(this as AppDatabase);
+  late final FastingDao fastingDao = FastingDao(this as AppDatabase);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -13242,6 +15097,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     challengeAttempts,
     challengeMilestones,
     userExerciseSettings,
+    fasts,
+    fastingDays,
+    idxFastingDaysLiveDay,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -16287,6 +18145,7 @@ typedef $$WorkoutSessionsTableCreateCompanionBuilder =
       Value<int?> wodTemplateId,
       Value<int?> weekNumber,
       Value<String?> notes,
+      Value<int?> fastedMinutes,
     });
 typedef $$WorkoutSessionsTableUpdateCompanionBuilder =
     WorkoutSessionsCompanion Function({
@@ -16300,6 +18159,7 @@ typedef $$WorkoutSessionsTableUpdateCompanionBuilder =
       Value<int?> wodTemplateId,
       Value<int?> weekNumber,
       Value<String?> notes,
+      Value<int?> fastedMinutes,
     });
 
 final class $$WorkoutSessionsTableReferences
@@ -16409,6 +18269,11 @@ class $$WorkoutSessionsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<int> get fastedMinutes => $composableBuilder(
+    column: $table.fastedMinutes,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$WodTemplatesTableFilterComposer get wodTemplateId {
     final $$WodTemplatesTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -16512,6 +18377,11 @@ class $$WorkoutSessionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get fastedMinutes => $composableBuilder(
+    column: $table.fastedMinutes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$WodTemplatesTableOrderingComposer get wodTemplateId {
     final $$WodTemplatesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -16575,6 +18445,11 @@ class $$WorkoutSessionsTableAnnotationComposer
 
   GeneratedColumn<String> get notes =>
       $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<int> get fastedMinutes => $composableBuilder(
+    column: $table.fastedMinutes,
+    builder: (column) => column,
+  );
 
   $$WodTemplatesTableAnnotationComposer get wodTemplateId {
     final $$WodTemplatesTableAnnotationComposer composer = $composerBuilder(
@@ -16665,6 +18540,7 @@ class $$WorkoutSessionsTableTableManager
                 Value<int?> wodTemplateId = const Value.absent(),
                 Value<int?> weekNumber = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
+                Value<int?> fastedMinutes = const Value.absent(),
               }) => WorkoutSessionsCompanion(
                 syncId: syncId,
                 userId: userId,
@@ -16676,6 +18552,7 @@ class $$WorkoutSessionsTableTableManager
                 wodTemplateId: wodTemplateId,
                 weekNumber: weekNumber,
                 notes: notes,
+                fastedMinutes: fastedMinutes,
               ),
           createCompanionCallback:
               ({
@@ -16689,6 +18566,7 @@ class $$WorkoutSessionsTableTableManager
                 Value<int?> wodTemplateId = const Value.absent(),
                 Value<int?> weekNumber = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
+                Value<int?> fastedMinutes = const Value.absent(),
               }) => WorkoutSessionsCompanion.insert(
                 syncId: syncId,
                 userId: userId,
@@ -16700,6 +18578,7 @@ class $$WorkoutSessionsTableTableManager
                 wodTemplateId: wodTemplateId,
                 weekNumber: weekNumber,
                 notes: notes,
+                fastedMinutes: fastedMinutes,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -17379,6 +19258,7 @@ typedef $$BodyweightEntriesTableCreateCompanionBuilder =
       required DateTime date,
       required double weightKg,
       Value<String?> notes,
+      Value<bool?> fastedOverride,
     });
 typedef $$BodyweightEntriesTableUpdateCompanionBuilder =
     BodyweightEntriesCompanion Function({
@@ -17390,6 +19270,7 @@ typedef $$BodyweightEntriesTableUpdateCompanionBuilder =
       Value<DateTime> date,
       Value<double> weightKg,
       Value<String?> notes,
+      Value<bool?> fastedOverride,
     });
 
 class $$BodyweightEntriesTableFilterComposer
@@ -17438,6 +19319,11 @@ class $$BodyweightEntriesTableFilterComposer
 
   ColumnFilters<String> get notes => $composableBuilder(
     column: $table.notes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get fastedOverride => $composableBuilder(
+    column: $table.fastedOverride,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -17490,6 +19376,11 @@ class $$BodyweightEntriesTableOrderingComposer
     column: $table.notes,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get fastedOverride => $composableBuilder(
+    column: $table.fastedOverride,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$BodyweightEntriesTableAnnotationComposer
@@ -17524,6 +19415,11 @@ class $$BodyweightEntriesTableAnnotationComposer
 
   GeneratedColumn<String> get notes =>
       $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<bool> get fastedOverride => $composableBuilder(
+    column: $table.fastedOverride,
+    builder: (column) => column,
+  );
 }
 
 class $$BodyweightEntriesTableTableManager
@@ -17574,6 +19470,7 @@ class $$BodyweightEntriesTableTableManager
                 Value<DateTime> date = const Value.absent(),
                 Value<double> weightKg = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
+                Value<bool?> fastedOverride = const Value.absent(),
               }) => BodyweightEntriesCompanion(
                 syncId: syncId,
                 userId: userId,
@@ -17583,6 +19480,7 @@ class $$BodyweightEntriesTableTableManager
                 date: date,
                 weightKg: weightKg,
                 notes: notes,
+                fastedOverride: fastedOverride,
               ),
           createCompanionCallback:
               ({
@@ -17594,6 +19492,7 @@ class $$BodyweightEntriesTableTableManager
                 required DateTime date,
                 required double weightKg,
                 Value<String?> notes = const Value.absent(),
+                Value<bool?> fastedOverride = const Value.absent(),
               }) => BodyweightEntriesCompanion.insert(
                 syncId: syncId,
                 userId: userId,
@@ -17603,6 +19502,7 @@ class $$BodyweightEntriesTableTableManager
                 date: date,
                 weightKg: weightKg,
                 notes: notes,
+                fastedOverride: fastedOverride,
               ),
           withReferenceMapper: (p0) => p0
               .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
@@ -19617,6 +21517,15 @@ typedef $$UserProfilesTableCreateCompanionBuilder =
       Value<int?> weighInIntervalDays,
       Value<bool?> weighInRemindersEnabled,
       Value<DateTime?> weighInLastReminderAt,
+      Value<String?> fastingProtocol,
+      Value<int?> fastingTargetMinutes,
+      Value<int?> fastingStartMinuteOfDay,
+      Value<int?> fastDaysMask,
+      Value<String?> fastDayType,
+      Value<int?> fastDayKcal,
+      Value<String?> fastingCalorieMode,
+      Value<DateTime?> fastingScheduleSince,
+      Value<bool?> fastingRemindersEnabled,
     });
 typedef $$UserProfilesTableUpdateCompanionBuilder =
     UserProfilesCompanion Function({
@@ -19640,6 +21549,15 @@ typedef $$UserProfilesTableUpdateCompanionBuilder =
       Value<int?> weighInIntervalDays,
       Value<bool?> weighInRemindersEnabled,
       Value<DateTime?> weighInLastReminderAt,
+      Value<String?> fastingProtocol,
+      Value<int?> fastingTargetMinutes,
+      Value<int?> fastingStartMinuteOfDay,
+      Value<int?> fastDaysMask,
+      Value<String?> fastDayType,
+      Value<int?> fastDayKcal,
+      Value<String?> fastingCalorieMode,
+      Value<DateTime?> fastingScheduleSince,
+      Value<bool?> fastingRemindersEnabled,
     });
 
 class $$UserProfilesTableFilterComposer
@@ -19748,6 +21666,51 @@ class $$UserProfilesTableFilterComposer
 
   ColumnFilters<DateTime> get weighInLastReminderAt => $composableBuilder(
     column: $table.weighInLastReminderAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fastingProtocol => $composableBuilder(
+    column: $table.fastingProtocol,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get fastingTargetMinutes => $composableBuilder(
+    column: $table.fastingTargetMinutes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get fastingStartMinuteOfDay => $composableBuilder(
+    column: $table.fastingStartMinuteOfDay,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get fastDaysMask => $composableBuilder(
+    column: $table.fastDaysMask,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fastDayType => $composableBuilder(
+    column: $table.fastDayType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get fastDayKcal => $composableBuilder(
+    column: $table.fastDayKcal,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fastingCalorieMode => $composableBuilder(
+    column: $table.fastingCalorieMode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get fastingScheduleSince => $composableBuilder(
+    column: $table.fastingScheduleSince,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get fastingRemindersEnabled => $composableBuilder(
+    column: $table.fastingRemindersEnabled,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -19860,6 +21823,51 @@ class $$UserProfilesTableOrderingComposer
     column: $table.weighInLastReminderAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get fastingProtocol => $composableBuilder(
+    column: $table.fastingProtocol,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get fastingTargetMinutes => $composableBuilder(
+    column: $table.fastingTargetMinutes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get fastingStartMinuteOfDay => $composableBuilder(
+    column: $table.fastingStartMinuteOfDay,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get fastDaysMask => $composableBuilder(
+    column: $table.fastDaysMask,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fastDayType => $composableBuilder(
+    column: $table.fastDayType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get fastDayKcal => $composableBuilder(
+    column: $table.fastDayKcal,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fastingCalorieMode => $composableBuilder(
+    column: $table.fastingCalorieMode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get fastingScheduleSince => $composableBuilder(
+    column: $table.fastingScheduleSince,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get fastingRemindersEnabled => $composableBuilder(
+    column: $table.fastingRemindersEnabled,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$UserProfilesTableAnnotationComposer
@@ -19950,6 +21958,51 @@ class $$UserProfilesTableAnnotationComposer
     column: $table.weighInLastReminderAt,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get fastingProtocol => $composableBuilder(
+    column: $table.fastingProtocol,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get fastingTargetMinutes => $composableBuilder(
+    column: $table.fastingTargetMinutes,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get fastingStartMinuteOfDay => $composableBuilder(
+    column: $table.fastingStartMinuteOfDay,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get fastDaysMask => $composableBuilder(
+    column: $table.fastDaysMask,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get fastDayType => $composableBuilder(
+    column: $table.fastDayType,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get fastDayKcal => $composableBuilder(
+    column: $table.fastDayKcal,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get fastingCalorieMode => $composableBuilder(
+    column: $table.fastingCalorieMode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get fastingScheduleSince => $composableBuilder(
+    column: $table.fastingScheduleSince,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get fastingRemindersEnabled => $composableBuilder(
+    column: $table.fastingRemindersEnabled,
+    builder: (column) => column,
+  );
 }
 
 class $$UserProfilesTableTableManager
@@ -20003,6 +22056,15 @@ class $$UserProfilesTableTableManager
                 Value<int?> weighInIntervalDays = const Value.absent(),
                 Value<bool?> weighInRemindersEnabled = const Value.absent(),
                 Value<DateTime?> weighInLastReminderAt = const Value.absent(),
+                Value<String?> fastingProtocol = const Value.absent(),
+                Value<int?> fastingTargetMinutes = const Value.absent(),
+                Value<int?> fastingStartMinuteOfDay = const Value.absent(),
+                Value<int?> fastDaysMask = const Value.absent(),
+                Value<String?> fastDayType = const Value.absent(),
+                Value<int?> fastDayKcal = const Value.absent(),
+                Value<String?> fastingCalorieMode = const Value.absent(),
+                Value<DateTime?> fastingScheduleSince = const Value.absent(),
+                Value<bool?> fastingRemindersEnabled = const Value.absent(),
               }) => UserProfilesCompanion(
                 syncId: syncId,
                 userId: userId,
@@ -20024,6 +22086,15 @@ class $$UserProfilesTableTableManager
                 weighInIntervalDays: weighInIntervalDays,
                 weighInRemindersEnabled: weighInRemindersEnabled,
                 weighInLastReminderAt: weighInLastReminderAt,
+                fastingProtocol: fastingProtocol,
+                fastingTargetMinutes: fastingTargetMinutes,
+                fastingStartMinuteOfDay: fastingStartMinuteOfDay,
+                fastDaysMask: fastDaysMask,
+                fastDayType: fastDayType,
+                fastDayKcal: fastDayKcal,
+                fastingCalorieMode: fastingCalorieMode,
+                fastingScheduleSince: fastingScheduleSince,
+                fastingRemindersEnabled: fastingRemindersEnabled,
               ),
           createCompanionCallback:
               ({
@@ -20047,6 +22118,15 @@ class $$UserProfilesTableTableManager
                 Value<int?> weighInIntervalDays = const Value.absent(),
                 Value<bool?> weighInRemindersEnabled = const Value.absent(),
                 Value<DateTime?> weighInLastReminderAt = const Value.absent(),
+                Value<String?> fastingProtocol = const Value.absent(),
+                Value<int?> fastingTargetMinutes = const Value.absent(),
+                Value<int?> fastingStartMinuteOfDay = const Value.absent(),
+                Value<int?> fastDaysMask = const Value.absent(),
+                Value<String?> fastDayType = const Value.absent(),
+                Value<int?> fastDayKcal = const Value.absent(),
+                Value<String?> fastingCalorieMode = const Value.absent(),
+                Value<DateTime?> fastingScheduleSince = const Value.absent(),
+                Value<bool?> fastingRemindersEnabled = const Value.absent(),
               }) => UserProfilesCompanion.insert(
                 syncId: syncId,
                 userId: userId,
@@ -20068,6 +22148,15 @@ class $$UserProfilesTableTableManager
                 weighInIntervalDays: weighInIntervalDays,
                 weighInRemindersEnabled: weighInRemindersEnabled,
                 weighInLastReminderAt: weighInLastReminderAt,
+                fastingProtocol: fastingProtocol,
+                fastingTargetMinutes: fastingTargetMinutes,
+                fastingStartMinuteOfDay: fastingStartMinuteOfDay,
+                fastDaysMask: fastDaysMask,
+                fastDayType: fastDayType,
+                fastDayKcal: fastDayKcal,
+                fastingCalorieMode: fastingCalorieMode,
+                fastingScheduleSince: fastingScheduleSince,
+                fastingRemindersEnabled: fastingRemindersEnabled,
               ),
           withReferenceMapper: (p0) => p0
               .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
@@ -23316,6 +25405,581 @@ typedef $$UserExerciseSettingsTableProcessedTableManager =
       UserExerciseSetting,
       PrefetchHooks Function({bool exerciseId})
     >;
+typedef $$FastsTableCreateCompanionBuilder =
+    FastsCompanion Function({
+      Value<String> syncId,
+      Value<String?> userId,
+      Value<DateTime> updatedAt,
+      Value<DateTime?> deletedAt,
+      Value<int> id,
+      required DateTime startedAt,
+      Value<DateTime?> endedAt,
+      required int targetMinutes,
+      required String protocol,
+      Value<String?> notes,
+    });
+typedef $$FastsTableUpdateCompanionBuilder =
+    FastsCompanion Function({
+      Value<String> syncId,
+      Value<String?> userId,
+      Value<DateTime> updatedAt,
+      Value<DateTime?> deletedAt,
+      Value<int> id,
+      Value<DateTime> startedAt,
+      Value<DateTime?> endedAt,
+      Value<int> targetMinutes,
+      Value<String> protocol,
+      Value<String?> notes,
+    });
+
+class $$FastsTableFilterComposer extends Composer<_$AppDatabase, $FastsTable> {
+  $$FastsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get syncId => $composableBuilder(
+    column: $table.syncId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get startedAt => $composableBuilder(
+    column: $table.startedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get endedAt => $composableBuilder(
+    column: $table.endedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get targetMinutes => $composableBuilder(
+    column: $table.targetMinutes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get protocol => $composableBuilder(
+    column: $table.protocol,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$FastsTableOrderingComposer
+    extends Composer<_$AppDatabase, $FastsTable> {
+  $$FastsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get syncId => $composableBuilder(
+    column: $table.syncId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get startedAt => $composableBuilder(
+    column: $table.startedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get endedAt => $composableBuilder(
+    column: $table.endedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get targetMinutes => $composableBuilder(
+    column: $table.targetMinutes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get protocol => $composableBuilder(
+    column: $table.protocol,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$FastsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $FastsTable> {
+  $$FastsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get syncId =>
+      $composableBuilder(column: $table.syncId, builder: (column) => column);
+
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get deletedAt =>
+      $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get startedAt =>
+      $composableBuilder(column: $table.startedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get endedAt =>
+      $composableBuilder(column: $table.endedAt, builder: (column) => column);
+
+  GeneratedColumn<int> get targetMinutes => $composableBuilder(
+    column: $table.targetMinutes,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get protocol =>
+      $composableBuilder(column: $table.protocol, builder: (column) => column);
+
+  GeneratedColumn<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => column);
+}
+
+class $$FastsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $FastsTable,
+          Fast,
+          $$FastsTableFilterComposer,
+          $$FastsTableOrderingComposer,
+          $$FastsTableAnnotationComposer,
+          $$FastsTableCreateCompanionBuilder,
+          $$FastsTableUpdateCompanionBuilder,
+          (Fast, BaseReferences<_$AppDatabase, $FastsTable, Fast>),
+          Fast,
+          PrefetchHooks Function()
+        > {
+  $$FastsTableTableManager(_$AppDatabase db, $FastsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$FastsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$FastsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$FastsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> syncId = const Value.absent(),
+                Value<String?> userId = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<DateTime?> deletedAt = const Value.absent(),
+                Value<int> id = const Value.absent(),
+                Value<DateTime> startedAt = const Value.absent(),
+                Value<DateTime?> endedAt = const Value.absent(),
+                Value<int> targetMinutes = const Value.absent(),
+                Value<String> protocol = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+              }) => FastsCompanion(
+                syncId: syncId,
+                userId: userId,
+                updatedAt: updatedAt,
+                deletedAt: deletedAt,
+                id: id,
+                startedAt: startedAt,
+                endedAt: endedAt,
+                targetMinutes: targetMinutes,
+                protocol: protocol,
+                notes: notes,
+              ),
+          createCompanionCallback:
+              ({
+                Value<String> syncId = const Value.absent(),
+                Value<String?> userId = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<DateTime?> deletedAt = const Value.absent(),
+                Value<int> id = const Value.absent(),
+                required DateTime startedAt,
+                Value<DateTime?> endedAt = const Value.absent(),
+                required int targetMinutes,
+                required String protocol,
+                Value<String?> notes = const Value.absent(),
+              }) => FastsCompanion.insert(
+                syncId: syncId,
+                userId: userId,
+                updatedAt: updatedAt,
+                deletedAt: deletedAt,
+                id: id,
+                startedAt: startedAt,
+                endedAt: endedAt,
+                targetMinutes: targetMinutes,
+                protocol: protocol,
+                notes: notes,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$FastsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $FastsTable,
+      Fast,
+      $$FastsTableFilterComposer,
+      $$FastsTableOrderingComposer,
+      $$FastsTableAnnotationComposer,
+      $$FastsTableCreateCompanionBuilder,
+      $$FastsTableUpdateCompanionBuilder,
+      (Fast, BaseReferences<_$AppDatabase, $FastsTable, Fast>),
+      Fast,
+      PrefetchHooks Function()
+    >;
+typedef $$FastingDaysTableCreateCompanionBuilder =
+    FastingDaysCompanion Function({
+      Value<String> syncId,
+      Value<String?> userId,
+      Value<DateTime> updatedAt,
+      Value<DateTime?> deletedAt,
+      Value<int> id,
+      required DateTime day,
+      required String type,
+      Value<int> kcalTarget,
+      Value<String> status,
+      Value<String?> notes,
+    });
+typedef $$FastingDaysTableUpdateCompanionBuilder =
+    FastingDaysCompanion Function({
+      Value<String> syncId,
+      Value<String?> userId,
+      Value<DateTime> updatedAt,
+      Value<DateTime?> deletedAt,
+      Value<int> id,
+      Value<DateTime> day,
+      Value<String> type,
+      Value<int> kcalTarget,
+      Value<String> status,
+      Value<String?> notes,
+    });
+
+class $$FastingDaysTableFilterComposer
+    extends Composer<_$AppDatabase, $FastingDaysTable> {
+  $$FastingDaysTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get syncId => $composableBuilder(
+    column: $table.syncId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get day => $composableBuilder(
+    column: $table.day,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get type => $composableBuilder(
+    column: $table.type,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get kcalTarget => $composableBuilder(
+    column: $table.kcalTarget,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$FastingDaysTableOrderingComposer
+    extends Composer<_$AppDatabase, $FastingDaysTable> {
+  $$FastingDaysTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get syncId => $composableBuilder(
+    column: $table.syncId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get day => $composableBuilder(
+    column: $table.day,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get type => $composableBuilder(
+    column: $table.type,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get kcalTarget => $composableBuilder(
+    column: $table.kcalTarget,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$FastingDaysTableAnnotationComposer
+    extends Composer<_$AppDatabase, $FastingDaysTable> {
+  $$FastingDaysTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get syncId =>
+      $composableBuilder(column: $table.syncId, builder: (column) => column);
+
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get deletedAt =>
+      $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get day =>
+      $composableBuilder(column: $table.day, builder: (column) => column);
+
+  GeneratedColumn<String> get type =>
+      $composableBuilder(column: $table.type, builder: (column) => column);
+
+  GeneratedColumn<int> get kcalTarget => $composableBuilder(
+    column: $table.kcalTarget,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => column);
+}
+
+class $$FastingDaysTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $FastingDaysTable,
+          FastingDay,
+          $$FastingDaysTableFilterComposer,
+          $$FastingDaysTableOrderingComposer,
+          $$FastingDaysTableAnnotationComposer,
+          $$FastingDaysTableCreateCompanionBuilder,
+          $$FastingDaysTableUpdateCompanionBuilder,
+          (
+            FastingDay,
+            BaseReferences<_$AppDatabase, $FastingDaysTable, FastingDay>,
+          ),
+          FastingDay,
+          PrefetchHooks Function()
+        > {
+  $$FastingDaysTableTableManager(_$AppDatabase db, $FastingDaysTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$FastingDaysTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$FastingDaysTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$FastingDaysTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> syncId = const Value.absent(),
+                Value<String?> userId = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<DateTime?> deletedAt = const Value.absent(),
+                Value<int> id = const Value.absent(),
+                Value<DateTime> day = const Value.absent(),
+                Value<String> type = const Value.absent(),
+                Value<int> kcalTarget = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+              }) => FastingDaysCompanion(
+                syncId: syncId,
+                userId: userId,
+                updatedAt: updatedAt,
+                deletedAt: deletedAt,
+                id: id,
+                day: day,
+                type: type,
+                kcalTarget: kcalTarget,
+                status: status,
+                notes: notes,
+              ),
+          createCompanionCallback:
+              ({
+                Value<String> syncId = const Value.absent(),
+                Value<String?> userId = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<DateTime?> deletedAt = const Value.absent(),
+                Value<int> id = const Value.absent(),
+                required DateTime day,
+                required String type,
+                Value<int> kcalTarget = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+              }) => FastingDaysCompanion.insert(
+                syncId: syncId,
+                userId: userId,
+                updatedAt: updatedAt,
+                deletedAt: deletedAt,
+                id: id,
+                day: day,
+                type: type,
+                kcalTarget: kcalTarget,
+                status: status,
+                notes: notes,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$FastingDaysTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $FastingDaysTable,
+      FastingDay,
+      $$FastingDaysTableFilterComposer,
+      $$FastingDaysTableOrderingComposer,
+      $$FastingDaysTableAnnotationComposer,
+      $$FastingDaysTableCreateCompanionBuilder,
+      $$FastingDaysTableUpdateCompanionBuilder,
+      (
+        FastingDay,
+        BaseReferences<_$AppDatabase, $FastingDaysTable, FastingDay>,
+      ),
+      FastingDay,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -23358,4 +26022,8 @@ class $AppDatabaseManager {
       $$ChallengeMilestonesTableTableManager(_db, _db.challengeMilestones);
   $$UserExerciseSettingsTableTableManager get userExerciseSettings =>
       $$UserExerciseSettingsTableTableManager(_db, _db.userExerciseSettings);
+  $$FastsTableTableManager get fasts =>
+      $$FastsTableTableManager(_db, _db.fasts);
+  $$FastingDaysTableTableManager get fastingDays =>
+      $$FastingDaysTableTableManager(_db, _db.fastingDays);
 }
