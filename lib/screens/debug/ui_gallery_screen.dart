@@ -2,6 +2,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/exercise_motions.dart';
 import '../../providers/theme_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/ui/ui.dart';
@@ -1153,6 +1154,48 @@ class _GalleryBodyState extends State<_GalleryBody> {
                   label: 'Set goal',
                   onPressed: () => _snack('Set goal'),
                 ),
+              ),
+            ],
+          ),
+        ),
+
+        // ── Exercise figures ──────────────────────────────────────────────
+        const GroupLabel('Exercise figures'),
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppSpace.md,
+            children: [
+              const CardHeader(label: 'Looping, target in accent'),
+              Row(
+                spacing: AppSpace.sm,
+                children: [
+                  for (final key in const [
+                    'back_squats',
+                    'bench_press',
+                    'pull_ups',
+                  ])
+                    Expanded(child: MotionFigure(motion: motionForKey(key)!)),
+                ],
+              ),
+              const CardHeader(label: 'Still thumbnails'),
+              Row(
+                spacing: AppSpace.sm,
+                children: [
+                  for (final key in const [
+                    'deadlifts',
+                    'db_lateral_raises',
+                    'bb_curls',
+                    'plank',
+                    'walking_lunges',
+                  ])
+                    MotionFigure(
+                      motion: motionForKey(key)!,
+                      animate: false,
+                      size: 44,
+                      radius: AppRadius.tile,
+                    ),
+                ],
               ),
             ],
           ),

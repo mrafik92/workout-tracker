@@ -192,6 +192,28 @@ class $ExercisesTable extends Exercises
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _motionKeyMeta = const VerificationMeta(
+    'motionKey',
+  );
+  @override
+  late final GeneratedColumn<String> motionKey = GeneratedColumn<String>(
+    'motion_key',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _mediaFileMeta = const VerificationMeta(
+    'mediaFile',
+  );
+  @override
+  late final GeneratedColumn<String> mediaFile = GeneratedColumn<String>(
+    'media_file',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     syncId,
@@ -209,6 +231,8 @@ class $ExercisesTable extends Exercises
     archived,
     canonicalKey,
     deprecated,
+    motionKey,
+    mediaFile,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -323,6 +347,18 @@ class $ExercisesTable extends Exercises
         deprecated.isAcceptableOrUnknown(data['deprecated']!, _deprecatedMeta),
       );
     }
+    if (data.containsKey('motion_key')) {
+      context.handle(
+        _motionKeyMeta,
+        motionKey.isAcceptableOrUnknown(data['motion_key']!, _motionKeyMeta),
+      );
+    }
+    if (data.containsKey('media_file')) {
+      context.handle(
+        _mediaFileMeta,
+        mediaFile.isAcceptableOrUnknown(data['media_file']!, _mediaFileMeta),
+      );
+    }
     return context;
   }
 
@@ -392,6 +428,14 @@ class $ExercisesTable extends Exercises
         DriftSqlType.bool,
         data['${effectivePrefix}deprecated'],
       )!,
+      motionKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}motion_key'],
+      ),
+      mediaFile: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}media_file'],
+      ),
     );
   }
 
@@ -417,6 +461,8 @@ class Exercise extends DataClass implements Insertable<Exercise> {
   final bool archived;
   final String? canonicalKey;
   final bool deprecated;
+  final String? motionKey;
+  final String? mediaFile;
   const Exercise({
     required this.syncId,
     this.userId,
@@ -433,6 +479,8 @@ class Exercise extends DataClass implements Insertable<Exercise> {
     required this.archived,
     this.canonicalKey,
     required this.deprecated,
+    this.motionKey,
+    this.mediaFile,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -462,6 +510,12 @@ class Exercise extends DataClass implements Insertable<Exercise> {
       map['canonical_key'] = Variable<String>(canonicalKey);
     }
     map['deprecated'] = Variable<bool>(deprecated);
+    if (!nullToAbsent || motionKey != null) {
+      map['motion_key'] = Variable<String>(motionKey);
+    }
+    if (!nullToAbsent || mediaFile != null) {
+      map['media_file'] = Variable<String>(mediaFile);
+    }
     return map;
   }
 
@@ -492,6 +546,12 @@ class Exercise extends DataClass implements Insertable<Exercise> {
           ? const Value.absent()
           : Value(canonicalKey),
       deprecated: Value(deprecated),
+      motionKey: motionKey == null && nullToAbsent
+          ? const Value.absent()
+          : Value(motionKey),
+      mediaFile: mediaFile == null && nullToAbsent
+          ? const Value.absent()
+          : Value(mediaFile),
     );
   }
 
@@ -516,6 +576,8 @@ class Exercise extends DataClass implements Insertable<Exercise> {
       archived: serializer.fromJson<bool>(json['archived']),
       canonicalKey: serializer.fromJson<String?>(json['canonicalKey']),
       deprecated: serializer.fromJson<bool>(json['deprecated']),
+      motionKey: serializer.fromJson<String?>(json['motionKey']),
+      mediaFile: serializer.fromJson<String?>(json['mediaFile']),
     );
   }
   @override
@@ -537,6 +599,8 @@ class Exercise extends DataClass implements Insertable<Exercise> {
       'archived': serializer.toJson<bool>(archived),
       'canonicalKey': serializer.toJson<String?>(canonicalKey),
       'deprecated': serializer.toJson<bool>(deprecated),
+      'motionKey': serializer.toJson<String?>(motionKey),
+      'mediaFile': serializer.toJson<String?>(mediaFile),
     };
   }
 
@@ -556,6 +620,8 @@ class Exercise extends DataClass implements Insertable<Exercise> {
     bool? archived,
     Value<String?> canonicalKey = const Value.absent(),
     bool? deprecated,
+    Value<String?> motionKey = const Value.absent(),
+    Value<String?> mediaFile = const Value.absent(),
   }) => Exercise(
     syncId: syncId ?? this.syncId,
     userId: userId.present ? userId.value : this.userId,
@@ -574,6 +640,8 @@ class Exercise extends DataClass implements Insertable<Exercise> {
     archived: archived ?? this.archived,
     canonicalKey: canonicalKey.present ? canonicalKey.value : this.canonicalKey,
     deprecated: deprecated ?? this.deprecated,
+    motionKey: motionKey.present ? motionKey.value : this.motionKey,
+    mediaFile: mediaFile.present ? mediaFile.value : this.mediaFile,
   );
   Exercise copyWithCompanion(ExercisesCompanion data) {
     return Exercise(
@@ -602,6 +670,8 @@ class Exercise extends DataClass implements Insertable<Exercise> {
       deprecated: data.deprecated.present
           ? data.deprecated.value
           : this.deprecated,
+      motionKey: data.motionKey.present ? data.motionKey.value : this.motionKey,
+      mediaFile: data.mediaFile.present ? data.mediaFile.value : this.mediaFile,
     );
   }
 
@@ -622,7 +692,9 @@ class Exercise extends DataClass implements Insertable<Exercise> {
           ..write('muscleReviewNote: $muscleReviewNote, ')
           ..write('archived: $archived, ')
           ..write('canonicalKey: $canonicalKey, ')
-          ..write('deprecated: $deprecated')
+          ..write('deprecated: $deprecated, ')
+          ..write('motionKey: $motionKey, ')
+          ..write('mediaFile: $mediaFile')
           ..write(')'))
         .toString();
   }
@@ -644,6 +716,8 @@ class Exercise extends DataClass implements Insertable<Exercise> {
     archived,
     canonicalKey,
     deprecated,
+    motionKey,
+    mediaFile,
   );
   @override
   bool operator ==(Object other) =>
@@ -663,7 +737,9 @@ class Exercise extends DataClass implements Insertable<Exercise> {
           other.muscleReviewNote == this.muscleReviewNote &&
           other.archived == this.archived &&
           other.canonicalKey == this.canonicalKey &&
-          other.deprecated == this.deprecated);
+          other.deprecated == this.deprecated &&
+          other.motionKey == this.motionKey &&
+          other.mediaFile == this.mediaFile);
 }
 
 class ExercisesCompanion extends UpdateCompanion<Exercise> {
@@ -682,6 +758,8 @@ class ExercisesCompanion extends UpdateCompanion<Exercise> {
   final Value<bool> archived;
   final Value<String?> canonicalKey;
   final Value<bool> deprecated;
+  final Value<String?> motionKey;
+  final Value<String?> mediaFile;
   const ExercisesCompanion({
     this.syncId = const Value.absent(),
     this.userId = const Value.absent(),
@@ -698,6 +776,8 @@ class ExercisesCompanion extends UpdateCompanion<Exercise> {
     this.archived = const Value.absent(),
     this.canonicalKey = const Value.absent(),
     this.deprecated = const Value.absent(),
+    this.motionKey = const Value.absent(),
+    this.mediaFile = const Value.absent(),
   });
   ExercisesCompanion.insert({
     this.syncId = const Value.absent(),
@@ -715,6 +795,8 @@ class ExercisesCompanion extends UpdateCompanion<Exercise> {
     this.archived = const Value.absent(),
     this.canonicalKey = const Value.absent(),
     this.deprecated = const Value.absent(),
+    this.motionKey = const Value.absent(),
+    this.mediaFile = const Value.absent(),
   }) : name = Value(name);
   static Insertable<Exercise> custom({
     Expression<String>? syncId,
@@ -732,6 +814,8 @@ class ExercisesCompanion extends UpdateCompanion<Exercise> {
     Expression<bool>? archived,
     Expression<String>? canonicalKey,
     Expression<bool>? deprecated,
+    Expression<String>? motionKey,
+    Expression<String>? mediaFile,
   }) {
     return RawValuesInsertable({
       if (syncId != null) 'sync_id': syncId,
@@ -749,6 +833,8 @@ class ExercisesCompanion extends UpdateCompanion<Exercise> {
       if (archived != null) 'archived': archived,
       if (canonicalKey != null) 'canonical_key': canonicalKey,
       if (deprecated != null) 'deprecated': deprecated,
+      if (motionKey != null) 'motion_key': motionKey,
+      if (mediaFile != null) 'media_file': mediaFile,
     });
   }
 
@@ -768,6 +854,8 @@ class ExercisesCompanion extends UpdateCompanion<Exercise> {
     Value<bool>? archived,
     Value<String?>? canonicalKey,
     Value<bool>? deprecated,
+    Value<String?>? motionKey,
+    Value<String?>? mediaFile,
   }) {
     return ExercisesCompanion(
       syncId: syncId ?? this.syncId,
@@ -785,6 +873,8 @@ class ExercisesCompanion extends UpdateCompanion<Exercise> {
       archived: archived ?? this.archived,
       canonicalKey: canonicalKey ?? this.canonicalKey,
       deprecated: deprecated ?? this.deprecated,
+      motionKey: motionKey ?? this.motionKey,
+      mediaFile: mediaFile ?? this.mediaFile,
     );
   }
 
@@ -836,6 +926,12 @@ class ExercisesCompanion extends UpdateCompanion<Exercise> {
     if (deprecated.present) {
       map['deprecated'] = Variable<bool>(deprecated.value);
     }
+    if (motionKey.present) {
+      map['motion_key'] = Variable<String>(motionKey.value);
+    }
+    if (mediaFile.present) {
+      map['media_file'] = Variable<String>(mediaFile.value);
+    }
     return map;
   }
 
@@ -856,7 +952,9 @@ class ExercisesCompanion extends UpdateCompanion<Exercise> {
           ..write('muscleReviewNote: $muscleReviewNote, ')
           ..write('archived: $archived, ')
           ..write('canonicalKey: $canonicalKey, ')
-          ..write('deprecated: $deprecated')
+          ..write('deprecated: $deprecated, ')
+          ..write('motionKey: $motionKey, ')
+          ..write('mediaFile: $mediaFile')
           ..write(')'))
         .toString();
   }
@@ -13163,6 +13261,8 @@ typedef $$ExercisesTableCreateCompanionBuilder =
       Value<bool> archived,
       Value<String?> canonicalKey,
       Value<bool> deprecated,
+      Value<String?> motionKey,
+      Value<String?> mediaFile,
     });
 typedef $$ExercisesTableUpdateCompanionBuilder =
     ExercisesCompanion Function({
@@ -13181,6 +13281,8 @@ typedef $$ExercisesTableUpdateCompanionBuilder =
       Value<bool> archived,
       Value<String?> canonicalKey,
       Value<bool> deprecated,
+      Value<String?> motionKey,
+      Value<String?> mediaFile,
     });
 
 final class $$ExercisesTableReferences
@@ -13457,6 +13559,16 @@ class $$ExercisesTableFilterComposer
 
   ColumnFilters<bool> get deprecated => $composableBuilder(
     column: $table.deprecated,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get motionKey => $composableBuilder(
+    column: $table.motionKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get mediaFile => $composableBuilder(
+    column: $table.mediaFile,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -13744,6 +13856,16 @@ class $$ExercisesTableOrderingComposer
     column: $table.deprecated,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get motionKey => $composableBuilder(
+    column: $table.motionKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get mediaFile => $composableBuilder(
+    column: $table.mediaFile,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$ExercisesTableAnnotationComposer
@@ -13809,6 +13931,12 @@ class $$ExercisesTableAnnotationComposer
     column: $table.deprecated,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get motionKey =>
+      $composableBuilder(column: $table.motionKey, builder: (column) => column);
+
+  GeneratedColumn<String> get mediaFile =>
+      $composableBuilder(column: $table.mediaFile, builder: (column) => column);
 
   Expression<T> workoutSetsRefs<T extends Object>(
     Expression<T> Function($$WorkoutSetsTableAnnotationComposer a) f,
@@ -14067,6 +14195,8 @@ class $$ExercisesTableTableManager
                 Value<bool> archived = const Value.absent(),
                 Value<String?> canonicalKey = const Value.absent(),
                 Value<bool> deprecated = const Value.absent(),
+                Value<String?> motionKey = const Value.absent(),
+                Value<String?> mediaFile = const Value.absent(),
               }) => ExercisesCompanion(
                 syncId: syncId,
                 userId: userId,
@@ -14083,6 +14213,8 @@ class $$ExercisesTableTableManager
                 archived: archived,
                 canonicalKey: canonicalKey,
                 deprecated: deprecated,
+                motionKey: motionKey,
+                mediaFile: mediaFile,
               ),
           createCompanionCallback:
               ({
@@ -14101,6 +14233,8 @@ class $$ExercisesTableTableManager
                 Value<bool> archived = const Value.absent(),
                 Value<String?> canonicalKey = const Value.absent(),
                 Value<bool> deprecated = const Value.absent(),
+                Value<String?> motionKey = const Value.absent(),
+                Value<String?> mediaFile = const Value.absent(),
               }) => ExercisesCompanion.insert(
                 syncId: syncId,
                 userId: userId,
@@ -14117,6 +14251,8 @@ class $$ExercisesTableTableManager
                 archived: archived,
                 canonicalKey: canonicalKey,
                 deprecated: deprecated,
+                motionKey: motionKey,
+                mediaFile: mediaFile,
               ),
           withReferenceMapper: (p0) => p0
               .map(

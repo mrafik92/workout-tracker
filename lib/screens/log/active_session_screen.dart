@@ -16,6 +16,7 @@ import '../../models/wod_item.dart';
 import '../../providers/database_provider.dart';
 import '../../providers/next_workout_provider.dart';
 import '../../widgets/celebration_overlay.dart';
+import '../../widgets/exercise_media.dart';
 import '../../widgets/ui/ui.dart';
 import 'active_session_controller.dart';
 import 'models/session_models.dart';
@@ -2033,6 +2034,7 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
                               isAdHoc: si.isAdHoc,
                               historyTabs: _swapHistory[si.id] ?? const [],
                               infoIconKey: _infoIconKeys.putIfAbsent(si.id, () => GlobalKey()),
+                              onShowFigure: () => showExerciseMediaSheet(context, entry.exercise),
                               timedRunning: itemIdx == _s.currentItemIdx ? _timedRunning : false,
                               timedElapsed: itemIdx == _s.currentItemIdx ? _timedElapsed : 0,
                               timedStopped: itemIdx == _s.currentItemIdx ? _timedStopped : false,

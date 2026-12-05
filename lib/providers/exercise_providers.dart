@@ -41,3 +41,9 @@ final variationsForExerciseProvider = FutureProvider.family<List<Exercise>, int>
   return db.exerciseVariationsDao.getVariations(exerciseId);
 });
 
+/// One exercise, following edits (its figure, "Moves like", attached
+/// picture). Null when it does not exist.
+final exerciseProvider = StreamProvider.family<Exercise?, int>((ref, id) {
+  final db = ref.watch(databaseProvider);
+  return db.exercisesDao.watchExercise(id);
+});

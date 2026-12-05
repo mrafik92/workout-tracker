@@ -5,6 +5,7 @@ import '../../../models/next_wod_result.dart';
 import '../../../utils/rir_conversion.dart';
 import '../models/session_models.dart';
 import '../session_formatters.dart';
+import '../../../widgets/exercise_media.dart';
 import '../../../widgets/ui/ui.dart';
 import 'session_common.dart';
 import 'history_chip_row.dart';
@@ -45,6 +46,9 @@ class ExerciseCard extends StatelessWidget {
   final List<ExerciseHistory> historyTabs;
   /// Key on the (i) icon so the notes popover can grow out of it.
   final GlobalKey? infoIconKey;
+  /// Tap on the figure beside the title: show it large. The figure is
+  /// hidden when this is null or the exercise has nothing to show.
+  final VoidCallback? onShowFigure;
 
   const ExerciseCard({super.key, 
     required this.entry, required this.cardState, required this.itemIndex,
@@ -58,6 +62,7 @@ class ExerciseCard extends StatelessWidget {
     required this.onSkipSet, required this.onEditSet, required this.onShowActions,
     this.historyTabs = const [],
     this.infoIconKey,
+    this.onShowFigure,
   });
 
   /// Screen-space rect of the widget behind [key], or null if not laid out.
@@ -131,6 +136,24 @@ class ExerciseCard extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         // Header: title, PR badge, notes / drag / more.
         Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+          if (onShowFigure != null && exerciseHasMedia(entry.exercise)) ...[
+            Semantics(
+              button: true,
+              label: 'Show how ${entry.exercise.name} moves',
+              excludeSemantics: true,
+              child: GestureDetector(
+                onTap: onShowFigure,
+                child: ExerciseMedia(
+                  exercise: entry.exercise,
+                  size: ExerciseMedia.thumbSize,
+                  // Only the current exercise moves; the rest hold still.
+                  animate: isActive,
+                  radius: AppRadius.tile,
+                ),
+              ),
+            ),
+            const SizedBox(width: AppSpace.md),
+          ],
           Expanded(
             child: Text(
               entry.exercise.name,

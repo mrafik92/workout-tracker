@@ -5,7 +5,9 @@ import '../../database/app_database.dart';
 import '../../models/personal_record_entry.dart';
 import '../../models/weight_history_point.dart';
 import '../../providers/database_provider.dart';
+import '../../providers/exercise_providers.dart';
 import '../../providers/session_providers.dart';
+import '../../widgets/exercise_media.dart';
 import '../../widgets/ui/ui.dart';
 import 'widgets/history_trend_chart.dart';
 import 'widgets/lift_goal_sheet.dart';
@@ -146,6 +148,7 @@ class _ExerciseHistoryScreenState extends ConsumerState<ExerciseHistoryScreen> {
   Widget build(BuildContext context) {
     final pr = widget.record;
     final category = pr.exerciseCategory.trim();
+    final exercise = ref.watch(exerciseProvider(pr.exerciseId)).value;
 
     return Scaffold(
       body: Column(
@@ -175,6 +178,10 @@ class _ExerciseHistoryScreenState extends ConsumerState<ExerciseHistoryScreen> {
                         MediaQuery.of(context).padding.bottom + AppSpace.xl,
                       ),
                       children: [
+                        if (exercise != null && exerciseHasMedia(exercise)) ...[
+                          _figureCard(exercise),
+                          const SizedBox(height: AppSpace.cardGap),
+                        ],
                         _trendCard(context),
                         const SizedBox(height: AppSpace.cardGap),
                         _recordsCard(context),
@@ -205,6 +212,20 @@ class _ExerciseHistoryScreenState extends ConsumerState<ExerciseHistoryScreen> {
       ),
     );
   }
+
+  /// How the lift moves: its figure or attached picture, looping. Tap for
+  /// the full-width sheet.
+  Widget _figureCard(Exercise exercise) {
+    return AppCard(
+      onTap: () => showExerciseMediaSheet(context, exercise),
+      child: Center(
+        child: ExerciseMedia(exercise: exercise, size: figureCardSize),
+      ),
+    );
+  }
+
+  /// Side of the figure on the history screen.
+  static const double figureCardSize = 200;
 
   Widget _trendCard(BuildContext context) {
     final t = context.type;

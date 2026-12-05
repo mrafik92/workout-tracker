@@ -106,7 +106,7 @@ class AppDatabase extends _$AppDatabase {
   ];
 
   @override
-  int get schemaVersion => 29;
+  int get schemaVersion => 30;
 
   /// Deletions of synced rows, recorded by the `trg_sync_del_<table>`
   /// triggers (#42): `(table_name, sync_id, deleted_at)` with `deleted_at` in
@@ -676,6 +676,25 @@ class AppDatabase extends _$AppDatabase {
           }
           if (from < 29) {
             await _ensureSyncTriggers();
+          }
+          if (from < 30) {
+            // Exercise figures: "Moves like" and an attached image/GIF.
+            final tables = await customSelect(
+              "SELECT name FROM sqlite_master WHERE type='table'",
+            ).get();
+            final tableNames =
+                tables.map((r) => r.read<String>('name')).toSet();
+            if (tableNames.contains('exercises')) {
+              final cols =
+                  await customSelect('PRAGMA table_info(exercises)').get();
+              final colNames = cols.map((r) => r.read<String>('name')).toSet();
+              if (!colNames.contains('motion_key')) {
+                await m.addColumn(exercises, exercises.motionKey);
+              }
+              if (!colNames.contains('media_file')) {
+                await m.addColumn(exercises, exercises.mediaFile);
+              }
+            }
           }
           if (from >= 3 && from < 8) {
             final cols = await customSelect(

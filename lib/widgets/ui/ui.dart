@@ -16,4 +16,5 @@ export 'chrome.dart';
 export 'fields.dart';
 export 'indicators.dart';
 export 'list_row.dart';
+export 'motion_figure.dart' show MotionFigure, FigureStyle;
 export 'selection.dart';
