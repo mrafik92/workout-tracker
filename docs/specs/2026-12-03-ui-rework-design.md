@@ -124,6 +124,22 @@ tab roots: Train (renamed from Today, dumbbell icon), Progress and Hub.
   Progress; it lives in Hub → History.
 - **Spacing.** Sections are 32 apart (`AppSpace.section`), each a caps `GroupLabel` over its cards
   12 apart (`CardSection`). Train's week summary is a row of two `StatTile`s (after Hue's room tiles).
+  *(Revised 2026-12-05: see 3.5.)*
+
+### 3.5 Today's lists and week card (added 2026-12-05)
+
+- **One action shape per row.** Supplements, flash workouts and challenges are all `AppCard.rows`
+  lists whose rows end in a `RoundAction`: a 40 circle whose icon says what it does (a check to take
+  a supplement, a play to start a flash workout or attempt a challenge). Idle is `surfaceHigh` with a
+  `textMuted` icon; under way (a workout saved halfway) is an `accent` wash; done today is solid
+  `success` with a check, and tapping it does it again. No text actions at the end of these rows.
+- **Section actions sit top right**, beside the label: Supplements shows "1 / 3" and "Take all"
+  ("Manage" once all are taken); Flash workouts and Challenges show "New" (Challenges also "N done").
+  Nothing sits bottom left in a card.
+- **Flash workouts** show the last seven days as `DayDots` under the subtitle.
+- **This week** is one card: progressive overload, a hairline, bodyweight, and when there are any a
+  gold-star row "N new personal records" that opens Progress → Goals, where the week's PRs now lead
+  the page. Each part opens its own detail.
 
 ## 4. Components
 
@@ -152,6 +168,8 @@ Build these once in `lib/widgets/ui/` and use them everywhere. Each takes data i
 | `LargeTitleScrollView` | Tab root scroll view (3.4): actions row, `meta`, `largeTitle`, then the screen's slivers; glass behind the status bar. |
 | `MorphingAction` | Wraps a screen's one primary button so it morphs into the glass top bar while scrolling (3.4). At most one per screen. |
 | `LargeTitleTabView` / `IconTabBar` | Swipeable pages under one large title with sticky Instagram-style icon tabs (3.4). Each tab keeps its label for the tooltip and screen readers. |
+| `RoundAction` | 40 circle at the end of a Today row (3.5): idle, active or done; icon says what it does. Label for screen readers and the tooltip. |
+| `DayDots` | The last seven days as 8 dots over day letters, today last; `success` when done. |
 | `CardSection` | A caps `GroupLabel` with an optional trailing action, over cards 12 apart. |
 | `StatTile` / `TileRow` | A square-ish dashboard tile: `IconTile`, optional trailing, value with unit over a `meta` label; `TileRow` lays two side by side at equal height. |
 | `AppTabBar` | Full-width glass strip at the bottom edge, under the system navigation bar (revised 2026-12-05). Icon over a caps label (outlined, filled when selected); selected `text`, others `textMuted`. Height 64 plus the inset. |

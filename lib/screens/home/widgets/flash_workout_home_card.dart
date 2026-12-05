@@ -9,35 +9,58 @@ import '../../../services/notification_service.dart';
 import '../../../widgets/glass_route.dart';
 import '../../../widgets/session_route.dart';
 import '../../../widgets/ui/ui.dart';
+import '../../flash/flash_workouts_screen.dart';
 import '../../log/active_session_screen.dart';
 import '../../settings/wod_exercise_setup_screen.dart';
 import '../../../services/workout_progress_store.dart';
 
 /// Today's "Flash workouts" section: a card with one [FlashWorkoutRow] per
-/// flash workout.
-class FlashWorkoutsHomeCard extends StatelessWidget {
+/// flash workout, and "New" beside the label, as on Challenges. Empty: an
+/// inline prompt to make one.
+class FlashWorkoutsHomeCard extends ConsumerWidget {
   const FlashWorkoutsHomeCard({super.key, required this.workouts});
 
   final List<WodTemplate> workouts;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    void create() => showFlashWorkoutDialog(context, ref, null);
     return CardSection(
       label: 'Flash workouts',
+      trailing: workouts.isEmpty
+          ? null
+          : TextAction(
+              label: 'New',
+              icon: Icons.add_rounded,
+              onPressed: create,
+            ),
       children: [
-        AppCard.rows(
-          children: [
-            for (final w in workouts)
-              FlashWorkoutRow(key: ValueKey(w.id), wod: w),
-          ],
-        ),
+        if (workouts.isEmpty)
+          AppCard(
+            onTap: create,
+            child: EmptyState.inline(
+              icon: Icons.bolt_rounded,
+              title: 'Make a flash workout',
+              message: 'A short routine to start any day, like abs or grip',
+              action: TextAction(label: 'New', onPressed: create),
+            ),
+          )
+        else
+          AppCard.rows(
+            children: [
+              for (final w in workouts)
+                FlashWorkoutRow(key: ValueKey(w.id), wod: w),
+            ],
+          ),
       ],
     );
   }
 }
 
-/// One flash workout: tap to start (or resume, or set up exercises when it
-/// has none).
+/// One flash workout: its exercises and reminder, the last seven days as
+/// [DayDots], and a round play button ([RoundAction]) that turns into a
+/// green check once done today (tap it to go again). Tap the row or the
+/// button to start, resume, or set up exercises when it has none.
 class FlashWorkoutRow extends ConsumerStatefulWidget {
   final WodTemplate wod;
   const FlashWorkoutRow({super.key, required this.wod});
@@ -87,7 +110,6 @@ class _FlashWorkoutRowState extends ConsumerState<FlashWorkoutRow> {
         ref.watch(flashWorkoutLast7DaysProvider(widget.wod.id)).valueOrNull ??
         List.filled(7, false);
     final isDoneToday = days.isNotEmpty && days.last;
-    final daysDone = days.where((d) => d).length;
     final result = ref
         .watch(flashWorkoutResultProvider(widget.wod.id))
         .valueOrNull;
@@ -105,20 +127,23 @@ class _FlashWorkoutRowState extends ConsumerState<FlashWorkoutRow> {
           widget.wod.reminderHour!,
           widget.wod.reminderMinute!,
         ),
-      if (daysDone > 0) '$daysDone of last 7 days',
     ];
 
+    final name = widget.wod.name;
     return ListRow(
-      icon: isDoneToday && !_hasProgress
-          ? Icons.check_rounded
-          : Icons.bolt_rounded,
-      iconActive: _hasProgress,
-      title: widget.wod.name,
+      icon: Icons.bolt_rounded,
+      title: name,
       subtitle: metaParts.join(' · '),
-      done: isDoneToday && !_hasProgress,
+      below: days.length == 7 ? DayDots(days: days) : null,
       onTap: _startOrEdit,
-      trailing: TextAction(
-        label: _hasProgress ? 'Resume' : (isDoneToday ? 'Again' : 'Start'),
+      trailing: RoundAction(
+        icon: Icons.play_arrow_rounded,
+        label: _hasProgress
+            ? 'Resume $name'
+            : (isDoneToday ? 'Do $name again' : 'Start $name'),
+        state: _hasProgress
+            ? RoundActionState.active
+            : (isDoneToday ? RoundActionState.done : RoundActionState.idle),
         onPressed: _startOrEdit,
       ),
     );

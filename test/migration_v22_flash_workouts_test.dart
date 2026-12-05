@@ -301,7 +301,7 @@ void main() {
     await db.close();
   });
 
-  testWidgets('HomeScreen only shows Flash Workouts section when non-empty and has no Manage button', (tester) async {
+  testWidgets('HomeScreen invites a first flash workout, then lists them with New and no Manage', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final db = AppDatabase.forTesting(NativeDatabase.memory());
 
@@ -318,8 +318,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // The section label is drawn in caps (CardSection).
-    expect(find.text('FLASH WORKOUTS'), findsNothing);
+    // The section label is drawn in caps (CardSection). With none yet, the
+    // section stays and offers to make one, like challenges.
+    expect(find.text('FLASH WORKOUTS'), findsOneWidget);
+    expect(find.text('Make a flash workout'), findsOneWidget);
     expect(find.text('Manage'), findsNothing);
     expect(find.text('+ Create'), findsNothing);
 
@@ -334,6 +336,7 @@ void main() {
 
     expect(find.text('FLASH WORKOUTS'), findsOneWidget);
     expect(find.text('Quick Abs'), findsOneWidget);
+    expect(find.text('Make a flash workout'), findsNothing);
     expect(find.text('Manage'), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());

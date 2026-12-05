@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/weekly_pr_entry.dart';
 import 'package:workout_tracker/providers/home_providers.dart';
 import 'package:workout_tracker/screens/home/widgets/progressive_overload_card.dart';
-import 'package:workout_tracker/screens/home/widgets/weekly_pr_card.dart';
+import 'package:workout_tracker/screens/records/widgets/weekly_pr_list.dart';
 import 'package:workout_tracker/screens/home/widgets/weight_goal_card.dart';
 import 'package:workout_tracker/providers/weight_goal_providers.dart';
 import 'package:workout_tracker/utils/weight_goal_calculations.dart';

@@ -1,51 +1,16 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../models/weight_goal_plan.dart';
 import '../../../utils/weight_goal_calculations.dart' show WeightGoalVerdict;
-import '../../../providers/user_profile_provider.dart';
 import '../../../providers/weight_goal_providers.dart';
-import '../../../widgets/glass_route.dart';
 import '../../../widgets/ui/ui.dart';
-import '../../weight/weight_goal_setup_screen.dart';
-import '../../weight/weight_hub_screen.dart';
 import '../../weight/widgets/weight_hub_cards.dart';
 
-/// Today's bodyweight card in "This week" (FR-027 – FR-030): the latest
-/// weight, the goal and the verdict, the recent trend, progress from the
-/// start weight to the goal, and what's next (the next weigh-in, today's
-/// calories). Without a goal, a prompt to set one. Tapping opens the
-/// Weight Hub (or the goal setup when no goal is set).
-class WeightGoalCard extends ConsumerWidget {
-  const WeightGoalCard({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final vm = ref.watch(weightGoalHomeViewModelProvider);
-    final plan = ref.watch(weightGoalPlanProvider);
-    final missingAboutYou = WeightGoalPlan.isMissingAboutYou(
-      ref.watch(userProfileProvider).valueOrNull,
-    );
-
-    void open() => Navigator.of(context).push(
-      glassRoute(
-        vm.hasPlan ? const WeightHubScreen() : const WeightGoalSetupScreen(),
-      ),
-    );
-
-    return AppCard(
-      onTap: open,
-      child: WeightGoalBody(
-        vm: vm,
-        plan: plan,
-        missingAboutYou: missingAboutYou,
-        onSetUp: open,
-      ),
-    );
-  }
-}
-
-/// The card's content, data in.
+/// The bodyweight half of Today's "This week" card ([ThisWeekCard])
+/// (FR-027 – FR-030): the latest weight, the goal and the verdict, the
+/// recent trend, progress from the start weight to the goal, and what's
+/// next (the next weigh-in, today's calories). Without a goal, a prompt to
+/// set one. Data in.
 class WeightGoalBody extends StatelessWidget {
   const WeightGoalBody({
     super.key,

@@ -1,31 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../providers/home_providers.dart';
-import '../../../widgets/glass_route.dart';
 import '../../../widgets/ui/ui.dart';
-import '../../reports/progressive_overload_detail_screen.dart';
 
-/// Today's progressive-overload card in "This week": how many of this
-/// week's lifts beat their previous session, how (weight up, reps up, held,
-/// dropped), the change against week 1, and each week's strength as bars
-/// (week 1 is the reference, so one workout already shows a column). The
-/// whole card opens the detail report with every lift.
-class ProgressiveOverloadCard extends ConsumerWidget {
-  const ProgressiveOverloadCard({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final summary = ref.watch(progressiveOverloadProvider).valueOrNull;
-    return AppCard(
-      onTap: () => Navigator.of(
-        context,
-      ).push(glassRoute(const ProgressiveOverloadDetailScreen())),
-      child: ProgressiveOverloadBody(summary: summary),
-    );
-  }
-}
-
-/// The card's content, data in. [summary] is null while it loads.
+/// The progressive-overload half of Today's "This week" card
+/// ([ThisWeekCard]): how many of this week's lifts beat their previous
+/// session, how (weight up, reps up, held, dropped), the change against
+/// week 1, and each week's strength as bars (week 1 is the reference, so
+/// one workout already shows a column). Data in; [summary] is null while
+/// it loads.
 class ProgressiveOverloadBody extends StatelessWidget {
   const ProgressiveOverloadBody({super.key, required this.summary});
 

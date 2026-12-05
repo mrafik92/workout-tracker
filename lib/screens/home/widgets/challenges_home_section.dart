@@ -8,8 +8,8 @@ import '../../challenges/challenge_detail_screen.dart';
 import '../../challenges/create_challenge_flow.dart';
 
 /// Today's "Challenges" section: active personal challenges as rows in a
-/// card (tap one for its detail, "Attempt" to log a try), "New" beside the
-/// section label, and the completed ones behind a link. Empty: an inline
+/// card (tap one for its detail, its round play button to log a try), and
+/// beside the section label the completed ones and "New". Empty: an inline
 /// prompt to start one.
 class ChallengesHomeSection extends ConsumerWidget {
   const ChallengesHomeSection({super.key});
@@ -50,32 +50,21 @@ class ChallengesHomeSection extends ConsumerWidget {
 
     return CardSection(
       label: 'Challenges',
-      trailing: TextAction(
-        label: 'New',
-        icon: Icons.add_rounded,
-        onPressed: create,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (completed.isNotEmpty) ...[
+            TextAction(
+              label: '${completed.length} done',
+              onPressed: () => _showCompletedSheet(context, completed),
+            ),
+            const SizedBox(width: AppSpace.md),
+          ],
+          TextAction(label: 'New', icon: Icons.add_rounded, onPressed: create),
+        ],
       ),
       children: [
-        AppCard(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpace.card,
-            AppSpace.sm,
-            AppSpace.card,
-            AppSpace.sm,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final c in active) ChallengeRow(data: c),
-              if (completed.isNotEmpty)
-                TextAction(
-                  label: 'Show ${completed.length} completed',
-                  dense: true,
-                  onPressed: () => _showCompletedSheet(context, completed),
-                ),
-            ],
-          ),
-        ),
+        AppCard.rows(children: [for (final c in active) ChallengeRow(data: c)]),
       ],
     );
   }
@@ -112,8 +101,9 @@ class ChallengesHomeSection extends ConsumerWidget {
   }
 }
 
-/// One active challenge: a small progress ring, name, progress line, and an
-/// "Attempt" action. Tapping the row opens the challenge.
+/// One active challenge: a small progress ring, name, progress line, and a
+/// round play button ([RoundAction]) to attempt it. Tapping the row opens
+/// the challenge.
 class ChallengeRow extends ConsumerWidget {
   const ChallengeRow({super.key, required this.data});
 
@@ -144,8 +134,9 @@ class ChallengeRow extends ConsumerWidget {
       onTap: () => Navigator.of(
         context,
       ).push(glassRoute(ChallengeDetailScreen(challengeId: data.challenge.id))),
-      trailing: TextAction(
-        label: 'Attempt',
+      trailing: RoundAction(
+        icon: Icons.play_arrow_rounded,
+        label: 'Attempt ${data.exercise.name}',
         onPressed: () => showChallengeAttemptSheet(context, ref, data),
       ),
     );

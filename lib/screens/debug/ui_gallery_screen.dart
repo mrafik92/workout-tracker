@@ -1129,6 +1129,46 @@ class _GalleryBodyState extends State<_GalleryBody> {
           selectedIndex: _tab,
           onSelected: (i) => setState(() => _tab = i),
         ),
+        const GroupLabel('Today rows: round actions and day dots'),
+        AppCard.rows(
+          children: [
+            ListRow(
+              icon: Icons.science_outlined,
+              title: 'Creatine',
+              subtitle: '5 g · idle',
+              trailing: RoundAction(
+                icon: Icons.check_rounded,
+                label: 'Take Creatine',
+                onPressed: () => _snack('Take'),
+              ),
+            ),
+            ListRow(
+              icon: Icons.bolt_rounded,
+              title: 'Quick Abs',
+              subtitle: 'In progress · active',
+              below: DayDots(
+                days: [true, false, true, false, false, true, false],
+              ),
+              trailing: RoundAction(
+                icon: Icons.play_arrow_rounded,
+                label: 'Resume Quick Abs',
+                state: RoundActionState.active,
+                onPressed: () => _snack('Resume'),
+              ),
+            ),
+            ListRow(
+              icon: Icons.bolt_rounded,
+              title: 'Grip',
+              subtitle: 'Done today',
+              trailing: RoundAction(
+                icon: Icons.play_arrow_rounded,
+                label: 'Do Grip again',
+                state: RoundActionState.done,
+                onPressed: () => _snack('Again'),
+              ),
+            ),
+          ],
+        ),
         const GroupLabel('Dashboard section and tiles'),
         CardSection(
           label: 'This week',
@@ -2210,19 +2250,22 @@ class SessionMotionPage extends StatelessWidget {
     ),
     SessionMotionItem(
       title: 'Start',
-      detail: 'Chalk rises over Ready, the first Lift shows at full, the chalk '
+      detail:
+          'Chalk rises over Ready, the first Lift shows at full, the chalk '
           'drains away',
       builder: (context, run) => _StartRevealDemo(key: ValueKey(run)),
     ),
     SessionMotionItem(
       title: 'Flood rise into Rest',
-      detail: 'The flood rises, then drains linearly; a 6 s rest still ends '
+      detail:
+          'The flood rises, then drains linearly; a 6 s rest still ends '
           'at 6 s',
       builder: (context, run) => _FloodRiseDemo(key: ValueKey(run)),
     ),
     SessionMotionItem(
       title: 'View fade',
-      detail: 'A stage change fades the new view in; both flood copies on '
+      detail:
+          'A stage change fades the new view in; both flood copies on '
           'one clock',
       action: 'Next stage',
       builder: (context, run) => _ViewFadeDemo(run: run),
@@ -2449,13 +2492,13 @@ class _StartRevealDemoState extends State<_StartRevealDemo>
       _started = true;
       return;
     }
-    _chalk
-        .animateTo(1, duration: AppMotion.rise, curve: AppMotion.weight)
-        .then((_) {
-      if (!mounted) return;
-      setState(() => _started = true);
-      _chalk.animateTo(0, duration: AppMotion.settle, curve: AppMotion.drain);
-    });
+    _chalk.animateTo(1, duration: AppMotion.rise, curve: AppMotion.weight).then(
+      (_) {
+        if (!mounted) return;
+        setState(() => _started = true);
+        _chalk.animateTo(0, duration: AppMotion.settle, curve: AppMotion.drain);
+      },
+    );
   }
 
   @override
@@ -2548,8 +2591,11 @@ class _ViewFadeDemoState extends State<_ViewFadeDemo>
     with SingleTickerProviderStateMixin {
   static const _stages = ['Lift', 'Rest', 'Set up', 'Hold'];
 
-  late final AnimationController _fade =
-      AnimationController(vsync: this, value: 1, duration: AppMotion.quick);
+  late final AnimationController _fade = AnimationController(
+    vsync: this,
+    value: 1,
+    duration: AppMotion.quick,
+  );
 
   @override
   void didUpdateWidget(_ViewFadeDemo oldWidget) {
