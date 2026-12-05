@@ -41,7 +41,7 @@ lib/screens/log/
     plan_sheet.dart              # PlanSheet: the whole workout as a pull-up sheet (plan button)
     finish_view.dart             # FinishView: time, sets, volume, changes, new bests, Save workout
     countdown_overlay.dart       # CountdownOverlay: 3-2-1 before a timed station that no Set up precedes
-    resume_prompt_overlay.dart   # ResumePromptOverlay: resume / restart / discard panel
+    ready_view.dart              # ReadyView: the workout before Start, or its resume form
     coaching_note_popover.dart   # showCoachingNote: the coaching note, popped when an exercise starts
     session_common.dart          # ActionTile (action-sheet row) + suggestionText
     numeric_keypad.dart          # In-app keypad sheet for weight / reps / duration
@@ -81,7 +81,7 @@ rule that changes it. It has no Flutter or Riverpod dependency, so
 by `// ──` banner comments:
 
 - **State fields**: history/PR maps (`_lastSets`, `_prData`, `_prBestReps`,
-  `_prDurationData`), the stage timers, audio, and resume-prompt state.
+  `_prDurationData`), the stage timers, audio, and Ready state (`_resumeForm`, `_savedAtMs`).
 - **Lifecycle / Load**: init, app-lifecycle handling, loading history and PRs,
   building the initial set values, and resume restore (`_s.applyProgress`).
 - **Done set / PR / RIR**: `_onDoneSet` calls `_s.advanceAfterDoneSet`, checks

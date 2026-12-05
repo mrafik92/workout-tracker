@@ -16,7 +16,7 @@ import 'package:workout_tracker/models/weight_suggestion.dart';
 import 'package:workout_tracker/models/wod_item.dart';
 import 'package:workout_tracker/providers/database_provider.dart';
 import 'package:workout_tracker/screens/log/active_session_screen.dart';
-import 'package:workout_tracker/screens/log/widgets/resume_prompt_overlay.dart';
+import 'package:workout_tracker/screens/log/widgets/ready_view.dart';
 import 'package:workout_tracker/screens/log/widgets/circuit_strip.dart';
 import 'package:workout_tracker/screens/log/widgets/countdown_overlay.dart';
 import 'package:workout_tracker/screens/log/widgets/finish_view.dart';
@@ -164,6 +164,315 @@ void main() {
       expect(status.title, 'Finish · QA Workout');
       expect(status.body, 'All sets done');
       expect(status.details?.usesChronometer, isFalse);
+    });
+  });
+
+  // ── Ready (spec 2026-12-05 §3) ────────────────────────────────────────────
+
+  group('Ready', () {
+    testWidgets(
+      'a new session opens on Ready, saves and notifies nothing, and Start '
+      'lands on the first Lift with the clock at 0:00',
+      (tester) async {
+        late int wodId;
+        await _pumpActiveSession(
+          tester,
+          start: false,
+          restSeconds: 90,
+          configure: (builder) async {
+            wodId = builder.wodId;
+            final squat = await builder.addStandalone('Back Squat', sets: 3);
+            await builder.addStandalone('Bench Press', sets: 2);
+            await builder.addHistory({
+              squat.exercise.id: [(100, 5, 0), (100, 5, 0), (100, 5, 0)],
+            });
+            return null;
+          },
+        );
+
+        expect(find.byType(ReadyView), findsOneWidget);
+        expect(find.byType(LiftView), findsNothing);
+        expect(find.byType(SessionTopBar), findsNothing);
+        final ready = tester.widget<ReadyView>(find.byType(ReadyView));
+        expect(ready.context, 'Base · week 1 of 4');
+        expect(ready.title, 'QA Workout');
+        expect(ready.primaryLabel, 'Start');
+        expect(ready.primarySubLabel, 'First: Back Squat · 100 kg × 5');
+        expect(ready.onStartOver, isNull);
+        expect(ready.onDiscard, isNull);
+        expect(
+          [for (final s in ready.stats) s.label],
+          ['Exercises', 'Sets', 'Minutes, about'],
+        );
+        expect([for (final s in ready.stats) s.value].take(2), ['2', '5']);
+        expect(ready.items.map((i) => i.exercise!.name), [
+          'Back Squat',
+          'Bench Press',
+        ]);
+        expect(ready.items.map((i) => i.exercise!.state), [
+          ReadyRowState.toDo,
+          ReadyRowState.toDo,
+        ]);
+
+        // Time passes on Ready: still nothing saved, nothing notified.
+        await tester.pump(const Duration(seconds: 3));
+        expect(_notifications.workoutStatus, isNull);
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getString('workout_progress_$wodId'), isNull);
+
+        final before = DateTime.now().millisecondsSinceEpoch;
+        await _pressStart(tester);
+        expect(find.byType(ReadyView), findsNothing);
+        expect(find.byType(LiftView), findsWidgets);
+        expect(find.text('Set 1 of 3'), findsOneWidget);
+        expect(_elapsed(tester), '0:00');
+        expect(_notifications.workoutStatus!.title, 'Back Squat');
+        final saved =
+            jsonDecode(prefs.getString('workout_progress_$wodId')!)
+                as Map<String, dynamic>;
+        expect(saved['startedAt'] as int, greaterThanOrEqualTo(before));
+        expect(saved['stage'], 'lift');
+      },
+    );
+
+    testWidgets('a second tap on Start does not log the first set', (
+      tester,
+    ) async {
+      await _pumpActiveSession(
+        tester,
+        start: false,
+        configure: (builder) async {
+          await builder.addStandalone('Back Squat', sets: 2);
+          return null;
+        },
+      );
+      await tester.tap(_readyPrimary('Start'));
+      await tester.pump();
+      // Done sits where Start was.
+      await tester.tap(find.text('Done'));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Set 1 of 2'), findsOneWidget);
+    });
+
+    testWidgets('Edit plan opens the plan from Ready without starting', (
+      tester,
+    ) async {
+      late int wodId;
+      await _pumpActiveSession(
+        tester,
+        start: false,
+        configure: (builder) async {
+          wodId = builder.wodId;
+          await builder.addStandalone('Back Squat');
+          await builder.addStandalone('Bench Press');
+          return null;
+        },
+      );
+      await tester.tap(find.text('Edit plan'));
+      await tester.pumpAndSettle();
+      expect(find.byType(PlanSheet), findsOneWidget);
+      await _closePlan(tester);
+      expect(find.byType(ReadyView), findsOneWidget);
+      expect(_notifications.workoutStatus, isNull);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('workout_progress_$wodId'), isNull);
+    });
+
+    testWidgets('close leaves Ready without saving', (tester) async {
+      late int wodId;
+      await _pumpActiveSession(
+        tester,
+        start: false,
+        pushed: true,
+        configure: (builder) async {
+          wodId = builder.wodId;
+          await builder.addStandalone('Back Squat');
+          return null;
+        },
+      );
+      expect(find.byType(ReadyView), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pumpAndSettle();
+      expect(find.byType(ActiveSessionScreen), findsNothing);
+      expect(find.text('Open session'), findsOneWidget);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('workout_progress_$wodId'), isNull);
+      expect(_notifications.workoutStatus, isNull);
+    });
+
+    /// Back Squat (2 sets, both logged) then Bench Press (3 sets), paused
+    /// in the rest before the bench, started 10 minutes and saved 5
+    /// minutes ago.
+    Future<_SavedProgress> pausedInRest(
+      _WorkoutBuilder builder, {
+      bool withStart = true,
+    }) async {
+      final squat = await builder.addStandalone(
+        'Back Squat',
+        sets: 2,
+        restSeconds: null,
+      );
+      final bench = await builder.addStandalone('Bench Press', sets: 3);
+      final now = DateTime.now();
+      return _SavedProgress(
+        wodId: builder.wodId,
+        itemIdx: 1,
+        setIdx: 0,
+        circuitExIdx: 0,
+        sets: {
+          '${squat.exercise.id}': [
+            _setJson(weight: 100, reps: 5),
+            _setJson(weight: 100, reps: 4),
+          ],
+          '${bench.exercise.id}': [
+            _setJson(weight: 70, reps: 8),
+            _setJson(weight: 70, reps: 8),
+            _setJson(weight: 70, reps: 8),
+          ],
+        },
+        items: [_standaloneItemJson(squat), _standaloneItemJson(bench)],
+        stage: 'rest',
+        stageEndsAtMs: now
+            .add(const Duration(minutes: 2))
+            .millisecondsSinceEpoch,
+        savedAtMs: now
+            .subtract(const Duration(minutes: 5))
+            .millisecondsSinceEpoch,
+        startedAtMs: withStart
+            ? now.subtract(const Duration(minutes: 10)).millisecondsSinceEpoch
+            : null,
+      );
+    }
+
+    testWidgets(
+      'saved progress opens the resume form; Resume lands on the saved '
+      'stage with the elapsed time carried over',
+      (tester) async {
+        await _pumpActiveSession(
+          tester,
+          autoResume: false,
+          restSeconds: 90,
+          configure: pausedInRest,
+        );
+
+        final ready = tester.widget<ReadyView>(find.byType(ReadyView));
+        expect(ready.context, 'Paused 5 min ago');
+        expect(ready.primaryLabel, 'Resume');
+        expect(ready.primarySubLabel, 'Bench Press · set 1 of 3');
+        expect(ready.focus, isNull);
+        expect(ready.onEditPlan, isNull);
+        expect(ready.onStartOver, isNotNull);
+        expect(ready.onDiscard, isNotNull);
+        expect(
+          [for (final s in ready.stats) (s.label, s.value)],
+          [('Sets done', '2'), ('Sets left', '3'), ('Time so far', '5:00')],
+        );
+        final squat = ready.items[0].exercise!;
+        expect(squat.state, ReadyRowState.done);
+        expect(squat.summary, '100 kg × 5, 4');
+        expect(ready.items[1].exercise!.state, ReadyRowState.next);
+        // Nothing runs or is notified before Resume.
+        expect(find.byType(RestView), findsNothing);
+        expect(_notifications.workoutStatus, isNull);
+
+        await _pressStart(tester, label: 'Resume');
+        expect(find.byType(ReadyView), findsNothing);
+        expect(find.byType(RestView), findsWidgets);
+        expect(_flood(tester), FloodColors.rest);
+        expect(_notifications.workoutStatus!.title, 'Rest · Bench Press');
+        expect(_elapsed(tester), startsWith('10:0'));
+      },
+    );
+
+    testWidgets(
+      'a blob without a start time leaves the time blank and counts from '
+      'the resume',
+      (tester) async {
+        await _pumpActiveSession(
+          tester,
+          autoResume: false,
+          configure: (b) => pausedInRest(b, withStart: false),
+        );
+        final ready = tester.widget<ReadyView>(find.byType(ReadyView));
+        expect(ready.stats.last.value, '');
+        await _pressStart(tester, label: 'Resume');
+        expect(_elapsed(tester), '0:00');
+      },
+    );
+
+    testWidgets('Start over confirms, forgets the progress and shows a fresh '
+        'Ready', (tester) async {
+      late int wodId;
+      await _pumpActiveSession(
+        tester,
+        autoResume: false,
+        configure: (builder) async {
+          wodId = builder.wodId;
+          return pausedInRest(builder);
+        },
+      );
+      await tester.tap(find.text('Start over'));
+      await tester.pumpAndSettle();
+      expect(find.text('Start over?'), findsOneWidget);
+      await tester.tap(find.text('Start over').last);
+      await tester.pumpAndSettle();
+
+      final ready = tester.widget<ReadyView>(find.byType(ReadyView));
+      expect(ready.primaryLabel, 'Start');
+      expect(ready.onStartOver, isNull);
+      expect(ready.items.map((i) => i.exercise!.state), [
+        ReadyRowState.toDo,
+        ReadyRowState.toDo,
+      ]);
+      expect(ready.primarySubLabel, startsWith('First: Back Squat'));
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('workout_progress_$wodId'), isNull);
+      expect(_notifications.workoutStatus, isNull);
+
+      await _pressStart(tester);
+      expect(find.text('Set 1 of 2'), findsOneWidget);
+      expect(_elapsed(tester), '0:00');
+    });
+
+    testWidgets('Discard confirms, forgets the progress and leaves', (
+      tester,
+    ) async {
+      late _Harness harness;
+      late int wodId;
+      harness = await _pumpActiveSession(
+        tester,
+        autoResume: false,
+        pushed: true,
+        configure: (builder) async {
+          wodId = builder.wodId;
+          return pausedInRest(builder);
+        },
+      );
+      await tester.tap(find.text('Discard workout'));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard workout?'), findsOneWidget);
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ActiveSessionScreen), findsNothing);
+      expect(find.text('Open session'), findsOneWidget);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('workout_progress_$wodId'), isNull);
+      expect(await _sessionCount(harness.db), 0);
+    });
+
+    testWidgets('autoResume skips Ready and goes straight to the saved stage', (
+      tester,
+    ) async {
+      await _pumpActiveSession(
+        tester,
+        autoResume: true,
+        restSeconds: 90,
+        configure: pausedInRest,
+      );
+      expect(find.byType(ReadyView), findsNothing);
+      expect(find.byType(RestView), findsWidgets);
+      expect(_elapsed(tester), startsWith('10:0'));
     });
   });
 
@@ -1176,10 +1485,11 @@ void main() {
   );
 
   testWidgets(
-    'the plan cannot be opened while the resume prompt is up',
+    'the plan cannot be opened while the resume form is up',
     (tester) async {
       // Regression (#24): the header's Finish stayed active behind the
-      // resume / restart / discard prompt. Finish now lives in the plan.
+      // resume / restart / discard prompt. Finish now lives in the plan,
+      // and the resume form (Ready) has no top bar and no "Edit plan".
       final harness = await _pumpActiveSession(
         tester,
         autoResume: false,
@@ -1199,11 +1509,9 @@ void main() {
         },
       );
 
-      expect(find.byType(ResumePromptOverlay), findsOneWidget);
-      expect(
-        tester.widget<SessionTopBar>(find.byType(SessionTopBar)).onOpenPlan,
-        isNull,
-      );
+      expect(_readyPrimary('Resume'), findsOneWidget);
+      expect(find.byType(SessionTopBar), findsNothing);
+      expect(tester.widget<ReadyView>(find.byType(ReadyView)).onEditPlan, isNull);
       expect(find.byType(PlanSheet), findsNothing);
       expect(await _sessionCount(harness.db), 0);
     },
@@ -2499,6 +2807,8 @@ Future<_Harness> _pumpActiveSession(
   int restSeconds = 0,
   int setupSeconds = 60,
   Size size = const Size(1200, 1600),
+  bool start = true,
+  bool pushed = false,
 }) async {
   await tester.binding.setSurfaceSize(size);
   final db = AppDatabase.forTesting(NativeDatabase.memory());
@@ -2523,13 +2833,36 @@ Future<_Harness> _pumpActiveSession(
       ],
       child: MaterialApp(
         theme: ThemeData.light(useMaterial3: true),
-        home: ActiveSessionScreen(
-          result: builder.result(),
-          autoResume: autoResume,
-        ),
+        home: pushed
+            ? Builder(
+                builder: (context) => Scaffold(
+                  body: Center(
+                    child: TextButton(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => ActiveSessionScreen(
+                            result: builder.result(),
+                            autoResume: autoResume,
+                          ),
+                        ),
+                      ),
+                      child: const Text('Open session'),
+                    ),
+                  ),
+                ),
+              )
+            : ActiveSessionScreen(
+                result: builder.result(),
+                autoResume: autoResume,
+              ),
       ),
     ),
   );
+  if (pushed) {
+    await tester.tap(find.text('Open session'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+  }
   // Wait for the load (history, PRs, saved progress) without settling: a
   // resumed rest animates its level.
   for (var i = 0; i < 50; i++) {
@@ -2537,6 +2870,10 @@ Future<_Harness> _pumpActiveSession(
     if (find.byType(CircularProgressIndicator).evaluate().isEmpty) break;
   }
   await tester.pump();
+  // A new session opens on Ready: press Start, as the lifter does.
+  if (start && _readyPrimary('Start').evaluate().isNotEmpty) {
+    await _pressStart(tester);
+  }
 
   addTearDown(() async {
     await tester.pumpWidget(const SizedBox.shrink());
@@ -2546,6 +2883,24 @@ Future<_Harness> _pumpActiveSession(
 
   return _Harness(db, wakeLock);
 }
+
+/// Ready's primary button with [label] ("Start", "Resume").
+Finder _readyPrimary(String label) => find.descendant(
+  of: find.byType(ReadyView),
+  matching: find.text(label),
+);
+
+/// Presses Start (or Resume) on Ready and waits out the double-tap guard,
+/// so the next tap on Done counts.
+Future<void> _pressStart(WidgetTester tester, {String label = 'Start'}) async {
+  await tester.tap(_readyPrimary(label).first);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
+}
+
+/// The top bar's elapsed time (the flood may build the bar twice).
+String _elapsed(WidgetTester tester) =>
+    tester.widget<SessionTopBar>(find.byType(SessionTopBar).first).elapsed;
 
 /// Taps the Lift view's Done. Pumps only a little: a rest's level is
 /// animating afterwards, so nothing here waits for it to settle.
@@ -2786,6 +3141,8 @@ class _SavedProgress {
   final int? version;
   final String? stage;
   final int? stageEndsAtMs;
+  final int? savedAtMs;
+  final int? startedAtMs;
 
   _SavedProgress({
     required this.wodId,
@@ -2797,6 +3154,8 @@ class _SavedProgress {
     this.version,
     this.stage,
     this.stageEndsAtMs,
+    this.savedAtMs,
+    this.startedAtMs,
   });
 
   factory _SavedProgress.completeStandalone({
@@ -2831,9 +3190,10 @@ class _SavedProgress {
     'circuitExIdx': circuitExIdx,
     'sets': sets,
     'items': items,
-    'savedAt': DateTime(2026, 9, 4, 12).millisecondsSinceEpoch,
+    'savedAt': savedAtMs ?? DateTime(2026, 9, 4, 12).millisecondsSinceEpoch,
     'stage': ?stage,
     'stageEndsAt': ?stageEndsAtMs,
+    'startedAt': ?startedAtMs,
   };
 }
 
