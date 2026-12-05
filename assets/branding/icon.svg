@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Overload: plates loaded on a sleeve, each heavier than the last. -->
+  <rect width="1024" height="1024" fill="#26262B"/>
+  <g transform="translate(512 512) scale(1.18) translate(-512 -512)">
+    <rect x="236" y="488" width="552" height="48" rx="24" fill="#EEEEF1"/>
+    <rect x="318" y="420" width="92" height="184" rx="34" fill="#EEEEF1"/>
+    <rect x="436" y="360" width="100" height="304" rx="38" fill="#EEEEF1"/>
+    <rect x="562" y="292" width="116" height="440" rx="42" fill="#7FBCF0"/>
+  </g>
+</svg>
