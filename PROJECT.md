@@ -1,6 +1,6 @@
-# Workout Tracker — Project Reference
+# Overload — Project Reference
 
-A Flutter app for structured, progressive-overload training. Flat, quiet interface in a dark charcoal theme (`#1C1C20` background, `#26262B` cards, white primary buttons, one ice-blue accent `#7FBCF0` for data) with a neutral light counterpart; green, red and gold appear only for meaning. Inter throughout. Built with Drift (SQLite), Riverpod, and Material 3.
+An offline-first mobile app for structured, progressive-overload training. Flat, quiet interface in a dark charcoal theme (`#1C1C20` background, `#26262B` cards, white primary buttons, one ice-blue accent `#7FBCF0` for data) with a neutral light counterpart; green, red and gold appear only for meaning. Inter throughout. Built with Drift (SQLite), Riverpod, and Material 3.
 
 ---
 

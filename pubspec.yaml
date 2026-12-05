@@ -1,5 +1,5 @@
 name: workout_tracker
-description: "A workout tracking app for progressive overload training."
+description: "Overload: an offline training log for progressive-overload strength training."
 publish_to: 'none'
 
 version: 1.0.0+1
