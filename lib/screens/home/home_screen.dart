@@ -155,10 +155,7 @@ class HomeScreen extends ConsumerWidget {
       const NextWorkoutCard(),
       const CardSection(
         label: 'This week',
-        children: [
-          TileRow(start: ProgressiveOverloadCard(), end: WeightGoalCard()),
-          WeeklyPRCard(),
-        ],
+        children: [ProgressiveOverloadCard(), WeightGoalCard(), WeeklyPRCard()],
       ),
       if (enabledTasks.isNotEmpty) SupplementsHomeCard(tasks: enabledTasks),
       if (flashWorkouts.isNotEmpty)
