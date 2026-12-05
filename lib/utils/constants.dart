@@ -22,8 +22,13 @@ const Map<String, List<String>> kMusclesByRegion = {
   'Shoulders': ['Front Delts', 'Side Delts', 'Rear Delts'],
   'Arms': ['Biceps', 'Triceps', 'Forearms'],
   'Legs': [
-    'Quads', 'Hamstrings', 'Glutes', 'Adductors', 'Abductors',
-    'Hip Flexors', 'Calves',
+    'Quads',
+    'Hamstrings',
+    'Glutes',
+    'Adductors',
+    'Abductors',
+    'Hip Flexors',
+    'Calves',
   ],
   'Core': ['Abs', 'Obliques'],
   'Neck': ['Neck'],
@@ -77,8 +82,20 @@ const Map<String, VolumeLandmark> kVolumeLandmarks = {
   'Lats': VolumeLandmark(mv: 2, mev: 3, mavLow: 6, mavHigh: 12, mrv: 16),
   'Upper Back': VolumeLandmark(mv: 2, mev: 3, mavLow: 6, mavHigh: 12, mrv: 16),
   'Traps': VolumeLandmark(mv: 1, mev: 1.5, mavLow: 3, mavHigh: 8, mrv: 12),
-  'Spinal Erectors': VolumeLandmark(mv: 1, mev: 1.5, mavLow: 3, mavHigh: 8, mrv: 10),
-  'Front Delts': VolumeLandmark(mv: 1, mev: 1.5, mavLow: 3, mavHigh: 8, mrv: 12),
+  'Spinal Erectors': VolumeLandmark(
+    mv: 1,
+    mev: 1.5,
+    mavLow: 3,
+    mavHigh: 8,
+    mrv: 10,
+  ),
+  'Front Delts': VolumeLandmark(
+    mv: 1,
+    mev: 1.5,
+    mavLow: 3,
+    mavHigh: 8,
+    mrv: 12,
+  ),
   'Side Delts': VolumeLandmark(mv: 2, mev: 3, mavLow: 5, mavHigh: 10, mrv: 14),
   'Rear Delts': VolumeLandmark(mv: 1, mev: 1.5, mavLow: 3, mavHigh: 8, mrv: 12),
   'Biceps': VolumeLandmark(mv: 2, mev: 3, mavLow: 5, mavHigh: 10, mrv: 14),
@@ -89,7 +106,13 @@ const Map<String, VolumeLandmark> kVolumeLandmarks = {
   'Glutes': VolumeLandmark(mv: 1, mev: 1.5, mavLow: 4, mavHigh: 9, mrv: 14),
   'Adductors': VolumeLandmark(mv: 1, mev: 1.5, mavLow: 3, mavHigh: 7, mrv: 10),
   'Abductors': VolumeLandmark(mv: 1, mev: 1.5, mavLow: 3, mavHigh: 7, mrv: 10),
-  'Hip Flexors': VolumeLandmark(mv: 1, mev: 1.5, mavLow: 3, mavHigh: 7, mrv: 10),
+  'Hip Flexors': VolumeLandmark(
+    mv: 1,
+    mev: 1.5,
+    mavLow: 3,
+    mavHigh: 7,
+    mrv: 10,
+  ),
   'Calves': VolumeLandmark(mv: 2, mev: 3, mavLow: 5, mavHigh: 10, mrv: 14),
   'Abs': VolumeLandmark(mv: 2, mev: 3, mavLow: 5, mavHigh: 10, mrv: 14),
   'Obliques': VolumeLandmark(mv: 1, mev: 1.5, mavLow: 3, mavHigh: 7, mrv: 10),
@@ -101,9 +124,20 @@ const Map<String, VolumeLandmark> kVolumeLandmarks = {
 /// Legacy broad muscle tags used before schema v20. Exercises may still
 /// carry these as inactive `exercise_muscles` rows after migration.
 const List<String> kLegacyMuscleGroups = [
-  'Chest', 'Back', 'Shoulders', 'Triceps', 'Biceps',
-  'Front Delt', 'Rear Delt', 'Quads', 'Hamstrings',
-  'Glutes', 'Core', 'Calves', 'Full Body', 'Cardio',
+  'Chest',
+  'Back',
+  'Shoulders',
+  'Triceps',
+  'Biceps',
+  'Front Delt',
+  'Rear Delt',
+  'Quads',
+  'Hamstrings',
+  'Glutes',
+  'Core',
+  'Calves',
+  'Full Body',
+  'Cardio',
 ];
 
 /// Default pure cardio/timed conditioning exercises. They intentionally have
@@ -133,3 +167,9 @@ final List<ExercisesCompanion> kDefaultExercises = [
       trackingMode: Value(seed.mode.dbValue),
     ),
 ];
+
+/// SharedPreferences key prefix for feature flags: `feature_flag_<name>`,
+/// where `<name>` is the `AppFeature` value's name (`feature_flag_fasting`).
+/// Read and written only by `FeatureFlagsNotifier`
+/// (`services/feature_flags.dart`).
+const String kFeatureFlagPrefix = 'feature_flag_';
