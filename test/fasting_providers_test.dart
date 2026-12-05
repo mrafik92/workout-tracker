@@ -99,6 +99,35 @@ void main() {
       },
     );
 
+    test(
+      'a fast started after the last clock tick shows at once (regression)',
+      () async {
+        // The last minute tick was 30 s ago; the next is 30 s away.
+        container.dispose();
+        container = ProviderContainer(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            fastingClockProvider.overrideWith(
+              (ref) => Stream.value(
+                DateTime.now().subtract(const Duration(seconds: 30)),
+              ),
+            ),
+          ],
+        );
+        await container
+            .read(featureFlagsProvider.notifier)
+            .setEnabled(AppFeature.fasting, true);
+        expect(await settle(fastingNowProvider), isA<FastingOff>());
+        await db.fastingDao.startFast(
+          startedAt: DateTime.now(),
+          targetMinutes: 16 * 60,
+          protocol: '16_8',
+        );
+        // No minute tick in between: the new fast must still read as running.
+        expect(await settle(fastingNowProvider), isA<FastingActive>());
+      },
+    );
+
     test('reports the running fast once the flag is on', () async {
       await container
           .read(featureFlagsProvider.notifier)

@@ -1035,7 +1035,7 @@ class GoalsFastingSection extends ConsumerWidget {
     final c = context.colors;
     final spans = ref.watch(fastSpansProvider).valueOrNull ?? const [];
     final logs = ref.watch(fastDayLogsProvider).valueOrNull ?? const [];
-    final now = ref.watch(fastingClockProvider).valueOrNull ?? DateTime.now();
+    final now = watchFastingNowIn(ref);
     final streak = FastingCalculations.streak(spans, logs, schedule, now);
     final lastSeven = _lastSevenDays(spans, logs, schedule, now);
     final done = lastSeven.where((d) => d).length;

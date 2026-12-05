@@ -47,6 +47,7 @@ void main() {
         databaseProvider.overrideWithValue(db),
         // A fixed minute: no ticking timer in tests.
         fastingClockProvider.overrideWith((ref) => Stream.value(now)),
+        fastingTimeSourceProvider.overrideWithValue(() => now),
       ],
     );
     await container
