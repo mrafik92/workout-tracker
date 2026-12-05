@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../database/app_database.dart';
+import '../database/daos/challenges_dao.dart';
 import '../models/exercise_tracking_mode.dart';
 import 'database_provider.dart';
 import 'exercise_providers.dart';
@@ -202,3 +203,53 @@ final completedChallengesProvider =
     return out;
   });
 });
+
+/// One challenge attempt in the History list, with the view data of its
+/// challenge (all of its attempts, no milestones) for formatting and for
+/// "best" / "target met".
+class ChallengeAttemptHistoryEntry {
+  final ChallengeAttempt attempt;
+  final ChallengeViewData challenge;
+
+  const ChallengeAttemptHistoryEntry({
+    required this.attempt,
+    required this.challenge,
+  });
+
+  bool get isBest => challenge.bestAttempt?.id == attempt.id;
+  bool get metTarget => challenge.isTargetMetBy(attempt);
+}
+
+/// Every challenge attempt, newest first, for Hub → History.
+final challengeAttemptHistoryProvider =
+    StreamProvider<List<ChallengeAttemptHistoryEntry>>((ref) {
+      return ref
+          .watch(databaseProvider)
+          .challengesDao
+          .watchAttemptHistory()
+          .map(buildChallengeAttemptHistory);
+    });
+
+/// Groups joined attempt rows (newest first) by challenge so each entry can
+/// tell whether it is that challenge's best attempt.
+List<ChallengeAttemptHistoryEntry> buildChallengeAttemptHistory(
+  List<ChallengeAttemptWithChallenge> rows,
+) {
+  final byChallenge = <int, List<ChallengeAttempt>>{};
+  for (final r in rows) {
+    (byChallenge[r.challenge.id] ??= []).add(r.attempt);
+  }
+  final views = <int, ChallengeViewData>{};
+  return [
+    for (final r in rows)
+      ChallengeAttemptHistoryEntry(
+        attempt: r.attempt,
+        challenge: views[r.challenge.id] ??= ChallengeViewData(
+          challenge: r.challenge,
+          exercise: r.exercise,
+          attempts: byChallenge[r.challenge.id]!,
+          milestones: const [],
+        ),
+      ),
+  ];
+}

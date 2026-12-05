@@ -46,6 +46,40 @@ class ChallengesDao extends DatabaseAccessor<AppDatabase>
             ]))
           .get();
 
+  /// Every attempt across all challenges, newest first, with its challenge
+  /// and exercise, for the History list. Re-emits when any of the three
+  /// tables changes.
+  Stream<List<ChallengeAttemptWithChallenge>> watchAttemptHistory() {
+    final exercises = attachedDatabase.exercises;
+    final query =
+        select(challengeAttempts).join([
+          innerJoin(
+            challenges,
+            challenges.id.equalsExp(challengeAttempts.challengeId),
+          ),
+          innerJoin(exercises, exercises.id.equalsExp(challenges.exerciseId)),
+        ])..orderBy([
+          OrderingTerm(
+            expression: challengeAttempts.date,
+            mode: OrderingMode.desc,
+          ),
+          OrderingTerm(
+            expression: challengeAttempts.id,
+            mode: OrderingMode.desc,
+          ),
+        ]);
+    return query.watch().map(
+      (rows) => [
+        for (final r in rows)
+          ChallengeAttemptWithChallenge(
+            attempt: r.readTable(challengeAttempts),
+            challenge: r.readTable(challenges),
+            exercise: r.readTable(exercises),
+          ),
+      ],
+    );
+  }
+
   Stream<List<ChallengeMilestone>> watchMilestonesForChallenge(
           int challengeId) =>
       (select(challengeMilestones)
@@ -94,4 +128,17 @@ class ChallengesDao extends DatabaseAccessor<AppDatabase>
 
   Future<void> deleteChallenge(int challengeId) =>
       (delete(challenges)..where((c) => c.id.equals(challengeId))).go();
+}
+
+/// One row of [ChallengesDao.watchAttemptHistory].
+class ChallengeAttemptWithChallenge {
+  final ChallengeAttempt attempt;
+  final Challenge challenge;
+  final Exercise exercise;
+
+  const ChallengeAttemptWithChallenge({
+    required this.attempt,
+    required this.challenge,
+    required this.exercise,
+  });
 }
