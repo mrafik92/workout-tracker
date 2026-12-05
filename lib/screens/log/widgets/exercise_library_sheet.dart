@@ -10,6 +10,7 @@ import '../../../utils/constants.dart';
 import '../../../utils/exercise_deduplicator.dart';
 import '../../settings/widgets/muscle_assignment_sheet.dart';
 
+import '../../../widgets/exercise_media.dart';
 import '../../../widgets/ui/ui.dart';
 
 class ExerciseLibrarySheet extends ConsumerStatefulWidget {
@@ -147,6 +148,7 @@ class _ExerciseLibrarySheetState extends ConsumerState<ExerciseLibrarySheet> {
                                   'volume until assigned.'
                             : null,
                         child: ListRow(
+                          leading: ExerciseMedia.thumbnail(exercise: ex),
                           title: ex.name,
                           subtitle: unmapped
                               ? '${ex.mode.shortLabel} · muscles not set'

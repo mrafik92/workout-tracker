@@ -35,4 +35,12 @@ class Exercises extends Table with SyncColumnsMixin {
   // Schema v28: global library exercises are never hard-deleted; retired items
   // set deprecated = true so past history remains intact.
   BoolColumn get deprecated => boolean().withDefault(const Constant(false))();
+  // Schema v29 (exercise figures, docs/specs/2026-12-04-exercise-motion.md):
+  // for a custom exercise, the canonicalKey of the catalog exercise whose
+  // figure it shows ("Moves like"). Null shows its own (catalog) figure.
+  TextColumn get motionKey => text().nullable()();
+  // Schema v29: file name of an image or GIF the athlete attached, stored in
+  // the app documents' exercise_media/ folder. Device-local: the file is not
+  // synced. Takes precedence over the figure.
+  TextColumn get mediaFile => text().nullable()();
 }

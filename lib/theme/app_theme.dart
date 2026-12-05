@@ -152,6 +152,28 @@ class AppColors extends ThemeExtension<AppColors> {
   /// current one in a small bar chart.
   Color get accentDim => Color.lerp(accent, surfaceHigh, 0.55)!;
 
+  /// Exercise figure (MotionFigure), drawn on a [surfaceHigh] inset: the
+  /// near-side limbs are [text], the far side recedes toward the inset, and
+  /// equipment sits quietly between the two. Target limbs use [accent]
+  /// (near) and [accentDim] (far).
+  Color get figureFar => Color.lerp(text, surfaceHigh, 0.55)!;
+  Color get figureProp => Color.lerp(textFaint, surfaceHigh, 0.15)!;
+  Color get figurePropFill => Color.lerp(surfaceHigh, textFaint, 0.32)!;
+
+  /// The room around a figure: the wall is the [surfaceHigh] inset itself,
+  /// the floor a step darker, with faint seams, a skirting strip, and a
+  /// flat contact shadow under the body. Flat tones only.
+  bool get _darkInset => surfaceHigh.computeLuminance() < 0.3;
+  Color get figureFloor => _darkInset
+      ? Color.lerp(surfaceHigh, background, 0.55)!
+      : Color.lerp(surfaceHigh, textFaint, 0.16)!;
+  Color get figureSkirting => Color.lerp(surfaceHigh, figureFloor, 0.6)!;
+  Color get figureSeam => Color.lerp(figureFloor, textFaint, 0.14)!;
+  Color get figureShadow => _darkInset
+      ? Color.lerp(figureFloor, const Color(0xFF000000), 0.3)!
+      : Color.lerp(figureFloor, textFaint, 0.3)!;
+  Color get figureWallSeam => Color.lerp(surfaceHigh, textFaint, 0.1)!;
+
   /// Volume as a single-hue ramp: [accent] in three steps over
   /// [surfaceHigh] (low, mid, high). Used by the anatomical body map; an
   /// untrained muscle stays [surfaceHigh].

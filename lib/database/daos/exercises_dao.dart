@@ -107,6 +107,30 @@ class ExercisesDao extends DatabaseAccessor<AppDatabase>
           .write(entry.copyWith(updatedAt: Value(DateTime.now().toUtc())))
           .then((rows) => rows > 0);
 
+  /// One exercise by id, archived or not; null if it does not exist.
+  Future<Exercise?> getExercise(int id) =>
+      (select(exercises)..where((e) => e.id.equals(id))).getSingleOrNull();
+
+  /// [getExercise] as a stream, so a screen follows edits to its figure.
+  Stream<Exercise?> watchExercise(int id) =>
+      (select(exercises)..where((e) => e.id.equals(id))).watchSingleOrNull();
+
+  /// Sets what an exercise shows as its figure (schema v29): [motionKey]
+  /// borrows a catalog exercise's figure, [mediaFile] names an attached
+  /// image in exercise_media/. Pass `Value(null)` to clear one; leave a
+  /// field absent to keep it.
+  Future<bool> setExerciseMedia(
+    int id, {
+    Value<String?> motionKey = const Value.absent(),
+    Value<String?> mediaFile = const Value.absent(),
+  }) => updateExercise(
+    ExercisesCompanion(
+      id: Value(id),
+      motionKey: motionKey,
+      mediaFile: mediaFile,
+    ),
+  );
+
   /// Deprecated: throws a foreign-key constraint error if the exercise has
   /// logged history, is used in a program template, or has a note (see
   /// sets_table.dart/wod_template_exercises_table.dart/exercise_notes_table.dart

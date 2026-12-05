@@ -101,7 +101,7 @@ class AppDatabase extends _$AppDatabase {
   ];
 
   @override
-  int get schemaVersion => 28;
+  int get schemaVersion => 29;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -659,6 +659,25 @@ class AppDatabase extends _$AppDatabase {
           }
           if (from < 28) {
             await _migrateToV28(m);
+          }
+          if (from < 29) {
+            // Exercise figures: "Moves like" and an attached image/GIF.
+            final tables = await customSelect(
+              "SELECT name FROM sqlite_master WHERE type='table'",
+            ).get();
+            final tableNames =
+                tables.map((r) => r.read<String>('name')).toSet();
+            if (tableNames.contains('exercises')) {
+              final cols =
+                  await customSelect('PRAGMA table_info(exercises)').get();
+              final colNames = cols.map((r) => r.read<String>('name')).toSet();
+              if (!colNames.contains('motion_key')) {
+                await m.addColumn(exercises, exercises.motionKey);
+              }
+              if (!colNames.contains('media_file')) {
+                await m.addColumn(exercises, exercises.mediaFile);
+              }
+            }
           }
           if (from >= 3 && from < 8) {
             final cols = await customSelect(

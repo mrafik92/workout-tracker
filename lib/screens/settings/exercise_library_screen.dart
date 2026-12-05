@@ -1,19 +1,27 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:drift/drift.dart' show Value;
+import 'package:image_picker/image_picker.dart';
+import '../../data/exercise_motions.dart';
 import '../../database/app_database.dart';
 import '../../database/daos/exercises_dao.dart' show ExerciseDeleteOutcome;
 import '../../models/exercise_muscle_seed.dart';
 import '../../models/exercise_tracking_mode.dart';
 import '../../providers/challenges_providers.dart';
 import '../../providers/database_provider.dart';
+import '../../providers/exercise_media_provider.dart';
 import '../../providers/exercise_providers.dart';
 import '../../providers/home_providers.dart';
 import '../../providers/muscle_volume_provider.dart';
 import '../../providers/next_workout_provider.dart';
 import '../../utils/constants.dart';
 import '../../utils/exercise_deduplicator.dart';
+import '../../widgets/exercise_media.dart';
 import '../../widgets/ui/ui.dart';
+import '../records/widgets/lift_picker_sheet.dart';
+import 'widgets/exercise_figure_field.dart';
 import 'widgets/exercise_library_row.dart';
 import 'widgets/muscle_assignment_sheet.dart';
 
@@ -102,6 +110,12 @@ class _ExerciseLibraryScreenState extends ConsumerState<ExerciseLibraryScreen> {
     ExerciseTrackingMode trackingMode =
         existing?.mode ?? ExerciseTrackingMode.weightedReps;
     List<ExerciseMuscleSeed> assignments = List.from(initialAssignments);
+    // How it moves (schema v29). Only custom exercises choose; a picked
+    // picture is copied into the media store on save.
+    final custom = existing == null || existing.canonicalKey == null;
+    String? movesLike = existing?.motionKey;
+    String? pickedPath;
+    var dropPicture = false;
 
     await showAppSheet<void>(
       context,
@@ -146,7 +160,93 @@ class _ExerciseLibraryScreenState extends ConsumerState<ExerciseLibraryScreen> {
               exerciseId = existing.id;
             }
             await dao.setMusclesForExercise(exerciseId, assignments);
+            if (custom) {
+              final old = existing?.mediaFile;
+              var media = dropPicture ? null : old;
+              if (pickedPath != null) {
+                final store = await ref.read(exerciseMediaStoreProvider.future);
+                final saved = await dao.getExercise(exerciseId);
+                media = await store.import(pickedPath!, saved!.syncId);
+              }
+              if (old != null && media != old) {
+                final store = await ref.read(exerciseMediaStoreProvider.future);
+                await store.delete(old);
+              }
+              await dao.setExerciseMedia(
+                exerciseId,
+                motionKey: Value(movesLike),
+                mediaFile: Value(media),
+              );
+            }
             if (ctx.mounted) Navigator.pop(ctx);
+          }
+
+          final keptPicture = dropPicture ? null : existing?.mediaFile;
+          final movesLikeName = movesLike == null
+              ? null
+              : all
+                        .where((e) => e.canonicalKey == movesLike)
+                        .firstOrNull
+                        ?.name ??
+                    movesLike;
+
+          Future<void> pickMovesLike() async {
+            FocusManager.instance.primaryFocus?.unfocus();
+            final catalog = [
+              for (final e in all)
+                if (e.canonicalKey != null &&
+                    !e.deprecated &&
+                    motionForKey(e.canonicalKey) != null)
+                  e,
+            ];
+            final picked = await showAppSheet<Exercise>(
+              ctx,
+              builder: (_) => LiftPickerSheet(
+                title: 'Moves like',
+                search: (q) => [
+                  for (final e in catalog)
+                    if (matchesExerciseSearch(e.name, q)) e,
+                ],
+                subtitleFor: (e) => e.category,
+                goalFor: (_) => null,
+                addMarker: false,
+              ),
+            );
+            if (picked != null) {
+              setSheetState(() => movesLike = picked.canonicalKey);
+            }
+          }
+
+          Future<void> attachPicture() async {
+            FocusManager.instance.primaryFocus?.unfocus();
+            try {
+              final file = await ImagePicker().pickImage(
+                source: ImageSource.gallery,
+              );
+              if (file != null) setSheetState(() => pickedPath = file.path);
+            } catch (e) {
+              if (ctx.mounted) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  SnackBar(content: Text('Could not open your photos: $e')),
+                );
+              }
+            }
+          }
+
+          Future<void> removePicture() async {
+            final ok = await showAppConfirm(
+              ctx,
+              title: 'Remove picture?',
+              message: 'The exercise will show its figure instead.',
+              confirmLabel: 'Remove',
+              destructive: true,
+            );
+            if (ok == true) {
+              setSheetState(() {
+                pickedPath = null;
+                dropPicture = true;
+              });
+            }
           }
 
           return AppSheet(
@@ -168,6 +268,21 @@ class _ExerciseLibraryScreenState extends ConsumerState<ExerciseLibraryScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: AppSpace.lg,
               children: [
+                ExerciseFigureField(
+                  custom: custom,
+                  preview: ExerciseMedia.raw(
+                    label: nameController.text,
+                    motionKey: custom ? movesLike : existing.canonicalKey,
+                    mediaFile: keptPicture,
+                    file: pickedPath == null ? null : File(pickedPath!),
+                  ),
+                  movesLikeName: movesLikeName,
+                  hasPicture: pickedPath != null || keptPicture != null,
+                  onPickMovesLike: pickMovesLike,
+                  onClearMovesLike: () => setSheetState(() => movesLike = null),
+                  onAttachPicture: attachPicture,
+                  onRemovePicture: removePicture,
+                ),
                 LabeledField(
                   label: 'Name',
                   child: TextField(
