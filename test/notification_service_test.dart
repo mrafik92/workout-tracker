@@ -169,6 +169,58 @@ void main() {
     );
   });
 
+  test('the fixed IDs are the workout, rest, weigh-in and fasting ones', () {
+    expect(NotificationService.fixedNotificationIds, {
+      2001,
+      NotificationService.restAlertNotifId, // 2002
+      NotificationService.weighInReminderId, // 3001
+      NotificationService.fastGoalReachedId, // 3002
+      NotificationService.fastStartReminderId, // 3003
+    });
+    expect(NotificationService.fastGoalReachedId, 3002);
+    expect(NotificationService.fastStartReminderId, 3003);
+  });
+
+  test('fasting notifications schedule on their own channel', () async {
+    await NotificationService.scheduleFastGoalReached(
+      at: DateTime.now().add(const Duration(hours: 3)),
+      targetLabel: '16 h',
+    );
+    await NotificationService.scheduleFastStartReminder(minuteOfDay: 1200);
+
+    final scheduled = calls.where((c) => c.method == 'zonedSchedule').toList();
+    final byId = {
+      for (final c in scheduled) (c.arguments as Map)['id'] as int: c,
+    };
+    final goal = byId[3002]!.arguments as Map;
+    expect(goal['title'], 'Fast goal reached');
+    expect(goal['body'], "16 h fast done. End it whenever you're ready.");
+    expect(
+      (goal['platformSpecifics'] as Map)['channelId'],
+      'fasting_reminders',
+    );
+    final start = byId[3003]!.arguments as Map;
+    expect(
+      (start['platformSpecifics'] as Map)['channelId'],
+      'fasting_reminders',
+    );
+    expect(start['matchDateTimeComponents'], DateTimeComponents.time.index);
+
+    // A goal already passed is cancelled, not scheduled in the past.
+    calls.clear();
+    await NotificationService.scheduleFastGoalReached(
+      at: DateTime.now().subtract(const Duration(minutes: 1)),
+      targetLabel: '16 h',
+    );
+    expect(calls.where((c) => c.method == 'zonedSchedule'), isEmpty);
+    expect(
+      calls.where(
+        (c) => c.method == 'cancel' && (c.arguments as Map)['id'] == 3002,
+      ),
+      isNotEmpty,
+    );
+  });
+
   test('reminder IDs never collide across tasks, kinds, slots or fixed IDs',
       () {
     // Regression (#40): task 1 on Mondays and task 11 daily both used ID 11;
