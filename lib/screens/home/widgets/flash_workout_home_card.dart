@@ -7,6 +7,7 @@ import '../../../database/app_database.dart';
 import '../../../providers/flash_workouts_providers.dart';
 import '../../../services/notification_service.dart';
 import '../../../widgets/glass_route.dart';
+import '../../../widgets/session_route.dart';
 import '../../../widgets/ui/ui.dart';
 import '../../log/active_session_screen.dart';
 import '../../settings/wod_exercise_setup_screen.dart';
@@ -72,7 +73,10 @@ class _FlashWorkoutRowState extends ConsumerState<FlashWorkoutRow> {
     }
     unawaited(HapticFeedback.mediumImpact());
     await Navigator.of(context).push(
-      glassRoute(ActiveSessionScreen(result: result, autoResume: _hasProgress)),
+      sessionRoute(
+        ActiveSessionScreen(result: result, autoResume: _hasProgress),
+        origin: globalRectOf(context),
+      ),
     );
     await _checkProgress();
   }
