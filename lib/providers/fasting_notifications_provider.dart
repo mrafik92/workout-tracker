@@ -16,7 +16,9 @@ import 'fasting_providers.dart';
 /// provider listened to for the app's life (`runAppStartup` in `main.dart`).
 ///
 /// - 3002, fast goal reached: at `startedAt + target` of the running fast,
-///   while that is still in the future; cancelled otherwise.
+///   while that is still in the future. Once the goal has passed and the fast
+///   is still running, a delivered alert is left in the tray and only a
+///   still-pending one is cancelled. Cancelled when no fast is running.
 /// - 3003, fast starts: daily at the schedule's start time when reminders
 ///   are on, a timed protocol is set and no fast is running; cancelled
 ///   otherwise.
@@ -31,12 +33,17 @@ class FastingNotificationPlan {
   /// The running fast's target ("16 h") for the alert's text.
   final String? targetLabel;
 
+  /// True when the running fast is past its goal: leave 3002 as it is
+  /// (fired, possibly still in the tray) rather than cancel it.
+  final bool keepGoalReached;
+
   /// The daily start reminder's minute of day, or null to cancel it.
   final int? startReminderMinuteOfDay;
 
   const FastingNotificationPlan({
     this.goalReachedAt,
     this.targetLabel,
+    this.keepGoalReached = false,
     this.startReminderMinuteOfDay,
   });
 
@@ -48,16 +55,22 @@ class FastingNotificationPlan {
       other is FastingNotificationPlan &&
       other.goalReachedAt == goalReachedAt &&
       other.targetLabel == targetLabel &&
+      other.keepGoalReached == keepGoalReached &&
       other.startReminderMinuteOfDay == startReminderMinuteOfDay;
 
   @override
-  int get hashCode =>
-      Object.hash(goalReachedAt, targetLabel, startReminderMinuteOfDay);
+  int get hashCode => Object.hash(
+    goalReachedAt,
+    targetLabel,
+    keepGoalReached,
+    startReminderMinuteOfDay,
+  );
 
   @override
   String toString() =>
       'FastingNotificationPlan(goalReachedAt: $goalReachedAt, '
       'targetLabel: $targetLabel, '
+      'keepGoalReached: $keepGoalReached, '
       'startReminderMinuteOfDay: $startReminderMinuteOfDay)';
 }
 
@@ -82,11 +95,14 @@ FastingNotificationPlan planFastingNotifications({
 
   DateTime? goalAt;
   String? label;
+  var keepGoal = false;
   if (openFast != null && openFast.endedAt == null) {
     final at = openFast.startedAt.add(openFast.target);
     if (at.isAfter(now)) {
       goalAt = at;
       label = fastTargetLabel(openFast.targetMinutes);
+    } else {
+      keepGoal = true;
     }
   }
 
@@ -102,6 +118,7 @@ FastingNotificationPlan planFastingNotifications({
   return FastingNotificationPlan(
     goalReachedAt: goalAt,
     targetLabel: label,
+    keepGoalReached: keepGoal,
     startReminderMinuteOfDay: remind ? startMinute : null,
   );
 }
@@ -148,7 +165,12 @@ Future<void> applyFastingNotificationPlan(FastingNotificationPlan plan) {
 Future<void> _apply(FastingNotificationPlan plan) async {
   try {
     final goalAt = plan.goalReachedAt;
-    if (goalAt == null) {
+    if (plan.keepGoalReached) {
+      // Past the goal with the fast still running. A delivered alert stays
+      // in the tray; one still pending (the fast was edited to start
+      // earlier) would fire late, so it goes.
+      await NotificationService.cancelFastGoalReachedIfPending();
+    } else if (goalAt == null) {
       await NotificationService.cancelFastGoalReached();
     } else {
       await NotificationService.scheduleFastGoalReached(

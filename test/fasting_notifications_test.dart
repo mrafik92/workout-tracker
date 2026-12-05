@@ -96,18 +96,18 @@ void main() {
         ),
       ),
       (
-        name: 'fast past its goal: goal cancelled, no start reminder',
+        name: 'fast past its goal: goal kept, no start reminder',
         flagOn: true,
         schedule: timedSchedule,
         openFast: fast(startedAt: now.subtract(const Duration(hours: 17))),
-        expected: FastingNotificationPlan.none,
+        expected: const FastingNotificationPlan(keepGoalReached: true),
       ),
       (
         name: 'goal exactly now counts as passed',
         flagOn: true,
         schedule: null,
         openFast: fast(startedAt: now.subtract(const Duration(hours: 16))),
-        expected: FastingNotificationPlan.none,
+        expected: const FastingNotificationPlan(keepGoalReached: true),
       ),
       (
         name: 'fast without a schedule still gets its goal alert',
@@ -263,6 +263,19 @@ void main() {
         now: realNow,
       );
       expect(_notifications.scheduled.containsKey(_goal), isFalse);
+    });
+
+    test('a fast past its goal leaves a delivered 3002 in the tray', () async {
+      // Nothing pending: the alert already fired and sits in the tray.
+      await syncFastingNotifications(
+        flagOn: true,
+        schedule: null,
+        openFast: fast(
+          startedAt: realNow.subtract(const Duration(hours: 17)),
+        ),
+        now: realNow,
+      );
+      expect(_notifications.cancelled, isNot(contains(_goal)));
     });
 
     test('syncs apply in order even when called without awaiting', () async {
@@ -487,6 +500,15 @@ class _RecordingNotifications extends AndroidFlutterLocalNotificationsPlugin {
       details: notificationDetails,
       match: matchDateTimeComponents,
     );
+  }
+
+  @override
+  Future<List<PendingNotificationRequest>> pendingNotificationRequests() async {
+    _maybeFail();
+    return [
+      for (final e in scheduled.entries)
+        PendingNotificationRequest(e.key, e.value.title, e.value.body, null),
+    ];
   }
 
   @override

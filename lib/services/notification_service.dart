@@ -828,6 +828,25 @@ class NotificationService {
     }
   }
 
+  /// Cancels the goal-reached alert (ID 3002) only while it is still
+  /// pending. Once it has fired it is left alone, so cancelling never sweeps
+  /// a delivered alert out of the tray.
+  static Future<void> cancelFastGoalReachedIfPending() async {
+    try {
+      if (!_initialized) {
+        await init();
+      }
+      final pending = await _plugin.pendingNotificationRequests();
+      if (pending.any((r) => r.id == fastGoalReachedId)) {
+        await _plugin.cancel(fastGoalReachedId);
+      }
+    } catch (e) {
+      debugPrint(
+        'NotificationService.cancelFastGoalReachedIfPending failed: $e',
+      );
+    }
+  }
+
   /// Schedules the daily "fast starts" reminder (ID 3003) at [minuteOfDay]
   /// minutes after local midnight, replacing any earlier one. Returns null
   /// on success, or an error string.
