@@ -1140,17 +1140,33 @@ class _GalleryBodyState extends State<_GalleryBody> {
             TileRow(
               start: StatTile(
                 icon: Icons.trending_up_rounded,
+                title: 'Overload',
                 value: '9 / 9',
                 label: 'Lifts progressed',
-                trailing: Delta.of(25, suffix: '%'),
+                status: Delta.of(25, suffix: '% vs week 1'),
                 onTap: () => _snack('Overload'),
               ),
               end: StatTile(
                 icon: Icons.monitor_weight_outlined,
+                title: 'Bodyweight',
                 value: '70.2',
                 unit: 'kg',
                 label: 'Goal 66 kg',
                 onTap: () => _snack('Bodyweight'),
+              ),
+            ),
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TileHeader(
+                    icon: Icons.star_rounded,
+                    color: context.colors.gold,
+                    title: 'Personal records',
+                  ),
+                  const SizedBox(height: AppSpace.md),
+                  Text('Back Squat · 100 kg × 5', style: context.type.body),
+                ],
               ),
             ),
           ],

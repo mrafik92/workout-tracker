@@ -25,7 +25,8 @@ class WeeklyPRCard extends ConsumerWidget {
   }
 }
 
-/// The card's content: a gold count badge and plain name / set rows. Shows
+/// The card's content: a [TileHeader] like the tiles above it (gold star,
+/// "Personal records"), then plain name / set rows in gold. Shows
 /// [collapsedCount] rows, then "Show all N" expands the list in place.
 class WeeklyPRList extends StatefulWidget {
   const WeeklyPRList({super.key, required this.prs, this.collapsedCount = 3});
@@ -51,13 +52,16 @@ class _WeeklyPRListState extends State<WeeklyPRList> {
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: AppSpace.sm,
       children: [
-        CardHeader(
-          label: 'Personal records',
-          trailing: StatusBadge.pr(label: '${prs.length}'),
+        TileHeader(
+          icon: Icons.star_rounded,
+          color: context.colors.gold,
+          title: 'Personal records',
         ),
-        for (final pr in shown)
+        // The same step from header to content as the tiles above.
+        const SizedBox(height: AppSpace.md),
+        for (final (i, pr) in shown.indexed) ...[
+          if (i > 0) const SizedBox(height: AppSpace.sm),
           Row(
             children: [
               Expanded(
@@ -78,12 +82,15 @@ class _WeeklyPRListState extends State<WeeklyPRList> {
               ),
             ],
           ),
-        if (canCollapse)
+        ],
+        if (canCollapse) ...[
+          const SizedBox(height: AppSpace.xs),
           TextAction(
             label: _expanded ? 'Show less' : 'Show all ${prs.length}',
             dense: true,
             onPressed: () => setState(() => _expanded = !_expanded),
           ),
+        ],
       ],
     );
   }
