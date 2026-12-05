@@ -88,6 +88,8 @@ void main() {
         ),
       ),
     );
+    // Past the count-up and the fades (no settle: "Saving…" spins).
+    await tester.pump(FinishView.revealDuration);
   }
 
   testWidgets('shows the stats, volume change and exercise rows', (

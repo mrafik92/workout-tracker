@@ -2635,6 +2635,12 @@ String _finishStat(WidgetTester tester, String label) {
   final column = find
       .ancestor(of: find.text(label), matching: find.byType(Column))
       .first;
+  // The numeral counts up from zero (R5); read the value it ends on.
+  final count = find.descendant(of: column, matching: find.byType(CountUp));
+  if (count.evaluate().isNotEmpty) {
+    final c = tester.widget<CountUp>(count.first);
+    return c.format(c.value);
+  }
   final texts = tester.widgetList<Text>(
     find.descendant(of: column, matching: find.byType(Text)),
   );
