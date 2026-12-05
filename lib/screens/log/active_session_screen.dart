@@ -2572,7 +2572,6 @@ class _ActiveSessionScreenState extends ConsumerState<ActiveSessionScreen>
       context: resume ? _pausedLine() : _readyContextLine(),
       title: wod.name,
       stats: stats,
-      focus: resume ? null : _s.readyFocusLine,
       items: [for (var i = 0; i < _s.items.length; i++) _readyItem(i)],
       primaryLabel: resume ? 'Resume' : 'Start',
       primarySubLabel:

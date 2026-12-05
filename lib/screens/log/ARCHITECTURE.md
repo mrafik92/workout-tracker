@@ -241,10 +241,10 @@ the screen moves it and runs the timers. What each stage shows:
 ## Ready
 
 Ready (`SessionStage.ready`, `ReadyView`) is the first stage: context line,
-title, exercises / sets / "Minutes, about", the focus line, one `PlanRow`
+title, exercises / sets / "Minutes, about", one `PlanRow`
 per exercise with its change marker, and Start in Done's place with
 "First: …" under it. The rules are pure controller functions
-(`readyFocusLine`, `markerFor`, `readySummary`, `readyFirstLine`,
+(`markerFor`, `readySummary`, `readyFirstLine`,
 `resumeLine`, `estimateMinutes`). **Before Start nothing is saved, notified
 or logged and no coaching note pops** (`_onReady` gates `_saveProgress`,
 `_updateNotification` and the coaching note); the wake lock is held. Edit
@@ -277,8 +277,8 @@ Every animation is a cut when `MediaQuery.disableAnimationsOf` is true
 - **Views**: numerals roll their changed digits (`RollingNumeral` in
   `NumeralStepper`); Finish counts up (`CountUp`); the new-best headline
   swells once (`RestView.newBestSwellDelay` = `rise`, so it waits for the
-  flood); Ready's rows arrive `stagger` apart and their figures play once
-  (`plays: 1`), the lead one looping.
+  flood); Ready's rows arrive `stagger` apart and their figures start
+  moving as they land and keep moving (a done row holds still).
 - The debug gallery's "Session motion" page plays each item on demand.
 
 ## The notification

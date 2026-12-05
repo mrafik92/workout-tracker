@@ -40,8 +40,7 @@ class ReadyFigureMotion {
   /// A row that has landed: one rep, then the still pose.
   static const once = ReadyFigureMotion._(true, 1);
 
-  /// The lead row (the first exercise, or the next one when resuming): it
-  /// keeps moving once it has landed.
+  /// A row that has landed: it keeps moving.
   static const loop = ReadyFigureMotion._(true, null);
 
   final bool animate;
@@ -155,8 +154,8 @@ class ReadyStat {
 /// **Arrival:** title and numerals are there at once; rows fade and rise
 /// [arrivalRise] px, [AppMotion.stagger] apart (at most
 /// [maxStaggered] staggered, the rest land with the last of those). As a
-/// row lands its figure is rebuilt with [ReadyFigureMotion.once], and the
-/// lead row's with [ReadyFigureMotion.loop]. The button works from the first
+/// row lands its figure is rebuilt with [ReadyFigureMotion.loop] and keeps
+/// moving (a done row's holds [ReadyFigureMotion.still]). The button works from the first
 /// frame. Under reduced motion every row is there at once, already landed.
 /// Rows added later (after "Edit plan") appear without arriving.
 class ReadyView extends StatefulWidget {
@@ -378,24 +377,11 @@ class _ReadyViewState extends State<ReadyView>
     final w = widget;
     final height = w._resume ? ReadyView.resumeRowHeight : ReadyView.rowHeight;
 
-    // The lead figure keeps moving: the next exercise when resuming, else
-    // the first exercise still to do.
-    final exercises = [
-      for (final item in w.items)
-        if (item.isCircuit) ...item.circuitExercises else item.exercise!,
-    ];
-    var lead = exercises.indexWhere((e) => e.state == ReadyRowState.next);
-    if (lead < 0) {
-      lead = exercises.indexWhere((e) => e.state == ReadyRowState.toDo);
-    }
-    var n = 0; // position in [exercises]
-
     final rows = <Widget Function(bool landed)>[];
     for (final item in w.items) {
       if (!item.isCircuit) {
         final e = item.exercise!;
-        final isLead = n++ == lead;
-        rows.add((landed) => _exerciseRow(e, landed, isLead, height));
+        rows.add((landed) => _exerciseRow(e, landed, height));
         continue;
       }
       rows.add(
@@ -414,14 +400,12 @@ class _ReadyViewState extends State<ReadyView>
         ),
       );
       for (final e in item.circuitExercises) {
-        final isLead = n++ == lead;
         rows.add(
           (landed) => Padding(
             padding: const EdgeInsets.only(left: AppSpace.xl),
             child: _exerciseRow(
               e,
               landed,
-              isLead,
               PlanRow.compactRowHeight,
               compact: true,
             ),
@@ -469,15 +453,14 @@ class _ReadyViewState extends State<ReadyView>
   Widget _exerciseRow(
     ReadyExercise e,
     bool landed,
-    bool lead,
     double height, {
     bool compact = false,
   }) {
-    final motion = !landed
+    // Every exercise still to do keeps moving once its row has landed; a
+    // done one (resume form) holds its still pose.
+    final motion = !landed || e.state == ReadyRowState.done
         ? ReadyFigureMotion.still
-        : lead
-        ? ReadyFigureMotion.loop
-        : ReadyFigureMotion.once;
+        : ReadyFigureMotion.loop;
     final Widget? trailing = switch (e.state) {
       ReadyRowState.next => const _NextLabel(),
       ReadyRowState.toDo when e.marker != null => _Marker(
