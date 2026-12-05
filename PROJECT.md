@@ -162,6 +162,13 @@ Create/toggle daily habit tasks shown on home.
 ### Bodyweight (`bodyweight_screen.dart`)
 Log and chart bodyweight over time.
 
+### Fasting (`lib/screens/fasting/`, behind Hub → Labs → Fasting)
+Timed fasts (16:8, 18:6, 20:4, OMAD, custom up to 72 h) with a live ring, and fast days (5:2 modified,
+water, time-restricted). A card on Today (first while a fast runs), a section on Progress → Goals, a Hub
+row, and the Fasting screen with history, streak and fasted-vs-fed training volume. Fasting feeds the
+weight-goal coach: fast days move calories within the week, fasted weigh-ins are left out of the trend,
+and "extra deficit" mode steepens the projection. Spec: `docs/specs/2026-12-05-fasting.md`.
+
 ---
 
 ## Providers (Riverpod)

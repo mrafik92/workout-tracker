@@ -110,8 +110,24 @@ lib/
 - **Notifications** (`NotificationService`): reminders are rescheduled from DB on every startup. Notification
   IDs are partitioned: each recurring reminder owns a block of 8 IDs (`base + 0` daily, `base + 1..7` per
   weekday) in its kind's range: supplements `1,000,000 + taskId * 8`, flash workouts
-  `100,000,000 + wodId * 8`. The fixed IDs are `2001` (workout), `2002` (rest) and `3001` (weigh-in). A new
-  reminder kind gets its own range; `notification_service_test.dart` checks that nothing collides.
+  `100,000,000 + wodId * 8`. The fixed IDs are `2001` (workout), `2002` (rest), `3001` (weigh-in), `3002`
+  (fast goal reached) and `3003` (fast starts). A new reminder kind gets its own range;
+  `notification_service_test.dart` checks that nothing collides. The two fasting IDs aren't scheduled from
+  screens: `fastingNotificationsProvider` watches the flag, schedule and open fast and re-syncs on any change.
+- **Feature flags** (`services/feature_flags.dart`): `AppFeature` values, stored in SharedPreferences as
+  `feature_flag_<name>`, off by default, switched in Hub → Labs (release builds too). Check one only through
+  `ref.watch(featureEnabledProvider(AppFeature.x))`. With a flag off, the app must behave exactly as it did
+  without the feature, including calculations; each flagged ticket has a test for that. Data and migrations
+  are not gated.
+- **Fasting** (schema v32, behind `AppFeature.fasting`, spec `docs/specs/2026-12-05-fasting.md`): timed fasts
+  live in `fasts` (one open fast at most, enforced in `FastingDao.startFast`), logged fast days in
+  `fasting_days` (one live row per local day), and the schedule in `user_profiles.fasting*` columns. All rules
+  are in the pure `utils/fasting_calculations.dart` over plain models (`models/fasting.dart`; rows map through
+  `daos/fasting_mappers.dart`). Don't re-derive them in screens. It feeds the weight-goal coach via an optional
+  `FastingContext` (null = identical to no fasting): fasted weigh-ins (a fast of 20 h or more, or a fast day)
+  drop out of the trend, fast days move calories inside a weekly budget (`rebank`) or add deficit (`extra`,
+  lose plans only), and sessions store `fastedMinutes` at their start. Live state reads the time through
+  `watchFastingNow`, not the minute clock's value.
 - **Startup must never hang.** Every non-DB step in `runAppStartup` is wrapped in try/catch with a timeout
   (fix for the "infinite spinner" bug, covered by `app_startup_resilience_test.dart` /
   `startup_migration_regression_test.dart`). Keep any new startup work inside that pattern.
