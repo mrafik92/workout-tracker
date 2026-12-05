@@ -3,6 +3,8 @@ import '../app_database.dart';
 import '../tables/sessions_table.dart';
 import '../tables/wod_templates_table.dart';
 import '../tables/program_phases_table.dart';
+import '../../models/fasting.dart';
+import '../../utils/fasting_calculations.dart' show kFastedVsFedWindowDays;
 
 part 'sessions_dao.g.dart';
 
@@ -181,6 +183,48 @@ class SessionsDao extends DatabaseAccessor<AppDatabase>
             programName: row.readTableOrNull(programs)?.name,
           );
         }).toList());
+  }
+
+  /// Fasted vs fed (fasting spec §5.4): every session of a workout template
+  /// in the last [days] days before [now], with its `fastedMinutes` and its
+  /// volume. Volume is the History / Finish definition, `SUM(weight_kg *
+  /// reps)` over the session's sets (see `SetsDao.getAllSessionStats`).
+  /// Sessions without a template are left out; a session with no sets has
+  /// volume 0.
+  Future<List<SessionVolumeSample>> fastedVsFedVolume({
+    int days = kFastedVsFedWindowDays,
+    DateTime? now,
+  }) async {
+    final end = now ?? DateTime.now();
+    final from = DateTime(
+      end.year,
+      end.month,
+      end.day - days,
+      end.hour,
+      end.minute,
+      end.second,
+    );
+    final rows = await customSelect(
+      'SELECT s.wod_template_id AS template_id, s.date AS date, '
+      '  s.fasted_minutes AS fasted_minutes, '
+      '  COALESCE(SUM(ws.weight_kg * ws.reps), 0.0) AS volume '
+      'FROM workout_sessions s '
+      'LEFT JOIN workout_sets ws ON ws.session_id = s.id '
+      'WHERE s.wod_template_id IS NOT NULL AND s.date >= ? AND s.date <= ? '
+      'GROUP BY s.id '
+      'ORDER BY s.date',
+      variables: [Variable<DateTime>(from), Variable<DateTime>(end)],
+      readsFrom: {workoutSessions, attachedDatabase.workoutSets},
+    ).get();
+    return [
+      for (final r in rows)
+        SessionVolumeSample(
+          templateId: r.read<int>('template_id'),
+          date: r.read<DateTime>('date'),
+          volume: r.read<double>('volume'),
+          fastedMinutes: r.read<int?>('fasted_minutes'),
+        ),
+    ];
   }
 
   /// Most recent session that used any WOD belonging to [phaseId].

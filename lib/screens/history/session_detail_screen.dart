@@ -6,7 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../database/app_database.dart';
 import '../../models/exercise_tracking_mode.dart';
 import '../../providers/database_provider.dart';
+import '../../providers/fasted_training_providers.dart';
 import '../../providers/session_providers.dart';
+import '../../services/feature_flags.dart';
 import '../../services/personal_record_detection.dart';
 import '../../utils/rir_conversion.dart';
 import '../../widgets/celebration_overlay.dart';
@@ -109,6 +111,9 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
   Widget build(BuildContext context) {
     final session = widget.session;
     final setsAsync = ref.watch(setsForSessionProvider(session.id));
+    final fasted = ref.watch(featureEnabledProvider(AppFeature.fasting))
+        ? session.fastedMinutes
+        : null;
 
     return GestureDetector(
       onTap: _clearPressed,
@@ -117,7 +122,10 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
           children: [
             ScreenHeader.pushed(
               title: session.workoutName,
-              meta: _formatDate(session.date),
+              meta: [
+                _formatDate(session.date),
+                if (fasted != null) fastedLabel(fasted),
+              ].join(' · '),
             ),
             Expanded(
               child: setsAsync.when(
