@@ -138,7 +138,13 @@ void main() {
     testWidgets('dark mode row toggles the theme', (tester) async {
       final container = await pump(tester, const SettingsScreen());
       expect(container.read(themeProvider).brightness, Brightness.dark);
-      await tester.tap(find.byType(Switch));
+      // Labs has switches too: tap the one on the Dark mode row.
+      await tester.tap(
+        find.descendant(
+          of: find.widgetWithText(ListRow, 'Dark mode'),
+          matching: find.byType(Switch),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(container.read(themeProvider).brightness, Brightness.light);
       await tester.tap(find.text('Dark mode'));
