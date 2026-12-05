@@ -16,6 +16,7 @@ import '../log/widgets/rest_view.dart';
 import '../log/widgets/rir_row.dart';
 import '../log/widgets/session_top_bar.dart';
 import '../log/widgets/set_up_view.dart';
+import '../log/widgets/stage_motion.dart';
 
 /// Debug-only catalogue of the UI kit (`lib/widgets/ui/`): every component
 /// in every state, with realistic content, so it can be judged on a device.
@@ -2208,6 +2209,25 @@ class SessionMotionPage extends StatelessWidget {
       action: 'Play again',
       builder: (context, run) => _PlayOnceDemo(key: ValueKey(run)),
     ),
+    SessionMotionItem(
+      title: 'Start',
+      detail: 'Chalk rises over Ready, the first Lift shows at full, the chalk '
+          'drains away',
+      builder: (context, run) => _StartRevealDemo(key: ValueKey(run)),
+    ),
+    SessionMotionItem(
+      title: 'Flood rise into Rest',
+      detail: 'The flood rises, then drains linearly; a 6 s rest still ends '
+          'at 6 s',
+      builder: (context, run) => _FloodRiseDemo(key: ValueKey(run)),
+    ),
+    SessionMotionItem(
+      title: 'View fade',
+      detail: 'A stage change fades the new view in; both flood copies on '
+          'one clock',
+      action: 'Next stage',
+      builder: (context, run) => _ViewFadeDemo(run: run),
+    ),
   ];
 
   @override
@@ -2223,20 +2243,24 @@ class SessionMotionPage extends StatelessWidget {
                 title: 'Session motion',
                 meta: 'Spec §5 · tap to play',
               ),
+              // Not lazy: every item is built (and plays) when the page opens.
               Expanded(
-                child: ListView(
+                child: SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(
                     AppSpace.gutter,
                     AppSpace.xs,
                     AppSpace.gutter,
                     AppSpace.xl,
                   ),
-                  children: [
-                    for (final item in items) ...[
-                      _SessionMotionTile(item: item),
-                      const SizedBox(height: AppSpace.cardGap),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final item in items) ...[
+                        _SessionMotionTile(item: item),
+                        const SizedBox(height: AppSpace.cardGap),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ],
@@ -2364,6 +2388,198 @@ class _PlayOnceDemo extends StatelessWidget {
         for (final key in const ['back_squats', 'pull_ups', 'deadlifts'])
           MotionFigure(motion: motionForKey(key)!, size: 64, plays: 1),
       ],
+    );
+  }
+}
+
+/// The frame the stage demos play in: a small slice of a session screen.
+class _StageDemoFrame extends StatelessWidget {
+  const _StageDemoFrame({required this.child});
+
+  final Widget child;
+
+  static const Size size = Size(240, 150);
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppRadius.control),
+      child: SizedBox.fromSize(size: size, child: child),
+    );
+  }
+}
+
+/// A stage's name in the session's numeral style, in the ink of its copy.
+class _StageWord extends StatelessWidget {
+  const _StageWord(this.word);
+
+  final String word;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Text(
+        word,
+        style: context.type.sessionStat.copyWith(
+          color: SessionInk.of(context).text,
+        ),
+      ),
+    );
+  }
+}
+
+/// Start (motion spec §5): the chalk rises over Ready (`rise`, `weight`),
+/// Lift takes its place at full, the chalk drains away (`settle`, `drain`).
+class _StartRevealDemo extends StatefulWidget {
+  const _StartRevealDemo({super.key});
+
+  @override
+  State<_StartRevealDemo> createState() => _StartRevealDemoState();
+}
+
+class _StartRevealDemoState extends State<_StartRevealDemo>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _chalk = AnimationController(vsync: this);
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_chalk.isAnimating || _started) return;
+    if (AppMotion.reduced(context)) {
+      _started = true;
+      return;
+    }
+    _chalk
+        .animateTo(1, duration: AppMotion.rise, curve: AppMotion.weight)
+        .then((_) {
+      if (!mounted) return;
+      setState(() => _started = true);
+      _chalk.animateTo(0, duration: AppMotion.settle, curve: AppMotion.drain);
+    });
+  }
+
+  @override
+  void dispose() {
+    _chalk.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _StageDemoFrame(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          StateFlood(
+            flood: null,
+            level: const AlwaysStoppedAnimation(0),
+            child: _StageWord(_started ? 'Lift' : 'Ready'),
+          ),
+          RevealCurtain(level: _chalk, color: context.floods.setUp.flood),
+        ],
+      ),
+    );
+  }
+}
+
+/// Done → Rest (motion spec §5): the flood rises from empty to full
+/// (`rise`, `weight`), then drains linearly to empty at the rest's end.
+class _FloodRiseDemo extends StatefulWidget {
+  const _FloodRiseDemo({super.key});
+
+  @override
+  State<_FloodRiseDemo> createState() => _FloodRiseDemoState();
+}
+
+class _FloodRiseDemoState extends State<_FloodRiseDemo>
+    with SingleTickerProviderStateMixin {
+  static const _rest = Duration(seconds: 6);
+
+  late final AnimationController _level = AnimationController(vsync: this);
+  bool _playing = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_playing) return;
+    _playing = true;
+    final rise = AppMotion.of(context, AppMotion.rise);
+    if (rise == Duration.zero) {
+      _level.value = 1;
+      _level.animateTo(0, duration: _rest, curve: Curves.linear);
+    } else {
+      _level.animateWith(
+        RiseThenDrain(from: 0, peak: 1, rise: rise, total: _rest),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _level.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _StageDemoFrame(
+      child: StateFlood(
+        flood: context.floods.rest,
+        level: _level,
+        child: const _StageWord('Rest'),
+      ),
+    );
+  }
+}
+
+/// A stage change (motion spec §5): the new view fades in (`quick`). Both
+/// copies under the flood read the one controller, so the seam at the level
+/// never shows.
+class _ViewFadeDemo extends StatefulWidget {
+  const _ViewFadeDemo({required this.run});
+
+  final int run;
+
+  @override
+  State<_ViewFadeDemo> createState() => _ViewFadeDemoState();
+}
+
+class _ViewFadeDemoState extends State<_ViewFadeDemo>
+    with SingleTickerProviderStateMixin {
+  static const _stages = ['Lift', 'Rest', 'Set up', 'Hold'];
+
+  late final AnimationController _fade =
+      AnimationController(vsync: this, value: 1, duration: AppMotion.quick);
+
+  @override
+  void didUpdateWidget(_ViewFadeDemo oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.run == widget.run) return;
+    if (AppMotion.reduced(context)) {
+      _fade.value = 1;
+    } else {
+      _fade.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _fade.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _StageDemoFrame(
+      child: StateFlood(
+        flood: context.floods.rest,
+        level: const AlwaysStoppedAnimation(0.5),
+        child: FadeTransition(
+          opacity: _fade,
+          child: _StageWord(_stages[widget.run % _stages.length]),
+        ),
+      ),
     );
   }
 }
