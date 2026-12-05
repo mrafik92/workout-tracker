@@ -371,6 +371,27 @@ class _GalleryBodyState extends State<_GalleryBody> {
           ),
         ),
         gap,
+        // RingTimer.large with a caption: the fasting hero, running and
+        // with its target reached (`complete` turns the arc green).
+        AppCard(
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              RingTimer.large(
+                progress: 14.3 / 16,
+                label: '14:20',
+                caption: 'of 16 h',
+              ),
+              RingTimer.large(
+                progress: 1,
+                label: '16:05',
+                caption: 'Goal reached',
+                complete: true,
+              ),
+            ],
+          ),
+        ),
+        gap,
         AppCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
