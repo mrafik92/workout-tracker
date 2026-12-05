@@ -4,17 +4,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../models/weight_goal_plan.dart';
 import '../../../providers/user_profile_provider.dart';
 import '../../../providers/weight_goal_providers.dart';
-import '../../../utils/weight_goal_calculations.dart';
 import '../../../widgets/glass_route.dart';
 import '../../../widgets/ui/ui.dart';
 import '../../weight/weight_goal_setup_screen.dart';
 import '../../weight/weight_hub_screen.dart';
 import '../../weight/widgets/weight_hub_cards.dart';
 
-/// Today's "Bodyweight" card (FR-027 – FR-030): latest weight, progress
-/// from the start weight to the goal and one line of what's next — or an
-/// inline empty state. Tapping anywhere opens the Weight Hub (or the goal
-/// setup when no goal is set).
+/// Today's bodyweight tile in "This week" (FR-027 – FR-030): the latest
+/// weight, the goal and the verdict, or a prompt to set a goal. Tapping
+/// opens the Weight Hub (or the goal setup when no goal is set), where the
+/// progress, the next weigh-in and the calories live.
 class WeightGoalCard extends ConsumerWidget {
   const WeightGoalCard({super.key});
 
@@ -26,101 +25,59 @@ class WeightGoalCard extends ConsumerWidget {
       ref.watch(userProfileProvider).valueOrNull,
     );
 
-    void open() => Navigator.of(context).push(
-      glassRoute(
-        vm.hasPlan ? const WeightHubScreen() : const WeightGoalSetupScreen(),
+    return WeightGoalTile(
+      vm: vm,
+      plan: plan,
+      missingAboutYou: missingAboutYou,
+      onTap: () => Navigator.of(context).push(
+        glassRoute(
+          vm.hasPlan ? const WeightHubScreen() : const WeightGoalSetupScreen(),
+        ),
       ),
-    );
-
-    return AppCard(
-      onTap: open,
-      child: vm.hasPlan
-          ? WeightGoalPlanBody(vm: vm, plan: plan)
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: AppSpace.sm,
-              children: [
-                const CardHeader(label: 'Bodyweight'),
-                if (missingAboutYou)
-                  EmptyState.inline(
-                    icon: Icons.flag_outlined,
-                    title: 'Finish your weight goal',
-                    message: 'Add your age and height to see your plan',
-                    action: TextAction(label: 'Add details', onPressed: open),
-                  )
-                else
-                  EmptyState.inline(
-                    icon: Icons.flag_outlined,
-                    title: 'Set your weight goal',
-                    message: 'Get a calorie target and coaching',
-                    action: TextAction(label: 'Set goal', onPressed: open),
-                  ),
-              ],
-            ),
     );
   }
 }
 
-/// The card's content when a goal is set, data in.
-class WeightGoalPlanBody extends StatelessWidget {
-  const WeightGoalPlanBody({super.key, required this.vm, required this.plan});
+/// The tile, data in.
+class WeightGoalTile extends StatelessWidget {
+  const WeightGoalTile({
+    super.key,
+    required this.vm,
+    required this.plan,
+    this.missingAboutYou = false,
+    this.onTap,
+  });
 
   final WeightGoalHomeViewModel vm;
   final WeightGoalPlan? plan;
+  final bool missingAboutYou;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final reached = vm.verdict == WeightGoalVerdict.goalReached;
-    final current = vm.latestWeightKg ?? vm.trendWeightKg;
-
-    final p = plan;
-    double? progress;
-    if (p != null && current != null) {
-      final span = p.startWeightKg - p.targetWeightKg;
-      if (span.abs() >= 0.1) {
-        progress = ((p.startWeightKg - current) / span).clamp(0.0, 1.0);
-      }
+    if (!vm.hasPlan) {
+      return StatTile(
+        icon: Icons.monitor_weight_outlined,
+        value: '—',
+        unit: 'kg',
+        label: missingAboutYou
+            ? 'Finish your weight goal'
+            : 'Set a weight goal',
+        onTap: onTap,
+      );
     }
-
-    final meta = [
-      if (p != null) 'Goal ${_kg(p.targetWeightKg)} kg',
-      if (reached)
-        'Choose your next goal'
-      else ...[
-        if (vm.weighInOverdue)
-          'Weigh-in due'
-        else if (vm.daysUntilNextWeighIn != null)
-          'Next weigh-in ${_inDays(vm.daysUntilNextWeighIn!)}'
-        else
-          'Log a weigh-in',
-        if (vm.todayCalories != null) '${vm.todayCalories!.round()} kcal today',
-      ],
-    ].join(' · ');
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: AppSpace.sm,
-      children: [
-        CardHeader(
-          label: 'Bodyweight',
-          trailing: WeightVerdictText(vm.verdict),
-        ),
-        StatBlock(
-          value: current != null ? current.toStringAsFixed(1) : '—',
-          unit: 'kg',
-        ),
-        if (progress != null) ProgressBar(value: progress),
-        Text(meta, style: context.type.meta),
-      ],
+    final current = vm.latestWeightKg ?? vm.trendWeightKg;
+    final p = plan;
+    return StatTile(
+      icon: Icons.monitor_weight_outlined,
+      value: current != null ? current.toStringAsFixed(1) : '—',
+      unit: 'kg',
+      label: p != null ? 'Goal ${_kg(p.targetWeightKg)} kg' : 'Bodyweight',
+      trailing: WeightVerdictText(vm.verdict),
+      onTap: onTap,
     );
   }
 }
 
 String _kg(double v) =>
     v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
-
-String _inDays(int d) => switch (d) {
-  <= 0 => 'today',
-  1 => 'tomorrow',
-  _ => 'in $d days',
-};

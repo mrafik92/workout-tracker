@@ -4,7 +4,7 @@ import 'package:workout_tracker/theme/app_theme.dart';
 import 'package:workout_tracker/widgets/ui/ui.dart';
 
 /// A snack bar raised from a tab root (its own Scaffold, nested in the
-/// shell's Scaffold that carries the floating [AppTabBar]) must sit above
+/// shell's Scaffold that carries the glass [AppTabBar]) must sit above
 /// the tab bar, never under it.
 void main() {
   for (final light in [false, true]) {
@@ -41,8 +41,8 @@ void main() {
       await tester.pumpAndSettle();
 
       final snack = tester.getRect(find.byType(SnackBar));
-      final pill = tester.getRect(find.text('Today'));
-      expect(snack.bottom, lessThanOrEqualTo(pill.top));
+      final bar = tester.getRect(find.byType(AppTabBar));
+      expect(snack.bottom, lessThanOrEqualTo(bar.top));
       expect(snack.bottom, lessThanOrEqualTo(800 - AppSpace.xl));
     });
   }

@@ -77,6 +77,19 @@ void main() {
     return container;
   }
 
+  /// Scrolls Hub down until [finder] is on screen: the large title pushes
+  /// the lower groups below the fold.
+  Future<void> reveal(WidgetTester tester, Finder finder) async {
+    await tester.scrollUntilVisible(
+      finder,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    // Fully on screen, not clipped at the bottom edge, so taps land.
+    await tester.ensureVisible(finder);
+    await tester.pumpAndSettle();
+  }
+
   /// Unmounts the screen so drift's stream-close timers run inside the test.
   Future<void> unmount(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox.shrink());
@@ -92,30 +105,28 @@ void main() {
       expect(find.text('Hub'), findsOneWidget);
       expect(find.text('Set up your profile'), findsOneWidget);
       expect(find.textContaining('BMI 23.9 · Normal weight'), findsOneWidget);
-      for (final label in ['TRAINING', 'TRACKING', 'APPEARANCE', 'DATA']) {
-        expect(find.text(label), findsOneWidget);
-      }
-      for (final title in [
+      // Every group and row, top to bottom.
+      for (final text in [
+        'TRAINING',
         'Programs',
         'Flash workouts',
         'Exercises',
         'History',
+        '1 session',
+        'TRACKING',
         'Weight',
         'Supplements',
+        'APPEARANCE',
         'Dark mode',
+        'Colour',
+        'DATA',
         'Clear all sessions & PRs',
+        // Debug builds keep the developer entry.
+        'Component gallery',
       ]) {
-        expect(find.text(title), findsOneWidget, reason: title);
+        await reveal(tester, find.text(text));
+        expect(find.text(text), findsOneWidget, reason: text);
       }
-      expect(find.text('1 session'), findsOneWidget);
-      expect(find.text('Colour'), findsOneWidget);
-      // Debug builds keep the developer entry (below the fold).
-      await tester.scrollUntilVisible(
-        find.text('Component gallery'),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(find.text('Component gallery'), findsOneWidget);
 
       // The destructive row's title is red; the icon stays muted.
       final c = AppThemeData.dark().extension<AppColors>()!;
@@ -165,8 +176,10 @@ void main() {
     ) async {
       final container = await pump(tester, const SettingsScreen());
       expect(container.read(themeProvider).background, BackgroundStyle.slate);
+      await reveal(tester, find.text('Slate'));
       expect(find.text('Slate'), findsOneWidget);
 
+      await reveal(tester, find.text('Background'));
       await tester.tap(find.text('Background'));
       await tester.pumpAndSettle();
       expect(find.text('Used in dark mode'), findsOneWidget);
@@ -187,6 +200,7 @@ void main() {
     ) async {
       final container = await pump(tester, const SettingsScreen());
 
+      await reveal(tester, find.text('Background'));
       await tester.tap(find.text('Background'));
       await tester.pumpAndSettle();
       expect(find.text('Warm cast-iron black'), findsOneWidget);
@@ -255,6 +269,7 @@ void main() {
       await seedSession();
       await pump(tester, const SettingsScreen());
 
+      await reveal(tester, find.text('Clear all sessions & PRs'));
       await tester.tap(find.text('Clear all sessions & PRs'));
       await tester.pumpAndSettle();
       expect(find.text('Clear all sessions & PRs?'), findsOneWidget);

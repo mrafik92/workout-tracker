@@ -497,6 +497,25 @@ class AppColors extends ThemeExtension<AppColors> {
   /// Ripple and pressed overlay on kit controls.
   Color get pressedOverlay => text.withValues(alpha: 0.08);
 
+  bool get _lightGround => background.computeLuminance() > 0.5;
+
+  /// Frosted glass under the collapsed large-title header: the background
+  /// at 50% over a blur ([AppBlur.chrome]), so the cards scrolling under it
+  /// show through as soft shapes (Philips Hue, spec addendum 2026-12-05).
+  Color get headerGlass => background.withValues(alpha: 0.5);
+
+  /// The tab bar's glass, down to the bottom edge of the screen: a shade
+  /// darker than the background in dark (as in Hue), the card white in
+  /// light, over a blur, so content still shows through under the system
+  /// navigation buttons (as in Instagram).
+  Color get tabBarGlass => _lightGround
+      ? surface.withValues(alpha: 0.6)
+      : Color.lerp(background, const Color(0xFF000000), 0.4)!
+          .withValues(alpha: 0.4);
+
+  /// The hairline on top of the light tab bar; none in dark.
+  Color get tabBarEdge => _lightGround ? divider : const Color(0x00000000);
+
   /// The YouTube play mark beside a reference-video link: the one brand
   /// colour the app allows (spec §5), the same in both themes.
   Color get youtube => const Color(0xFFFF0000);
@@ -813,6 +832,10 @@ class SessionFloods extends ThemeExtension<SessionFloods> {
 
 @immutable
 class AppTypography extends ThemeExtension<AppTypography> {
+  /// 34 / 800, tracking -0.8. The large, collapsing title of a tab root
+  /// ([LargeTitleScrollView]).
+  final TextStyle largeTitle;
+
   /// 28 / 800, tracking -0.4. Title of a tab root ("Today").
   final TextStyle display;
 
@@ -870,6 +893,7 @@ class AppTypography extends ThemeExtension<AppTypography> {
   final TextStyle sessionNext;
 
   const AppTypography({
+    required this.largeTitle,
     required this.display,
     required this.title,
     required this.headline,
@@ -910,6 +934,8 @@ class AppTypography extends ThemeExtension<AppTypography> {
           height: height,
         );
     return AppTypography(
+      largeTitle: b.copyWith(
+          fontSize: 34, fontWeight: FontWeight.w800, letterSpacing: -0.8, height: 1.1),
       display: b.copyWith(
           fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: -0.4, height: 1.15),
       title: b.copyWith(fontSize: 20, fontWeight: FontWeight.w700, height: 1.2),
@@ -942,6 +968,7 @@ class AppTypography extends ThemeExtension<AppTypography> {
 
   @override
   AppTypography copyWith({
+    TextStyle? largeTitle,
     TextStyle? display,
     TextStyle? title,
     TextStyle? headline,
@@ -961,6 +988,7 @@ class AppTypography extends ThemeExtension<AppTypography> {
     TextStyle? sessionNext,
   }) =>
       AppTypography(
+        largeTitle: largeTitle ?? this.largeTitle,
         display: display ?? this.display,
         title: title ?? this.title,
         headline: headline ?? this.headline,
@@ -985,6 +1013,7 @@ class AppTypography extends ThemeExtension<AppTypography> {
     if (other == null) return this;
     TextStyle mix(TextStyle a, TextStyle b) => TextStyle.lerp(a, b, t)!;
     return AppTypography(
+      largeTitle: mix(largeTitle, other.largeTitle),
       display: mix(display, other.display),
       title: mix(title, other.title),
       headline: mix(headline, other.headline),
@@ -1026,8 +1055,18 @@ abstract final class AppSpace {
   /// Vertical gap between two cards.
   static const double cardGap = 12;
 
+  /// Vertical gap between two sections of cards on a dashboard (Today),
+  /// above each section's caps label.
+  static const double section = 32;
+
   /// Minimum height of a tappable row.
   static const double rowMin = 48;
+}
+
+/// Blur radii for the two glass surfaces (spec addendum 2026-12-05).
+abstract final class AppBlur {
+  /// The collapsed large-title header and the tab bar.
+  static const double chrome = 24;
 }
 
 abstract final class AppRadius {

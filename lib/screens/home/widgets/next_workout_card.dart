@@ -30,17 +30,27 @@ class NextWorkoutCard extends ConsumerWidget {
     final nextWodAsync = ref.watch(nextWodProvider);
 
     return nextWodAsync.when(
-      loading: () => const AppCard.hero(
-        child: SizedBox(
-          height: 128,
-          child: Center(child: CircularProgressIndicator()),
-        ),
+      loading: () => const CardSection(
+        label: 'Next workout',
+        children: [
+          AppCard.hero(
+            child: SizedBox(
+              height: 128,
+              child: Center(child: CircularProgressIndicator()),
+            ),
+          ),
+        ],
       ),
-      error: (e, _) => AppCard.hero(
-        child: Text(
-          'Could not load next workout: $e',
-          style: context.type.meta,
-        ),
+      error: (e, _) => CardSection(
+        label: 'Next workout',
+        children: [
+          AppCard.hero(
+            child: Text(
+              'Could not load next workout: $e',
+              style: context.type.meta,
+            ),
+          ),
+        ],
       ),
       data: (result) {
         if (result == null) return const SizedBox.shrink();
@@ -127,20 +137,29 @@ class _NextWodContentState extends ConsumerState<_NextWodContent> {
       ?_lastDoneLabel(widget.result.lastSessionDate),
     ].join(' · ');
 
+    // The section label names the card, as on Hue's home screen.
+    return CardSection(
+      label: _hasProgress ? 'Workout in progress' : 'Next workout',
+      trailing: TextAction(
+        label: 'Switch',
+        onPressed: () =>
+            Navigator.of(context).push(glassRoute(const WeekWodsScreen())),
+      ),
+      children: [_card(context, t, week, totalWeeks, meta)],
+    );
+  }
+
+  Widget _card(
+    BuildContext context,
+    AppTypography t,
+    int? week,
+    int? totalWeeks,
+    String meta,
+  ) {
     return AppCard.hero(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CardHeader(
-            label: _hasProgress ? 'Workout in progress' : 'Next workout',
-            eyebrow: true,
-            trailing: TextAction(
-              label: 'Switch',
-              onPressed: () => Navigator.of(
-                context,
-              ).push(glassRoute(const WeekWodsScreen())),
-            ),
-          ),
           Text(
             widget.result.wodTemplate.name,
             style: t.title,
@@ -158,9 +177,16 @@ class _NextWodContentState extends ConsumerState<_NextWodContent> {
             Row(
               children: [
                 Expanded(
-                  child: PrimaryButton(
+                  // Flies into the top bar as "Resume" when scrolled up.
+                  child: MorphingAction(
                     label: 'Resume workout',
+                    compactLabel: 'Resume',
+                    barTitle: widget.result.wodTemplate.name,
                     onPressed: () => _onStartOrResume(resume: true),
+                    child: PrimaryButton(
+                      label: 'Resume workout',
+                      onPressed: () => _onStartOrResume(resume: true),
+                    ),
                   ),
                 ),
                 const SizedBox(width: AppSpace.sm),
@@ -178,9 +204,16 @@ class _NextWodContentState extends ConsumerState<_NextWodContent> {
               ],
             )
           else
-            PrimaryButton(
+            // Flies into the top bar as "Start" when scrolled up.
+            MorphingAction(
               label: 'Start workout',
-              onPressed: () => _onStartOrResume(),
+              compactLabel: 'Start',
+              barTitle: widget.result.wodTemplate.name,
+              onPressed: _onStartOrResume,
+              child: PrimaryButton(
+                label: 'Start workout',
+                onPressed: () => _onStartOrResume(),
+              ),
             ),
         ],
       ),

@@ -1070,7 +1070,7 @@ class _GalleryBodyState extends State<_GalleryBody> {
         _Framed(
           child: ScreenHeader(
             meta: 'Thursday, 3 December',
-            title: 'Today',
+            title: 'Train',
             trailing: IconAction(
               icon: Icons.person_rounded,
               tooltip: 'Profile',
@@ -1091,15 +1091,29 @@ class _GalleryBodyState extends State<_GalleryBody> {
             ),
           ),
         ),
+        const GroupLabel('Large title header'),
+        AppCard.rows(
+          children: [
+            ListRow(
+              icon: Icons.vertical_align_top_rounded,
+              title: 'Collapsing large title',
+              subtitle: 'Scroll: the button flies into the bar',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const _LargeTitleDemo(),
+                ),
+              ),
+            ),
+          ],
+        ),
         const GroupLabel('Tab bar'),
         AppTabBar(
-          fade: false,
-          showLabels: false,
+          glass: false,
           items: const [
             AppTabItem(
-              'Today',
-              icon: Icons.today_outlined,
-              selectedIcon: Icons.today_rounded,
+              'Train',
+              icon: Icons.fitness_center_outlined,
+              selectedIcon: Icons.fitness_center_rounded,
             ),
             AppTabItem(
               'Progress',
@@ -1115,16 +1129,31 @@ class _GalleryBodyState extends State<_GalleryBody> {
           selectedIndex: _tab,
           onSelected: (i) => setState(() => _tab = i),
         ),
-        const SizedBox(height: AppSpace.sm),
-        AppTabBar(
-          fade: false,
-          items: const [
-            AppTabItem('Today'),
-            AppTabItem('Progress'),
-            AppTabItem('Hub'),
+        const GroupLabel('Dashboard section and tiles'),
+        CardSection(
+          label: 'This week',
+          trailing: TextAction(
+            label: 'Switch',
+            onPressed: () => _snack('Switch'),
+          ),
+          children: [
+            TileRow(
+              start: StatTile(
+                icon: Icons.trending_up_rounded,
+                value: '9 / 9',
+                label: 'Lifts progressed',
+                trailing: Delta.of(25, suffix: '%'),
+                onTap: () => _snack('Overload'),
+              ),
+              end: StatTile(
+                icon: Icons.monitor_weight_outlined,
+                value: '70.2',
+                unit: 'kg',
+                label: 'Goal 66 kg',
+                onTap: () => _snack('Bodyweight'),
+              ),
+            ),
           ],
-          selectedIndex: _tab,
-          onSelected: (i) => setState(() => _tab = i),
         ),
         const GroupLabel('Backdrop (black background)'),
         ClipRRect(
@@ -1272,7 +1301,6 @@ class _GalleryBodyState extends State<_GalleryBody> {
               icon: Icons.fitness_center_rounded,
               title: 'Session stages',
               subtitle: 'Every stage view under its flood, at phone size',
-              chevron: true,
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => const _SessionStagesPage(),
@@ -1478,25 +1506,25 @@ class _SessionFloodsDemoState extends State<_SessionFloodsDemo>
         builder: (context) {
           final floods = context.floods;
           final rise = ReverseAnimation(_drain);
-          Widget tile(String name, FloodColors flood, Animation<double> level,
-                  String time, String action) =>
-              Expanded(
-                child: SizedBox(
-                  height: 220,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(AppRadius.card),
-                    child: StateFlood(
-                      flood: flood,
-                      level: level,
-                      child: _FloodSample(
-                        stage: name,
-                        time: time,
-                        action: action,
-                      ),
-                    ),
-                  ),
+          Widget tile(
+            String name,
+            FloodColors flood,
+            Animation<double> level,
+            String time,
+            String action,
+          ) => Expanded(
+            child: SizedBox(
+              height: 220,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadius.card),
+                child: StateFlood(
+                  flood: flood,
+                  level: level,
+                  child: _FloodSample(stage: name, time: time, action: action),
                 ),
-              );
+              ),
+            ),
+          );
           return GestureDetector(
             onTap: _toggle,
             child: Column(
@@ -2229,3 +2257,49 @@ class _PhoneFrame extends StatelessWidget {
 /// margins (Lift, Rest), under the top bar with its own margins (Set up,
 /// Hold), or on its own (Finish).
 enum _FrameLayout { margins, topBar, own }
+
+/// A full screen [LargeTitleScrollView] with filler cards, opened from the
+/// gallery (a nested scroll view inside the gallery list would fight it).
+class _LargeTitleDemo extends StatelessWidget {
+  const _LargeTitleDemo();
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: LargeTitleScrollView(
+        meta: 'Thursday, 3 December',
+        title: 'Train',
+        leading: IconAction(
+          icon: Icons.chevron_left_rounded,
+          tooltip: 'Back',
+          onPressed: () => Navigator.of(context).maybePop(),
+        ),
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.all(AppSpace.gutter),
+            sliver: SliverList.list(
+              children: [
+                AppCard.hero(
+                  child: MorphingAction(
+                    label: 'Start workout',
+                    compactLabel: 'Start',
+                    barTitle: 'Pull Day A',
+                    onPressed: () {},
+                    child: PrimaryButton(
+                      label: 'Start workout',
+                      onPressed: () {},
+                    ),
+                  ),
+                ),
+                for (var i = 1; i <= 12; i++) ...[
+                  const SizedBox(height: AppSpace.cardGap),
+                  AppCard(child: Text('Card $i', style: context.type.body)),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

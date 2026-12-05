@@ -963,7 +963,8 @@ void main() {
             ),
           ),
         );
-        await tester.tap(find.text('Hub'));
+        // Labels are drawn in caps, as in Hue.
+        await tester.tap(find.text('HUB'));
         expect(selected, 2);
       });
 

@@ -11,7 +11,7 @@ import '../../../widgets/glass_route.dart';
 import '../../../widgets/ui/ui.dart';
 import '../../tasks/daily_tasks_screen.dart';
 
-/// Today's "Supplements" card: today's enabled daily tasks as rows with a
+/// Today's "Supplements" section: today's enabled daily tasks as rows with a
 /// [DoneToggle]. Tap a row (or its toggle) to mark it taken; tap its icon
 /// (a tooltip says "Consistency") for the consistency sheet.
 class SupplementsHomeCard extends ConsumerWidget {
@@ -35,27 +35,34 @@ class SupplementsHomeCard extends ConsumerWidget {
       if (context.mounted) showTaskDoneFlash(context);
     }
 
+    return CardSection(
+      label: 'Supplements',
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('$takenCount / $total', style: context.type.meta),
+          const SizedBox(width: AppSpace.md),
+          TextAction(
+            label: 'Manage',
+            onPressed: () => Navigator.of(
+              context,
+            ).push(glassRoute(const DailyTasksScreen())),
+          ),
+        ],
+      ),
+      children: [_card(completions, takeAll, allDone)],
+    );
+  }
+
+  Widget _card(
+    Set<int> completions,
+    Future<void> Function() takeAll,
+    bool allDone,
+  ) {
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CardHeader(
-            label: 'Supplements',
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('$takenCount / $total', style: context.type.meta),
-                const SizedBox(width: AppSpace.md),
-                TextAction(
-                  label: 'Manage',
-                  onPressed: () => Navigator.of(
-                    context,
-                  ).push(glassRoute(const DailyTasksScreen())),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpace.xs),
           // Up to four rows show; the list scrolls beyond that.
           ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 4 * 56.0),
