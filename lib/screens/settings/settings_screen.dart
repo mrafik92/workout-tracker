@@ -12,6 +12,7 @@ import '../../providers/session_providers.dart';
 import '../../providers/theme_provider.dart';
 import '../../providers/user_profile_provider.dart';
 import '../../providers/weight_goal_providers.dart';
+import '../../services/feature_flags.dart';
 import '../../utils/profile_calculations.dart';
 import '../../widgets/glass_route.dart';
 import '../../widgets/ui/ui.dart';
@@ -26,7 +27,7 @@ import '../history/session_history_screen.dart';
 import '../weight/weight_hub_screen.dart';
 
 /// The Hub tab: every place and setting that is not Today or Progress, as
-/// grouped [ListRow]s (profile, training, tracking, appearance, data) under
+/// grouped [ListRow]s (profile, training, tracking, appearance, labs, data) under
 /// a large title, with a short live value on the right where the app
 /// already knows one.
 class SettingsScreen extends ConsumerWidget {
@@ -55,6 +56,7 @@ class SettingsScreen extends ConsumerWidget {
     final isDarkMode = themeState.brightness == Brightness.dark;
     final accent = themeState.accent;
     final background = themeState.background;
+    final flags = ref.watch(featureFlagsProvider);
 
     void push(Widget screen) => Navigator.of(context).push(glassRoute(screen));
 
@@ -189,6 +191,34 @@ class SettingsScreen extends ConsumerWidget {
           ),
         ],
       ),
+      // ── Labs: one switch per feature flag, in release builds too ──
+      if (AppFeature.values.isNotEmpty)
+        CardSection(
+          label: 'Labs',
+          children: [
+            AppCard.rows(
+              children: [
+                for (final feature in AppFeature.values)
+                  ListRow(
+                    icon: Icons.science_outlined,
+                    title: feature.label,
+                    subtitle: feature.description,
+                    chevron: false,
+                    onTap: () =>
+                        ref.read(featureFlagsProvider.notifier).toggle(feature),
+                    trailing: Switch(
+                      key: ValueKey('labs-switch-${feature.name}'),
+                      value: flags[feature] ?? false,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      onChanged: (on) => ref
+                          .read(featureFlagsProvider.notifier)
+                          .setEnabled(feature, on),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
       CardSection(
         label: 'Data',
         children: [
