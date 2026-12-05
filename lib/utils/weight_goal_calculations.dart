@@ -282,7 +282,10 @@ class WeightGoalCalculations {
   /// Signed "progress so far" toward the goal direction: positive means
   /// movement in the intended direction (down for lose, up for build).
   static double _progressMagnitude(
-      String goalDirection, double fromKg, double toKg) {
+    String goalDirection,
+    double fromKg,
+    double toKg,
+  ) {
     if (goalDirection == 'build') return toKg - fromKg;
     return fromKg - toKg; // lose (and maintenance, unused for rate calc)
   }
@@ -292,11 +295,12 @@ class WeightGoalCalculations {
   /// since-start and short-term (vs previous check-in) rates. Returns an
   /// empty list if there are no weigh-ins on/after the plan start date.
   static List<_CheckIn> _computeCheckIns(
-      WeightGoalPlan plan, List<BodyweightEntry> weighIns) {
-    final sincePlan = weighIns
-        .where((w) => !w.date.isBefore(plan.startDate))
-        .toList()
-      ..sort((a, b) => a.date.compareTo(b.date));
+    WeightGoalPlan plan,
+    List<BodyweightEntry> weighIns,
+  ) {
+    final sincePlan =
+        weighIns.where((w) => !w.date.isBefore(plan.startDate)).toList()
+          ..sort((a, b) => a.date.compareTo(b.date));
     if (sincePlan.isEmpty) return const [];
 
     final checkIns = <_CheckIn>[];
@@ -311,27 +315,32 @@ class WeightGoalCalculations {
           .where((w) => !w.date.isBefore(windowStart))
           .toList();
       final trendWeight =
-          window.map((w) => w.weightKg).reduce((a, b) => a + b) /
-              window.length;
+          window.map((w) => w.weightKg).reduce((a, b) => a + b) / window.length;
 
       final elapsedWeeks = _weeksBetween(plan.startDate, date);
-      final actualRate = _progressMagnitude(
-              plan.goalDirection, plan.startWeightKg, trendWeight) /
+      final actualRate =
+          _progressMagnitude(
+            plan.goalDirection,
+            plan.startWeightKg,
+            trendWeight,
+          ) /
           elapsedWeeks;
 
       final shortTermWeeks = _weeksBetween(prevDate, date);
       final shortTermRate =
           _progressMagnitude(plan.goalDirection, prevTrend, trendWeight) /
-              shortTermWeeks;
+          shortTermWeeks;
 
-      checkIns.add(_CheckIn(
-        date: date,
-        trendWeightKg: trendWeight,
-        isProvisional: i == 0,
-        elapsedWeeks: elapsedWeeks,
-        actualRateKgPerWeek: actualRate,
-        shortTermRateKgPerWeek: shortTermRate,
-      ));
+      checkIns.add(
+        _CheckIn(
+          date: date,
+          trendWeightKg: trendWeight,
+          isProvisional: i == 0,
+          elapsedWeeks: elapsedWeeks,
+          actualRateKgPerWeek: actualRate,
+          shortTermRateKgPerWeek: shortTermRate,
+        ),
+      );
 
       prevTrend = trendWeight;
       prevDate = date;
@@ -343,7 +352,11 @@ class WeightGoalCalculations {
   /// two-consecutive confirmation rule is applied). Returns null for
   /// on-track.
   static String? _rawDirection(
-      WeightGoalPlan plan, double plannedRate, double tolerance, double actualRate) {
+    WeightGoalPlan plan,
+    double plannedRate,
+    double tolerance,
+    double actualRate,
+  ) {
     final diff = actualRate - plannedRate;
     if (diff < -tolerance) return 'behind';
     if (diff > tolerance) {
@@ -370,20 +383,23 @@ class WeightGoalCalculations {
     final today = now ?? DateTime.now();
 
     final checkIns = _computeCheckIns(plan, weighIns);
-    final weeksRemaining =
-        max(plan.targetDate.difference(today).inHours / (24.0 * 7.0), 0.0);
+    final weeksRemaining = max(
+      plan.targetDate.difference(today).inHours / (24.0 * 7.0),
+      0.0,
+    );
 
     // No / single reading → provisional "building trend" state (FR-016).
     if (checkIns.length < 2) {
-      final trend =
-          checkIns.isNotEmpty ? checkIns.last.trendWeightKg : plan.startWeightKg;
+      final trend = checkIns.isNotEmpty
+          ? checkIns.last.trendWeightKg
+          : plan.startWeightKg;
       final macros = macrosFor(plan, weightKgForCalc: trend);
       return WeightGoalProgress(
         verdict: WeightGoalVerdict.buildingTrend,
         message: checkIns.isEmpty
             ? 'Log your first weigh-in to start tracking progress toward your goal.'
             : 'One scale reading can be noisy — log a couple more weigh-ins to '
-                'see a reliable trend.',
+                  'see a reliable trend.',
         isProvisional: true,
         trendWeightKg: trend,
         expectedWeightTodayKg: _expectedWeightAt(plan, today),
@@ -410,7 +426,8 @@ class WeightGoalCalculations {
       if ((current.trendWeightKg - plan.targetWeightKg).abs() <= band) {
         return WeightGoalProgress(
           verdict: WeightGoalVerdict.goalReached,
-          message: "You've reached your goal weight! Consider switching to "
+          message:
+              "You've reached your goal weight! Consider switching to "
               'maintenance to keep your calorie and macro targets accurate.',
           trendWeightKg: current.trendWeightKg,
           expectedWeightTodayKg: expectedToday,
@@ -432,7 +449,8 @@ class WeightGoalCalculations {
       if (diff.abs() <= band) {
         return WeightGoalProgress(
           verdict: WeightGoalVerdict.maintenanceOnTrack,
-          message: 'Your weight is stable — right where you want it. No '
+          message:
+              'Your weight is stable — right where you want it. No '
               'change needed.',
           trendWeightKg: current.trendWeightKg,
           expectedWeightTodayKg: expectedToday,
@@ -458,19 +476,20 @@ class WeightGoalCalculations {
       final confirmed = prevDirection == direction;
       final delta = direction == 'behind' ? 100 : -100;
       return WeightGoalProgress(
-        verdict:
-            direction == 'behind' ? WeightGoalVerdict.behind : WeightGoalVerdict.ahead,
+        verdict: direction == 'behind'
+            ? WeightGoalVerdict.behind
+            : WeightGoalVerdict.ahead,
         message: direction == 'behind'
             ? (confirmed
-                ? "You've drifted below your maintenance range — try eating "
-                    'about 100 kcal/day more.'
-                : "You're a little below your maintenance range. Keep an eye "
-                    'on it at your next weigh-in.')
+                  ? "You've drifted below your maintenance range — try eating "
+                        'about 100 kcal/day more.'
+                  : "You're a little below your maintenance range. Keep an eye "
+                        'on it at your next weigh-in.')
             : (confirmed
-                ? "You've drifted above your maintenance range — try eating "
-                    'about 100 kcal/day less.'
-                : "You're a little above your maintenance range. Keep an eye "
-                    'on it at your next weigh-in.'),
+                  ? "You've drifted above your maintenance range — try eating "
+                        'about 100 kcal/day less.'
+                  : "You're a little above your maintenance range. Keep an eye "
+                        'on it at your next weigh-in.'),
         isConfirmed: confirmed,
         suggestedKcalDelta: delta,
         trendWeightKg: current.trendWeightKg,
@@ -492,7 +511,8 @@ class WeightGoalCalculations {
         previous.shortTermRateKgPerWeek.abs() < 0.10) {
       return WeightGoalProgress(
         verdict: WeightGoalVerdict.plateau,
-        message: 'Your trend has been flat for a couple of check-ins. '
+        message:
+            'Your trend has been flat for a couple of check-ins. '
             'Consider adjusting your calories or extending your target date.',
         trendWeightKg: current.trendWeightKg,
         expectedWeightTodayKg: expectedToday,
@@ -512,8 +532,12 @@ class WeightGoalCalculations {
     // ── Rate-based classification (FR-017 / FR-018) ────────────────────────
     final plannedRate = plan.requiredWeeklyRateKg;
     final tolerance = toleranceKgPerWeek(plannedRate);
-    final rawDirection =
-        _rawDirection(plan, plannedRate, tolerance, current.actualRateKgPerWeek);
+    final rawDirection = _rawDirection(
+      plan,
+      plannedRate,
+      tolerance,
+      current.actualRateKgPerWeek,
+    );
 
     if (rawDirection == null) {
       return WeightGoalProgress(
@@ -534,12 +558,17 @@ class WeightGoalCalculations {
       );
     }
 
-    final prevRawDirection =
-        _rawDirection(plan, plannedRate, tolerance, previous.actualRateKgPerWeek);
+    final prevRawDirection = _rawDirection(
+      plan,
+      plannedRate,
+      tolerance,
+      previous.actualRateKgPerWeek,
+    );
     // "unsafe" is urgent enough to surface immediately rather than waiting
     // for a second check-in — it's guidance only (FR-025), never an
     // automatic plan change.
-    final confirmed = rawDirection == 'unsafe' || prevRawDirection == rawDirection;
+    final confirmed =
+        rawDirection == 'unsafe' || prevRawDirection == rawDirection;
 
     final isBuild = plan.goalDirection == 'build';
     int delta;
@@ -551,36 +580,37 @@ class WeightGoalCalculations {
         delta = isBuild ? 150 : -150;
         message = confirmed
             ? "You're behind pace — try eating about ${delta.abs()} kcal/day "
-                '${isBuild ? 'more' : 'less'} to get back on track.'
+                  '${isBuild ? 'more' : 'less'} to get back on track.'
             : "You're a little behind pace this check-in. If it continues "
-                'next time, try eating about ${delta.abs()} kcal/day '
-                '${isBuild ? 'more' : 'less'}.';
+                  'next time, try eating about ${delta.abs()} kcal/day '
+                  '${isBuild ? 'more' : 'less'}.';
         break;
       case 'ahead':
         verdict = WeightGoalVerdict.ahead;
         delta = isBuild ? -100 : 100;
         message = confirmed
             ? "You're ahead of pace — try eating about ${delta.abs()} kcal/day "
-                '${isBuild ? 'less' : 'more'} to settle back onto plan.'
+                  '${isBuild ? 'less' : 'more'} to settle back onto plan.'
             : "You're a little ahead of pace this check-in. If it continues "
-                'next time, try eating about ${delta.abs()} kcal/day '
-                '${isBuild ? 'less' : 'more'}.';
+                  'next time, try eating about ${delta.abs()} kcal/day '
+                  '${isBuild ? 'less' : 'more'}.';
         break;
       case 'tooFast':
         verdict = WeightGoalVerdict.tooFast;
         delta = isBuild ? -100 : 100;
         message = confirmed
             ? "You're gaining/losing faster than is comfortable — try eating "
-                'about ${delta.abs()} kcal/day ${isBuild ? 'less' : 'more'}.'
+                  'about ${delta.abs()} kcal/day ${isBuild ? 'less' : 'more'}.'
             : 'This check-in came in faster than planned. Keep an eye on it — '
-                'if it continues, try eating about ${delta.abs()} kcal/day '
-                '${isBuild ? 'less' : 'more'}.';
+                  'if it continues, try eating about ${delta.abs()} kcal/day '
+                  '${isBuild ? 'less' : 'more'}.';
         break;
       case 'unsafe':
       default:
         verdict = WeightGoalVerdict.unsafe;
         delta = isBuild ? -100 : 100;
-        message = 'Your pace has moved into an unsafe range — try eating '
+        message =
+            'Your pace has moved into an unsafe range — try eating '
             'about ${delta.abs()} kcal/day ${isBuild ? 'less' : 'more'}, or '
             'extend your target date.';
         break;
@@ -614,8 +644,10 @@ class WeightGoalCalculations {
     final signed = plan.goalDirection == 'build'
         ? plan.requiredWeeklyRateKg
         : -plan.requiredWeeklyRateKg;
-    final clampedWeeks =
-        min(elapsedWeeks, plan.targetDate.difference(plan.startDate).inHours / 168.0);
+    final clampedWeeks = min(
+      elapsedWeeks,
+      plan.targetDate.difference(plan.startDate).inHours / 168.0,
+    );
     return plan.startWeightKg + signed * clampedWeeks;
   }
 
@@ -639,11 +671,13 @@ class WeightGoalCalculations {
   /// and as a bodyweight entry dated today, which would otherwise render as
   /// two points on the same day.
   static List<WeightChartPoint> _chartPoints(
-      WeightGoalPlan plan, List<BodyweightEntry> weighIns, DateTime today) {
-    final actual = weighIns
-        .where((w) => !w.date.isBefore(plan.startDate))
-        .toList()
-      ..sort((a, b) => a.date.compareTo(b.date));
+    WeightGoalPlan plan,
+    List<BodyweightEntry> weighIns,
+    DateTime today,
+  ) {
+    final actual =
+        weighIns.where((w) => !w.date.isBefore(plan.startDate)).toList()
+          ..sort((a, b) => a.date.compareTo(b.date));
 
     final raw = <_RawChartPoint>[
       _RawChartPoint(
@@ -656,14 +690,16 @@ class WeightGoalCalculations {
       ),
     ];
     for (final entry in actual) {
-      raw.add(_RawChartPoint(
-        point: WeightChartPoint(
-          date: entry.date,
-          actualKg: entry.weightKg,
-          projectedKg: _expectedWeightAt(plan, entry.date),
+      raw.add(
+        _RawChartPoint(
+          point: WeightChartPoint(
+            date: entry.date,
+            actualKg: entry.weightKg,
+            projectedKg: _expectedWeightAt(plan, entry.date),
+          ),
+          isSynthetic: false,
         ),
-        isSynthetic: false,
-      ));
+      );
     }
 
     final points = _collapseSameDay(raw);
@@ -671,11 +707,13 @@ class WeightGoalCalculations {
     // Extend the projected line to the target date even without a weigh-in
     // logged there yet.
     if (plan.targetDate.isAfter(points.last.date)) {
-      points.add(WeightChartPoint(
-        date: plan.targetDate,
-        actualKg: null,
-        projectedKg: _expectedWeightAt(plan, plan.targetDate),
-      ));
+      points.add(
+        WeightChartPoint(
+          date: plan.targetDate,
+          actualKg: null,
+          projectedKg: _expectedWeightAt(plan, plan.targetDate),
+        ),
+      );
     }
     return points;
   }
@@ -687,8 +725,9 @@ class WeightGoalCalculations {
   static List<WeightChartPoint> _collapseSameDay(List<_RawChartPoint> raw) {
     final collapsed = <_RawChartPoint>[];
     for (final entry in raw) {
-      final idx =
-          collapsed.indexWhere((c) => _isSameDay(c.point.date, entry.point.date));
+      final idx = collapsed.indexWhere(
+        (c) => _isSameDay(c.point.date, entry.point.date),
+      );
       if (idx == -1) {
         collapsed.add(entry);
         continue;
