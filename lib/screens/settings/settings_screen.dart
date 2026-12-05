@@ -5,6 +5,7 @@ import '../../database/app_database.dart';
 import '../../providers/daily_tasks_providers.dart';
 import '../../providers/database_provider.dart';
 import '../../providers/exercise_providers.dart';
+import '../../providers/fasting_providers.dart';
 import '../../providers/flash_workouts_providers.dart';
 import '../../providers/home_providers.dart';
 import '../../providers/program_providers.dart';
@@ -17,6 +18,7 @@ import '../../utils/profile_calculations.dart';
 import '../../widgets/glass_route.dart';
 import '../../widgets/ui/ui.dart';
 import '../debug/ui_gallery_screen.dart';
+import '../fasting/fasting_screen.dart';
 import 'exercise_library_screen.dart';
 import 'widgets/appearance_sheets.dart';
 import 'profile_screen.dart';
@@ -57,6 +59,7 @@ class SettingsScreen extends ConsumerWidget {
     final accent = themeState.accent;
     final background = themeState.background;
     final flags = ref.watch(featureFlagsProvider);
+    final fastingOn = ref.watch(featureEnabledProvider(AppFeature.fasting));
 
     void push(Widget screen) => Navigator.of(context).push(glassRoute(screen));
 
@@ -135,6 +138,13 @@ class SettingsScreen extends ConsumerWidget {
                 value: _count(taskCount),
                 onTap: () => push(const DailyTasksScreen()),
               ),
+              if (fastingOn)
+                ListRow(
+                  icon: Icons.timer_outlined,
+                  title: 'Fasting',
+                  value: _fastingValue(ref),
+                  onTap: () => push(const FastingScreen()),
+                ),
             ],
           ),
         ],
@@ -305,6 +315,18 @@ class SettingsScreen extends ConsumerWidget {
     );
     return 'BMI ${calc.bmi.toStringAsFixed(1)} · ${calc.bmiCategory} · '
         '${calc.dailyCalories.round()} kcal';
+  }
+
+  /// The Fasting row's value: the timed protocol ("16:8"), or the fast
+  /// days a week ("2 fast days"); nothing before a schedule exists.
+  static String? _fastingValue(WidgetRef ref) {
+    final schedule = ref.watch(fastingScheduleModelProvider);
+    if (schedule == null) return null;
+    final protocol = schedule.protocol;
+    if (protocol != null) return protocol.label;
+    final n = schedule.fastDaysPerWeek;
+    if (n == 0) return null;
+    return n == 1 ? '1 fast day' : '$n fast days';
   }
 
   static String? _count(int? n) => (n == null || n == 0) ? null : '$n';
