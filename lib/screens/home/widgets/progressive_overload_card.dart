@@ -3,23 +3,61 @@ import '../../../providers/home_providers.dart';
 import '../../../widgets/ui/ui.dart';
 
 /// The progressive-overload half of Today's "This week" card
-/// ([ThisWeekCard]): how many of this week's lifts beat their previous
-/// session, how (weight up, reps up, held, dropped), the change against
-/// week 1, and each week's strength as bars (week 1 is the reference, so
-/// one workout already shows a column). Data in; [summary] is null while
-/// it loads.
+/// ([ThisWeekCard]): the share of this week's lifts that beat their
+/// previous session as a large percentage, how they went (weight up, reps
+/// up, held, dropped) as a [BreakdownBar] with a tappable [BreakdownLegend],
+/// the change against week 1, and each week's strength as bars (week 1 is
+/// the reference, so one workout already shows a column). Data in;
+/// [summary] is null while it loads.
 class ProgressiveOverloadBody extends StatelessWidget {
-  const ProgressiveOverloadBody({super.key, required this.summary});
+  const ProgressiveOverloadBody({
+    super.key,
+    required this.summary,
+    this.onBucket,
+  });
 
   final ProgressiveOverloadSummary? summary;
 
-  /// "6 weight up · 2 reps up · 3 held · 2 dropped", leaving out zeros.
-  static String breakdown(ProgressiveOverloadSummary s) => [
-    if (s.weightUpCount > 0) '${s.weightUpCount} weight up',
-    if (s.repsOrTimeUpCount > 0) '${s.repsOrTimeUpCount} reps up',
-    if (s.heldCount > 0) '${s.heldCount} held',
-    if (s.droppedCount > 0) '${s.droppedCount} dropped',
-  ].join(' · ');
+  /// Opens the lifts in one part of the breakdown.
+  final ValueChanged<OverloadBucket>? onBucket;
+
+  /// The breakdown's parts in order, zeros included (the bar and legend
+  /// leave them out).
+  static List<BreakdownPart> parts(
+    ProgressiveOverloadSummary s,
+    AppColors c, {
+    ValueChanged<OverloadBucket>? onBucket,
+  }) {
+    VoidCallback? open(OverloadBucket b) =>
+        onBucket == null ? null : () => onBucket(b);
+    return [
+      BreakdownPart(
+        value: s.weightUpCount,
+        label: 'weight up',
+        color: c.success,
+        onTap: open(OverloadBucket.weightUp),
+      ),
+      BreakdownPart(
+        value: s.repsOrTimeUpCount,
+        label: 'reps up',
+        color: c.accent,
+        onTap: open(OverloadBucket.repsOrTimeUp),
+      ),
+      BreakdownPart(
+        value: s.heldCount,
+        label: 'held',
+        color: c.textFaint,
+        textColor: c.textMuted,
+        onTap: open(OverloadBucket.held),
+      ),
+      BreakdownPart(
+        value: s.droppedCount,
+        label: 'dropped',
+        color: c.danger,
+        onTap: open(OverloadBucket.dropped),
+      ),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -32,9 +70,9 @@ class ProgressiveOverloadBody extends StatelessWidget {
     final (String value, String? unit, String? caption) = switch (s) {
       null => ('—', null, null),
       _ when total > 0 => (
-        '${s.progressedCount} / $total',
+        '${s.overloadRatePct}%',
         'progressed',
-        breakdown(s),
+        '${s.progressedCount} of $total lifts beat their last session',
       ),
       // Lifts logged for the first time: nothing to compare them with yet.
       _ when firstTime > 0 => (
@@ -46,6 +84,9 @@ class ProgressiveOverloadBody extends StatelessWidget {
     };
 
     final bars = s?.weekBars ?? const [];
+    final breakdownParts = s != null && total > 0
+        ? parts(s, context.colors, onBucket: onBucket)
+        : null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -93,6 +134,12 @@ class ProgressiveOverloadBody extends StatelessWidget {
             ],
           ],
         ),
+        if (breakdownParts != null) ...[
+          const SizedBox(height: AppSpace.md),
+          BreakdownBar(parts: breakdownParts),
+          const SizedBox(height: AppSpace.xs),
+          BreakdownLegend(parts: breakdownParts),
+        ],
       ],
     );
   }

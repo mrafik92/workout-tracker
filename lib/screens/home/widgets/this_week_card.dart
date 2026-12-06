@@ -38,7 +38,11 @@ class ThisWeekCard extends ConsumerWidget {
     );
 
     return ThisWeekCardView(
-      overload: ProgressiveOverloadBody(summary: summary),
+      overload: ProgressiveOverloadBody(
+        summary: summary,
+        onBucket: (bucket) =>
+            push(ProgressiveOverloadDetailScreen(initialFilter: bucket)),
+      ),
       onOverload: () => push(const ProgressiveOverloadDetailScreen()),
       bodyweight: WeightGoalBody(
         vm: vm,

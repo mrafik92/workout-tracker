@@ -8,7 +8,7 @@ import '../../weight/widgets/weight_hub_cards.dart';
 
 /// The bodyweight half of Today's "This week" card ([ThisWeekCard])
 /// (FR-027 – FR-030): the latest weight, the goal and the verdict, the
-/// recent trend, progress from the start weight to the goal, and what's
+/// weigh-ins against the plan's line, progress from the start weight to the goal, and what's
 /// next (the next weigh-in, today's calories). Without a goal, a prompt to
 /// set one. Data in.
 class WeightGoalBody extends StatelessWidget {
@@ -83,10 +83,13 @@ class WeightGoalBody extends StatelessWidget {
         progress = ((p.startWeightKg - current) / span).clamp(0.0, 1.0);
       }
     }
-    final trend = [
+    final weighIns = [
       for (final point in vm.sparkline)
-        if (point.actualKg != null) point.actualKg!,
+        if (point.actualKg != null) point,
     ];
+    final trend = [for (final point in weighIns) point.actualKg!];
+    // Where the plan expected each weigh-in to be: drawn dashed under it.
+    final planned = [for (final point in weighIns) point.projectedKg];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -125,7 +128,17 @@ class WeightGoalBody extends StatelessWidget {
             ),
             if (trend.length >= 2) ...[
               const SizedBox(width: AppSpace.md),
-              SizedBox(width: 96, child: Sparkline(values: trend, height: 48)),
+              SizedBox(
+                width: 96,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Sparkline(values: trend, guide: planned, height: 48),
+                    const SizedBox(height: AppSpace.xs),
+                    Text('Dashed: plan', style: t.axis),
+                  ],
+                ),
+              ),
             ],
           ],
         ),

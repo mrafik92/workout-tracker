@@ -275,20 +275,34 @@ class MiniBars extends StatelessWidget {
 }
 
 /// A line without axes or grid for a card (weight trend, e1RM trend):
-/// 2.5 `accent`, no fill.
+/// 2.5 `accent`, no fill. An optional [guide] (a plan, a target pace) is
+/// drawn under it as a dashed [AppChartStyle.guideLine], point for point
+/// with [values] (a guide of another length is ignored). Name the guide in
+/// plain text next to the chart.
 class Sparkline extends StatelessWidget {
-  const Sparkline({super.key, required this.values, this.height = 56});
+  const Sparkline({
+    super.key,
+    required this.values,
+    this.height = 56,
+    this.guide,
+  });
 
   final List<double> values;
   final double height;
+  final List<double>? guide;
 
   @override
   Widget build(BuildContext context) {
     final s = AppChartStyle.of(context);
     if (values.length < 2) return SizedBox(height: height);
-    final lo = values.reduce((a, b) => a < b ? a : b);
-    final hi = values.reduce((a, b) => a > b ? a : b);
+    final plan = guide?.length == values.length ? guide : null;
+    final all = [...values, ...?plan];
+    final lo = all.reduce((a, b) => a < b ? a : b);
+    final hi = all.reduce((a, b) => a > b ? a : b);
     final pad = hi == lo ? 1.0 : (hi - lo) * 0.12;
+    List<FlSpot> spots(List<double> ys) => [
+      for (var i = 0; i < ys.length; i++) FlSpot(i.toDouble(), ys[i]),
+    ];
     return SizedBox(
       height: height,
       child: LineChart(
@@ -296,10 +310,8 @@ class Sparkline extends StatelessWidget {
           minY: lo - pad,
           maxY: hi + pad,
           lineBarsData: [
-            s.line([
-              for (var i = 0; i < values.length; i++)
-                FlSpot(i.toDouble(), values[i]),
-            ]),
+            if (plan != null) s.guideLine(spots(plan)),
+            s.line(spots(values)),
           ],
           titlesData: s.titles(),
           gridData: s.grid,
@@ -308,6 +320,128 @@ class Sparkline extends StatelessWidget {
         ),
         duration: Duration.zero,
       ),
+    );
+  }
+}
+
+/// One part of a [BreakdownBar] and its [BreakdownLegend] entry: a count,
+/// what it counts ("weight up") and its colour. Use a meaning colour
+/// (`success`, `danger`) or `accent`. A neutral part fills with `textFaint`
+/// and passes `textColor: textMuted`, since `textFaint` is too faint to read.
+class BreakdownPart {
+  const BreakdownPart({
+    required this.value,
+    required this.label,
+    required this.color,
+    this.textColor,
+    this.onTap,
+  });
+
+  final int value;
+  final String label;
+
+  /// The bar segment's fill, and the legend count's colour by default.
+  final Color color;
+
+  /// The legend count's colour when it differs from [color].
+  final Color? textColor;
+
+  /// Opens what the part counts (its legend entry is the tap target).
+  final VoidCallback? onTap;
+
+  /// "6 weight up".
+  String get text => '$value $label';
+}
+
+/// A thin bar split into [parts] by their counts ("how this week's lifts
+/// went"), with a 2-point gap between parts. Parts with no count are left
+/// out. Pair it with a [BreakdownLegend] under it.
+class BreakdownBar extends StatelessWidget {
+  const BreakdownBar({super.key, required this.parts, this.height = 8});
+
+  final List<BreakdownPart> parts;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = [
+      for (final p in parts)
+        if (p.value > 0) p,
+    ];
+    if (shown.isEmpty) return SizedBox(height: height);
+    return Semantics(
+      label: shown.map((p) => p.text).join(', '),
+      child: ExcludeSemantics(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(height / 2),
+          child: SizedBox(
+            height: height,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < shown.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 2),
+                  Expanded(
+                    flex: shown[i].value,
+                    child: ColoredBox(color: shown[i].color),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The key to a [BreakdownBar]: each part's count in its colour, then its
+/// label in `meta` ("**6** weight up   **2** reps up"). No dots or pills;
+/// the coloured count is the key. Parts with no count are left out. A part
+/// with an `onTap` is a button.
+class BreakdownLegend extends StatelessWidget {
+  const BreakdownLegend({super.key, required this.parts});
+
+  final List<BreakdownPart> parts;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.type;
+    final c = context.colors;
+    return Wrap(
+      spacing: AppSpace.md,
+      children: [
+        for (final p in parts)
+          if (p.value > 0)
+            Semantics(
+              button: p.onTap != null,
+              label: p.text,
+              excludeSemantics: true,
+              child: InkWell(
+                onTap: p.onTap,
+                borderRadius: BorderRadius.circular(AppRadius.small),
+                highlightColor: c.pressedOverlay,
+                splashColor: c.pressedOverlay,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: '${p.value}',
+                          style: t.meta.copyWith(
+                            color: p.textColor ?? p.color,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        TextSpan(text: ' ${p.label}', style: t.meta),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+      ],
     );
   }
 }

@@ -678,6 +678,60 @@ class _GalleryBodyState extends State<_GalleryBody> {
                   'strength' => const [92, 95, 94, 98, 101, 103, 104],
                   _ => const [84.2, 83.9, 83.1, 83.4, 82.6, 82.0, 81.7],
                 },
+                // Weight: the plan's line, dashed under the weigh-ins.
+                guide: _chart == 'weight'
+                    ? const [84.2, 83.8, 83.4, 83.0, 82.6, 82.2, 81.8]
+                    : null,
+              ),
+            ],
+          ),
+        ),
+        gap,
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const StatBlock(value: '62%', unit: 'progressed'),
+              const SizedBox(height: AppSpace.md),
+              Builder(
+                builder: (context) {
+                  final c = context.colors;
+                  final parts = [
+                    BreakdownPart(
+                      value: 6,
+                      label: 'weight up',
+                      color: c.success,
+                      onTap: () => _snack('Weight up'),
+                    ),
+                    BreakdownPart(
+                      value: 2,
+                      label: 'reps up',
+                      color: c.accent,
+                      onTap: () => _snack('Reps up'),
+                    ),
+                    BreakdownPart(
+                      value: 3,
+                      label: 'held',
+                      color: c.textFaint,
+                      textColor: c.textMuted,
+                      onTap: () => _snack('Held'),
+                    ),
+                    BreakdownPart(
+                      value: 2,
+                      label: 'dropped',
+                      color: c.danger,
+                      onTap: () => _snack('Dropped'),
+                    ),
+                  ];
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      BreakdownBar(parts: parts),
+                      const SizedBox(height: AppSpace.xs),
+                      BreakdownLegend(parts: parts),
+                    ],
+                  );
+                },
               ),
             ],
           ),

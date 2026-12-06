@@ -177,6 +177,8 @@ Build these once in `lib/widgets/ui/` and use them everywhere. Each takes data i
 | `EmptyState` | `IconTile`, one `body` line, one `meta` line, one `TextAction` or `SecondaryButton`. |
 | `RingTimer` | 4 stroke, `accent` on a `surfaceHigh` track, `statSmall` time inside. |
 | Charts | Bars radius 6, `accent`; empty or future bars `surfaceHigh`. Lines 2.5 `accent`, no fill, no grid. Axis text 11 `textFaint`. |
+| `Sparkline` `guide` | A plan or target drawn under the line as a 1.5 dashed `textMuted` guide, point for point. Named in plain text beside the chart ("Dashed: plan"). |
+| `BreakdownBar` + `BreakdownLegend` | A thin bar (8, fully rounded, 2 gaps) split by counts, with a key under it: each count in its part's colour, then its label in `meta`. No dots or pills. Parts use `success`, `accent`, `danger`, or `textFaint` (with `textMuted` text) for a neutral part. A part with an action is a button. |
 
 ### Card anatomy
 

@@ -75,19 +75,66 @@ void main() {
         ),
       ),
     );
-    expect(find.textContaining('8 / 13'), findsOneWidget);
-    expect(
-      find.text('6 weight up · 2 reps up · 3 held · 2 dropped'),
-      findsOneWidget,
-    );
+    // 8 of 13 progressed: 62%.
+    expect(find.textContaining('62%'), findsOneWidget);
+    expect(find.text('8 of 13 lifts beat their last session'), findsOneWidget);
+    expect(find.byType(BreakdownBar), findsOneWidget);
+    for (final part in ['6 weight up', '2 reps up', '3 held', '2 dropped']) {
+      expect(find.bySemanticsLabel(part), findsOneWidget);
+    }
     for (final w in ['W1', 'W2', 'W3', 'W4']) {
       expect(find.text(w), findsOneWidget);
     }
-    // The change vs week 1 sits under the breakdown, not top right.
-    final caption = tester.getRect(find.textContaining('weight up'));
+    // The change vs week 1 sits under the caption, not top right, and the
+    // breakdown bar spans the card under both.
+    final caption = tester.getRect(find.textContaining('lifts beat'));
     final status = tester.getRect(find.textContaining('vs week 1'));
     expect(status.top, greaterThan(caption.bottom - 1));
     expect(status.left, moreOrLessEquals(caption.left));
+    // Every part is a visible segment of the bar's full height.
+    final segments = find.descendant(
+      of: find.byType(BreakdownBar),
+      matching: find.byType(ColoredBox),
+    );
+    expect(segments, findsNWidgets(4));
+    for (final e in segments.evaluate()) {
+      expect(tester.getSize(find.byWidget(e.widget)).height, 8);
+    }
+    final bar = tester.getRect(find.byType(BreakdownBar));
+    final weeks = tester.getRect(find.byType(MiniBars));
+    expect(bar.top, greaterThan(weeks.bottom - 1));
+    expect(bar.right, moreOrLessEquals(weeks.right));
+  });
+
+  testWidgets('each breakdown count opens its lifts', (tester) async {
+    final opened = <OverloadBucket>[];
+    await tester.pumpWidget(
+      host(
+        ProgressiveOverloadBody(
+          summary: summary(up: 6, reps: 2, held: 3, dropped: 2),
+          onBucket: opened.add,
+        ),
+      ),
+    );
+    for (final part in ['6 weight up', '2 reps up', '3 held', '2 dropped']) {
+      await tester.tap(find.bySemanticsLabel(part));
+    }
+    expect(opened, [
+      OverloadBucket.weightUp,
+      OverloadBucket.repsOrTimeUp,
+      OverloadBucket.held,
+      OverloadBucket.dropped,
+    ]);
+  });
+
+  testWidgets('no breakdown bar before any lift can be compared', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      host(ProgressiveOverloadBody(summary: summary(firstTime: 4))),
+    );
+    expect(find.byType(BreakdownBar), findsNothing);
+    expect(find.byType(BreakdownLegend), findsNothing);
   });
 
   testWidgets('one logged week already shows a column', (tester) async {
@@ -132,11 +179,13 @@ void main() {
     expect(w2, greaterThan(w1 * 1.4));
   });
 
-  test('the breakdown leaves out zeros', () {
-    expect(
-      ProgressiveOverloadBody.breakdown(summary(up: 3, held: 1)),
-      '3 weight up · 1 held',
+  testWidgets('the breakdown leaves out zeros', (tester) async {
+    await tester.pumpWidget(
+      host(ProgressiveOverloadBody(summary: summary(up: 3, held: 1))),
     );
+    expect(find.bySemanticsLabel('3 weight up'), findsOneWidget);
+    expect(find.bySemanticsLabel('1 held'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('reps up|dropped')), findsNothing);
   });
 
   testWidgets('bodyweight shows the next weigh-in and today\'s calories', (
@@ -164,6 +213,40 @@ void main() {
       find.text('Next weigh-in in 3 days · 3782 kcal today'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('bodyweight draws the plan dashed under the weigh-ins', (
+    tester,
+  ) async {
+    WeightChartPoint at(int day, double? actual, double planned) =>
+        WeightChartPoint(
+          date: DateTime(2026, 11, day),
+          actualKg: actual,
+          projectedKg: planned,
+        );
+    await tester.pumpWidget(
+      host(
+        WeightGoalBody(
+          vm: WeightGoalHomeViewModel(
+            hasPlan: true,
+            verdict: WeightGoalVerdict.onTrack,
+            latestWeightKg: 90.6,
+            statusMessage: '',
+            sparkline: [
+              at(1, 92, 92),
+              at(8, 91.2, 91.5),
+              at(15, 90.6, 91),
+              at(30, null, 89.5), // the plan's end: not a weigh-in
+            ],
+          ),
+          plan: null,
+        ),
+      ),
+    );
+    final spark = tester.widget<Sparkline>(find.byType(Sparkline));
+    expect(spark.values, [92, 91.2, 90.6]);
+    expect(spark.guide, [92, 91.5, 91]);
+    expect(find.text('Dashed: plan'), findsOneWidget);
   });
 
   testWidgets('bodyweight without a goal asks for one', (tester) async {

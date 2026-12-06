@@ -802,6 +802,7 @@ void main() {
                 RingTimer(progress: 0.6, label: '1:12'),
                 MiniBars(values: [6, 7, null, 5]),
                 Sparkline(values: [80, 81, 79.5, 82]),
+                Sparkline(values: [80, 81, 79.5], guide: [80, 80.5, 81]),
               ],
             ),
           ),
