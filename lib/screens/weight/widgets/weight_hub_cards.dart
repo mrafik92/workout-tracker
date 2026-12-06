@@ -495,9 +495,10 @@ class _WeightLineChart extends StatelessWidget {
             bottom: (i) => labelled.contains(i) && i >= 0 && i <= last
                 ? DateFormat('MMM d').format(dateAt(i.toDouble()))
                 : '',
+            left: AppChartStyle.compact,
           ),
           gridData: s.grid,
-          borderData: s.border,
+          borderData: s.xAxis,
           lineTouchData: s.lineTouch((spot) {
             final kg = '${spot.y.toStringAsFixed(1)} kg';
             final date = DateFormat('MMM d').format(dateAt(spot.x));

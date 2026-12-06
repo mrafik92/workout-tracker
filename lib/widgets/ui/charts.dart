@@ -98,6 +98,25 @@ class AppChartStyle {
   /// No chart border.
   FlBorderData get border => FlBorderData(show: false);
 
+  /// The x axis of a full-size chart: a 1-point `textFaint` baseline under
+  /// the data, with the date labels under it. Sparklines and mini bars in a
+  /// card keep [border] (none).
+  FlBorderData get xAxis => FlBorderData(
+    show: true,
+    border: Border(bottom: BorderSide(color: colors.textFaint, width: 1)),
+  );
+
+  /// A y-axis label without trailing zeros, thousands as "k": 82, 82.5,
+  /// 12.4k.
+  static String compact(double v) {
+    String trim(double x) {
+      final s = x.toStringAsFixed(1);
+      return s.endsWith('.0') ? s.substring(0, s.length - 2) : s;
+    }
+
+    return v.abs() >= 1000 ? '${trim(v / 1000)}k' : trim(v);
+  }
+
   /// Disables bar tooltips (most in-card charts are glanceable only).
   BarTouchData get noBarTouch => BarTouchData(enabled: false);
 
@@ -135,10 +154,13 @@ class AppChartStyle {
 
   /// Axis titles: only the sides you pass get labels, in [axisText].
   /// [bottom] and [left] map an axis value to its label ('' to skip one).
+  /// Left labels fall on round steps (or every [leftInterval]), never on
+  /// the chart's padded top and bottom edges.
   FlTitlesData titles({
     String Function(int value)? bottom,
     String Function(double value)? left,
     double leftReserved = 32,
+    double? leftInterval,
   }) {
     const off = AxisTitles(sideTitles: SideTitles(showTitles: false));
     return FlTitlesData(
@@ -166,6 +188,9 @@ class AppChartStyle {
               sideTitles: SideTitles(
                 showTitles: true,
                 reservedSize: leftReserved,
+                interval: leftInterval,
+                minIncluded: false,
+                maxIncluded: false,
                 getTitlesWidget: (v, meta) => SideTitleWidget(
                   meta: meta,
                   space: 6,

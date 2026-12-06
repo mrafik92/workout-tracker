@@ -13,8 +13,9 @@ class TrendPoint {
 }
 
 /// A lift's trend over its sessions in the shared chart style: 2.5 `accent`
-/// line, no fill, no grid, three date labels along the bottom, and a
-/// tooltip ("62.5 kg · Dec 1") on touch. Needs at least two [points].
+/// line, no fill, no grid, an x-axis baseline with three date labels under
+/// it, values on the left, and a tooltip ("62.5 kg · Dec 1") on touch.
+/// Needs at least two [points].
 class HistoryTrendChart extends StatelessWidget {
   const HistoryTrendChart({
     super.key,
@@ -57,9 +58,10 @@ class HistoryTrendChart extends StatelessWidget {
             bottom: (i) => labelled.contains(i) && i >= 0 && i <= last
                 ? fmtAxisDate(points[i].date)
                 : '',
+            left: AppChartStyle.compact,
           ),
           gridData: s.grid,
-          borderData: s.border,
+          borderData: s.xAxis,
           lineTouchData: s.lineTouch((spot) {
             final p = points[spot.x.toInt()];
             return '${format(p.value)} · ${fmtAxisDate(p.date)}';
